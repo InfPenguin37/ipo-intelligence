@@ -1,8 +1,19 @@
 # Phase 3 continuity
 
-## Active scope
+## Active handoff · planning only
 
-Implement Phase 3A–3B from `f743b9c`. Stop for review after the local observation runner and evidence export. The 2E review still precedes 3C–3D. Keep the production database and trained artifacts out of test runs.
+**First unfinished task when development is requested:** [3B.1](03B-corrections.md#3b1--freeze-complete-decisions). Reproduce the ₹100/₹103 mismatch in an isolated regression in `tests/test_tracking.py` before editing the decision writer. The roadmap and review templates are saved. No code changes or owner acceptance of the fixes yet.
+
+- Local branch `review/phase-2-handoff` tracks `origin/phase-3a-3b-observations`. PR #3 head at review `6d2f6cd`, main `4bf30b2`. Verify actual revisions first.
+- Latest pre-fix baseline in Conda was 87 passed. See [review record](03B-review.md) for gaps. Use the [isolation commands](README.md#working-agreement) before CLI experiments.
+- Joy approved observation-only sequencing with a separate go-ahead for each milestone. [ML is deferred](02-ml-deferred.md). No real-data writes, package installs, push, merge, activation or later phase work implied.
+- At each stop record date, owner instruction, modified files, passing and failing commands, commit, remaining limitations and exact next assertion. Preserve partial work. Update the review alongside this table.
+
+| Section | Progress | Commit and tests | First remaining action |
+| --- | --- | --- | --- |
+| 3B.1–3B.8 | Planned | Pending | Reproduce decision mismatch |
+
+## Historical PR #3 implementation before corrections
 
 | Work | State |
 | --- | --- |
@@ -11,11 +22,9 @@ Implement Phase 3A–3B from `f743b9c`. Stop for review after the local observat
 | Collection-to-research export and source validation | Synthetic lifecycle passed. Live calendar, financials and raw subscriptions probed |
 | Full regression and owner review | 87 tests passed. Live verified outcome cycle and independent source checks remain open |
 
-## Resume
+## Reference cycle for isolated use
 
-Read [the Phase 3 checklist](03-automation.md) and verify `git status --short --branch`. Use the existing `ipo-intel` Conda Python. Start with a sandbox database. The owner review should decide when to activate observation collection with reviewed evidence and resume the Phase 2 verification work. The 2E review still precedes activation of unattended production scheduling.
-
-## Run a local cycle
+The examples below describe the original PR commands. Use a disposable database with a known synthetic issue, a matching reviewed bundle and unique output paths. Live collection requires separate authorization. With scrapers disabled the runner does no collection.
 
 ```bash
 conda activate ipo-intel

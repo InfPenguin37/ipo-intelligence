@@ -1,5 +1,7 @@
 # Phase 5 · Website and user experience
 
+**Observation-only contract while [ML is deferred](02-ml-deferred.md).** Require Phase 4 acceptance and approval to start 5A, then separate design approval before 5B–5C. Prioritize discovery, dates, evidence, financials, subscription freshness and realized opening gains. For all tasks below, prototype forecast comparisons only with clearly fictional fixtures. In public views withhold forecasts, intervals and accuracy claims. Explain unavailability, show coverage and verified listing results, and leave unavailable metrics empty. Never display zero as a substitute or expose personal research. Revisit forecast-specific checks after 2E.
+
 Read the [working agreement](README.md#working-agreement) and the accepted Phase 4 architecture. Use its public schema and realistic sanitized fixtures. Goal: an anonymous visitor can find an IPO, understand a forecast and later compare it with the opening outcome. Keep the existing Streamlit research workflow usable during the transition.
 
 ## 5A · Establish the product contract

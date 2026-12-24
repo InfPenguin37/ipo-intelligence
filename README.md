@@ -35,6 +35,8 @@ Listing gain per share equals the NSE listing open minus the final issue price. 
 
 ## Train a local listing-open model
 
+**Deferred reference only.** Leave the following history and training commands for the [joint ML workstream](docs/roadmap/02-ml-deferred.md). The [current handoff](docs/roadmap/03-continuity.md) covers observation collection.
+
 ```bash
 ipo collect-history --from-year 2015
 ipo import-csv my_history.csv

@@ -1,5 +1,7 @@
 # Forecast history
 
+**Operating reference.** The [3B corrections](roadmap/03B-corrections.md) are planned. Existing prediction commands below describe private capabilities. Keep inference outside observation jobs and forecasts withheld under the [ML pause](roadmap/02-ml-deferred.md).
+
 The local jobs use `data/ipo.db`. Opening the store adds tables and missing columns to older databases. Back up the database and CSV before migration. Set `IPO_HOME` for an isolated data root. No scheduler is installed.
 
 ## Discover issues

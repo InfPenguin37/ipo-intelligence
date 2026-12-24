@@ -1,5 +1,7 @@
 # Listing-open model improvement plan
 
+**Deferred.** These experiments require a [joint ML restart with Joy](roadmap/02-ml-deferred.md). Follow the [roadmap](roadmap/README.md) for observation-only work.
+
 These are proposed experiments. Current methods and results are in [ML techniques](ML_TECHNIQUES.md).
 
 1. Record subscription and issue terms at a fixed, declared prediction cutoff. Verify and deduplicate opening labels and track feature timestamps, revisions, source coverage and missingness.

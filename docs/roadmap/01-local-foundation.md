@@ -44,4 +44,4 @@ Record the date, checked commit, commands, pass/fail/skip counts, live evidence,
 
 ## Continuation prompt
 
-> Resume the Phase 1 regression review using the [working agreement](README.md#working-agreement). Record fresh evidence for the remaining checks. Stop after reporting the baseline and any regressions. The next planned development milestone is 2A–2B.
+> Phase 1 is merged. Run its regression review only when requested. Use the [master order](README.md#schedule-and-review-points) for the active milestone.
