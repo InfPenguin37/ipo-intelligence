@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from .checkpoints import bidding_sessions, documented_times, instant, session_window
+from .checkpoints import bidding_sessions, decision_digest, documented_times, instant, session_window
 from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features
 from .operations import stamp
 
@@ -70,6 +70,15 @@ def checkpoint_inputs(db, item, checkpoint, at):
     eligible, close = session_window(decision, at, item["listing_date"])
     if not eligible:
         return None, {}, "Outside checkpoint window"
+    stored = frozen_decision(db, item["issue_id"], checkpoint)
+    if stored:
+        if bidding_sessions(stored) != bidding_sessions(schedule):
+            return None, {}, "Frozen checkpoint requires schedule review"
+        if not stored.get("decision_digest"):
+            return None, {}, "Legacy checkpoint requires review"
+        if stored["decision_digest"] != decision_digest(stored):
+            return None, {}, "Invalid frozen decision digest"
+        return stored, stored["features"], "ready"
     grouped = defaultdict(list)
     for record in records(db, item["issue_id"], "observation"):
         grouped[record["feature"]].append(record)
@@ -78,12 +87,22 @@ def checkpoint_inputs(db, item, checkpoint, at):
         return decision, features, "Awaiting independently sourced offer terms"
     if close and not (SUBSCRIPTIONS & features.keys()):
         return decision, features, "Awaiting confirmed subscription"
+    decision.update(decision_schema_version=2, decision_id=f"{item['issue_id']}/{checkpoint}",
+                    features=features)
+    decision["decision_digest"] = decision_digest(decision)
     return decision, features, "ready"
 
 
+def frozen_decision(db, issue_id, checkpoint):
+    row = db.execute("SELECT payload FROM collection_decisions WHERE issue_id=? AND checkpoint=?",
+                     (issue_id, checkpoint)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
 def freeze_decision(db, decision):
-    return db.execute("INSERT OR IGNORE INTO collection_decisions VALUES (?,?,?)",
-                      (decision["issue_id"], decision["checkpoint"], json.dumps(decision, sort_keys=True))).rowcount
+    db.execute("INSERT OR IGNORE INTO collection_decisions VALUES (?,?,?)",
+                      (decision["issue_id"], decision["checkpoint"], json.dumps(decision, sort_keys=True, allow_nan=False)))
+    return frozen_decision(db, decision["issue_id"], decision["checkpoint"])
 
 
 def export_evidence(db):

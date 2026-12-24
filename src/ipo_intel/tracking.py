@@ -8,7 +8,7 @@ from statistics import mean, median
 
 from . import calendar
 from .calendar import IST
-from .checkpoints import CHECKPOINTS, documented_times, session_window
+from .checkpoints import CHECKPOINTS, documented_times, instant as parse_instant, session_window
 from .collection_evidence import add_record, checkpoint_inputs, freeze_decision, schedule_at
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
@@ -146,6 +146,12 @@ def record_predictions(db, checkpoint, instant=None):
         if item.get("listing_date") and item["listing_date"] < at.astimezone(IST).date().isoformat():
             continue
         decision, features, state = checkpoint_inputs(db, item, checkpoint, at)
+        if state == "ready":
+            with db:
+                decision = freeze_decision(db, decision)
+            features = decision.get("features", {})
+            if not features:
+                state = "Legacy checkpoint requires review"
         if not decision:
             results[key] = state
         elif not models:
@@ -158,15 +164,24 @@ def record_predictions(db, checkpoint, instant=None):
                 tier = "large" if size >= models["cutoff"] else "small"
                 db.execute("INSERT OR IGNORE INTO forecast_opportunities VALUES (?,?,?,?,?)",
                            (key, checkpoint, models["artifact_id"], tier, item["listing_date"]))
-            results[key] = state if state != "ready" else _forecast(db, item, checkpoint, at, models, features)
+            available = parse_instant(models.get("available_at"))
+            cutoff = parse_instant(decision["cutoff_at"])
+            if state != "ready":
+                results[key] = state
+            elif db.execute("SELECT 1 FROM predictions WHERE forecast_id=?",
+                            (f"{key}/{checkpoint}/{models['artifact_id']}",)).fetchone():
+                results[key] = "Already recorded"
+            elif cutoff != at and (not available or available > cutoff):
+                results[key] = "Model availability at cutoff unproven"
+            else:
+                results[key] = _forecast(db, item, checkpoint, at, models, decision)
         with db:
-            if state == "ready":
-                freeze_decision(db, decision)
             log(db, "forecast", at, checkpoint, results[key], results[key] in ("Recorded", "Already recorded"), key)
     return results
 
 
-def _forecast(db, item, checkpoint, at, models, features):
+def _forecast(db, item, checkpoint, at, models, decision):
+    features = decision["features"]
     key = item["issue_id"]
     values = {field: evidence["value"] for field, evidence in features.items()}
     sources = features
@@ -176,7 +191,8 @@ def _forecast(db, item, checkpoint, at, models, features):
     artifact = models["artifact_id"]
     payload = dict(estimate, inputs=values, provenance=sources, name=item["name"],
                    feature_contract=models["feature_contract"], listing_date=item["listing_date"],
-                   price_assumption="upper band")
+                   price_assumption="upper band", decision_id=decision["decision_id"],
+                   decision_digest=decision["decision_digest"])
     with db:
         inserted = db.execute("""INSERT OR IGNORE INTO predictions VALUES(?,?,?,?,?,?,?,?,?)""",
             (f"{key}/{checkpoint}/{artifact}", key, "scheduled", stamp(at), checkpoint,

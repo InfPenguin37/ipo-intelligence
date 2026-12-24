@@ -15,7 +15,7 @@ from .calendar import IST
 from .history_audit import FEATURES, history_frame, listing_day, table_columns
 from .history_view import build_view
 from .ml.features import SUB_COLS
-from .checkpoints import CHECKPOINTS, documented_times, instant, session_window
+from .checkpoints import CHECKPOINTS, decision_digest, documented_times, instant, session_window
 
 CORE = {"issue_size_cr", "price_band_high"}
 SUBSCRIPTIONS = set(SUB_COLS)
@@ -71,6 +71,8 @@ def select_features(records, checkpoint, cutoff, close):
         features[field] = dict(value=value, published_at=published.isoformat(),
                                observed_at=observed.isoformat(), source=record["source"],
                                revision=record["revision"], basis=record["basis"])
+        if field in SUBSCRIPTIONS:
+            features[field].update(checkpoint=checkpoint, session_close=close.isoformat())
         if "ingested_at" in record:
             features[field]["ingested_at"] = record["ingested_at"]
     return features, exclusions
@@ -108,6 +110,14 @@ def historical_candidates(labels, evidence):
             if valid:
                 features, rejected = select_features(observations[issue_id], checkpoint, cutoff, close)
                 reasons.update(rejected)
+                if decision.get("decision_schema_version") == 2:
+                    try:
+                        valid = (decision.get("decision_digest") == decision_digest(decision)
+                                 and decision.get("features") == features)
+                    except (ValueError, TypeError):
+                        valid = False
+                    if not valid:
+                        reasons["invalid_frozen_decision"] += 1
             size = features.get("issue_size_cr", {}).get("value")
             tier = tier_for(size)
             bucket = coverage[(checkpoint, label["listing_date"], tier)]

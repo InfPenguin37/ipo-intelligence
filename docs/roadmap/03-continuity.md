@@ -11,7 +11,8 @@
 
 | Section | Progress | Commit and tests | First remaining action |
 | --- | --- | --- | --- |
-| 3B.1–3B.8 | Planned | Pending | Reproduce decision mismatch |
+| 3B.1 | Frozen selection implemented | 15 focused tests passed | Enforce strict schedule chronology and legacy classification |
+| 3B.2–3B.8 | Pending | Pending | Start 3B.2 |
 
 ## Historical PR #3 implementation before corrections
 

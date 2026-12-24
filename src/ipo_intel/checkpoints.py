@@ -55,3 +55,12 @@ def session_window(record, cutoff, actual_day):
         return False, None
     close = closes[index]
     return cutoff >= close and cutoff.astimezone(IST).date() == close.astimezone(IST).date(), close
+
+
+def decision_digest(decision):
+    import hashlib
+    import json
+
+    payload = {key: value for key, value in decision.items() if key != "decision_digest"}
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()

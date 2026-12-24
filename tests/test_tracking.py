@@ -248,3 +248,24 @@ def test_partial_calendar_keeps_last_full_issue_and_as_of(db):
     assert partial["as_of"] == first["as_of"]
     assert json.loads(db.execute("SELECT data FROM ipos WHERE id=?", (KEY,)).fetchone()[0])["price_band_high"] == 100
     assert db.execute("SELECT COUNT(*) FROM calendar_observations").fetchone()[0] == 2
+
+
+def test_frozen_decision_inputs_survive_later_offer_revision(db):
+    from ipo_intel.collection_evidence import checkpoint_inputs, freeze_decision
+
+    cp = "final_subscription"
+    tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint=cp, source="exchange",
+                                           sub_retail="0", **CONFIRMATION), AT)
+    item = dict(ITEM, issue_id=KEY)
+    decision, _, state = checkpoint_inputs(db, item, cp, AT)
+    assert state == "ready"
+    freeze_decision(db, decision)
+    later = AT + timedelta(minutes=1)
+    import_evidence(db, dict(schema_version=1, observations=[dict(
+        issue_id=KEY, feature="price_band_high", basis="published_upper_band", value=103,
+        source="exchange", revision="correction", published_at=later.isoformat(),
+        observed_at=later.isoformat(),
+    )]), later)
+    _, features, state = checkpoint_inputs(db, item, cp, later)
+    assert state == "ready"
+    assert features["price_band_high"]["value"] == 100
