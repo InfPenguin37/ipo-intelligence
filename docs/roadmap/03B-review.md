@@ -33,3 +33,32 @@ See [prior live probe and synthetic results](03-continuity.md#source-status-and-
 | Owner | Decision, date, merge authorization and next separately authorized milestone | Pending |
 
 Record unresolved live lifecycle, source rights, automated exchange and market feeds separately. ML stays deferred. Stop before merging or starting 3C.
+
+## Local correction results · 2026-12-24
+
+The implementation was tested through `212be52`. PR #3 remains at the original remote revision. Independent review and owner acceptance are pending.
+
+| Finding | Fix | Regression evidence |
+| --- | --- | --- |
+| 3B.1 input mismatch | `7657c2b` | Frozen ₹100 survives later ₹103. Stub forecast provenance and digest match. Late model with unproven availability is skipped. |
+| 3B.2 late schedule | `c9d1ca0` | Schedule ingested one microsecond after cutoff is rejected. Operational exports carry v2 frozen inputs. Legacy unverified research is separate. |
+| 3B.3 inactive issue | `b517501` | Valid empty calendar clears visibility. Final confirmation and NSE settlement still work. |
+| 3B.4 false overdue | `25e5208`, `212be52` | Normal next slot is due. Explicit sessions distinguish missed windows and holiday gaps. Financials stop routine refresh after complete evidence. |
+| 3B.5 coverage gaps | `6c9c762` | Offline restart reports six of ten windows, four missed and zero forecasts from an eligible final checkpoint. Reconciliation is repeatable. |
+| 3B.6 anomalies | `2e7fa74` | Cross-day decrease and disappearing category have distinct reasons. Real zero remains available. Conflicts are preserved for review. |
+| 3B.7 validation | `212be52` | Four checkpoints, ₹22 opening gain (about 22.45%), correction, repeated run and zero real forecasts in the April simulation. |
+
+**Commands and results**
+
+- Focused calendar, parser, tracking, feature availability, outcome and rehearsal suites passed **60 tests**. Full Conda suite passed **101 tests**.
+- Six synthetic database variants opened twice and restored, with preserved payload hashes, SQLite integrity and foreign key checks. SQL from `8d30ecb`, `4bf30b2` and `6d2f6cd` was also instantiated on temporary fixtures and upgraded twice.
+- Isolated dry run, dated quality report, export with overwrite refusal and prediction evaluation ran successfully. A test checks read-only database byte equality. Operator database and artifacts were outside the test data root.
+
+**Follow-up for independent review**
+
+- Treat inferred session openings, unknown discovery universe, missing historic schedule vintages and unresolved identity matches as evidence gaps. Identity review records preserve candidates. A general-purpose alias resolution workflow and independently verified provider-wide discovery denominator remain open.
+- The current quality output combines per-field observed/missing counts with job-level expected, stale and missed counts. Verify whether a more granular per-field expected/stale breakdown is needed before accepting 3B.
+- Coverage derives opportunities from available local schedule and calendar history. Review overlapping amendments, missing calendar vintages, conflicting schedules and conversions between old and new timestamp precision. The tests cover the ordinary restart and migration paths. They do not exercise every simultaneous writer or outage boundary.
+- Full live lifecycle, access and redistribution rights, automatic exchange verification and market indicators remain outstanding. No new live source validation or real training was run. Forecast-specific work stays deferred.
+
+**Disposition.** Submit the local changes for independent review before considering a merge. Phase 3C remains pending.

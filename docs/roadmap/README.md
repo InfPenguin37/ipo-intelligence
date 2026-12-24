@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Next development task, pending instruction from Joy — [Phase 3B corrections](03B-corrections.md), starting at 3B.1.** Read [continuity](03-continuity.md) and the [open findings](03B-review.md). The plan is recorded. The fixes are unimplemented.
+**Next milestone action — independent review of the local [Phase 3B corrections](03B-corrections.md).** Read [continuity](03-continuity.md) and the [validation record](03B-review.md) before deciding whether to accept the corrections.
 
 **[ML development is deferred by Joy](02-ml-deferred.md).** Keep forecasts withheld. No historical cleaning, EDA, feature engineering, training, tuning, replacement or publication. Only Joy can restart this work in a dedicated joint session. The approved order allows observation-only automation, hosting and website work with separate approval at every milestone.
 
@@ -15,7 +15,7 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 | [1 · Local foundation](01-local-foundation.md) | Existing app | Accept local tracking | Merged | [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) |
 | [2A–2B · Data audit and features](02-data-and-ml.md) | 1 merged | Review outstanding evidence gaps | — / 2026-12-24 | [PR #2 merged](https://github.com/InfPenguin37/ipo-intelligence/pull/2), zero eligible rows |
 | [3A–3B · Initial collection](03-automation.md) | 2A–2B reviewed | Resolve review findings | In review | [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3), changes requested |
-| [3B corrections](03B-corrections.md) | Owner requests implementation | Independent review, owner acceptance and merge decision | Next | [Review record](03B-review.md) |
+| [3B corrections](03B-corrections.md) | Owner requests implementation | Independent review, owner acceptance and merge decision | In review | [Review record](03B-review.md) |
 | [3C · Observation reliability](03-automation.md#3c--make-retries-safe) | Corrected 3B accepted and merged, approval to start | Accept retries, recovery and controls | Pending | No activation implied |
 | [3D · Operational rehearsal](03-automation.md#3d--acceptance-rehearsal) | 3C accepted and approval to start | Accept live lifecycle and simulated evidence separately | Pending | Forecast rehearsal deferred |
 | [4 · Hosting](04-hosting.md) | 3D accepted and approval to start | Approve architecture, cost and recovery | TBD / — | Pending |

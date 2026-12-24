@@ -1,6 +1,6 @@
 # Phase 3 · Automated collection and outcome tracking
 
-Follow the [master order](README.md#schedule-and-review-points). The original 3A–3B implementation is under review. [3B corrections](03B-corrections.md) take precedence over earlier checkmarks. Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
+Follow the [master order](README.md#schedule-and-review-points). The original 3A–3B implementation has local corrections. Independent review is pending. See the [tested changes and limitations](03B-review.md). [3B corrections](03B-corrections.md) take precedence over earlier checkmarks. Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
 
 Use the [continuity log](03-continuity.md) for implementation status, commands and remaining evidence.
 

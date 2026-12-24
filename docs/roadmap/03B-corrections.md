@@ -1,6 +1,6 @@
 # Phase 3B corrections · implementation checklist
 
-**Scope for the next coding session:** repair [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) and stop for review. No development has been completed by this planning handoff. Read the [roadmap](README.md), [continuity log](03-continuity.md), this checklist, the [original Phase 3 requirements](03-automation.md) and [operating guide](../FORECAST_HISTORY.md) in order. This checklist governs corrections. The roadmap governs authorization.
+**Scope for the next coding session:** repair [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) and stop for review. Implementation and validation are recorded in [continuity](03-continuity.md) and the [corrective review](03B-review.md). These are the original implementation criteria. Read the [roadmap](README.md), [continuity log](03-continuity.md), this checklist, the [original Phase 3 requirements](03-automation.md) and [operating guide](../FORECAST_HISTORY.md) in order. This checklist governs corrections. The roadmap governs authorization.
 
 ## Before editing
 

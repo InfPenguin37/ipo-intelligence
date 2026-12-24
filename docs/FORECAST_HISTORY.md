@@ -1,16 +1,27 @@
 # Forecast history
 
-**Operating reference.** The [3B corrections](roadmap/03B-corrections.md) are planned. Existing prediction commands below describe private capabilities. Keep inference outside observation jobs and forecasts withheld under the [ML pause](roadmap/02-ml-deferred.md).
+**Operating reference.** The [3B corrections](roadmap/03B-corrections.md) are implemented locally and pending independent review. Existing prediction commands below describe private capabilities. Keep inference outside observation jobs and forecasts withheld under the [ML pause](roadmap/02-ml-deferred.md).
 
 The local jobs use `data/ipo.db`. Opening the store adds tables and missing columns to older databases. Back up the database and CSV before migration. Set `IPO_HOME` for an isolated data root. No scheduler is installed.
 
 ## Discover issues
 
-Run `ipo refresh-calendar` daily after 07:00 IST. Save each `issue_id` from the output for subsequent CSVs. The command checks pre-listing financials once daily unless given `--skip-details`. Use `--force` to request a refresh after five minutes. The app also checks calendar freshness on load.
+Run `ipo refresh-calendar` daily after 07:00 IST. Save each `issue_id` from the output for subsequent CSVs. The command checks pre-listing financials on discovery, when core fields remain incomplete or when material offer terms change. Use `--skip-details` to skip that work. Use `--force` to request a refresh after five minutes. The app also checks calendar freshness on load.
 
 The calendar reads Chittorgarh's structured mainboard report with a limited HTML fallback. Partial responses carry a warning. Failed refreshes retain the last successful calendar and display its age. A valid empty response can clear the active list. Closing today describes a date and does not certify that bids are still accepted.
 
-Run `ipo refresh-subscriptions` every 30 minutes on bidding weekdays. The default monitoring window is 09:00–18:00 IST, configurable with `IPO_MONITOR_FROM` and `IPO_MONITOR_UNTIL`. This stores observations. The clock alone cannot establish final subscriptions.
+Run `ipo refresh-subscriptions` every 30 minutes during the applicable bidding sessions. When the session is unverified, eligible weekday readings are raw observations only. The default monitoring window is 09:00–18:00 IST, configurable with `IPO_MONITOR_FROM` and `IPO_MONITOR_UNTIL`. This stores observations. The clock alone cannot establish final subscriptions.
+
+## Inspect observation quality
+
+```bash
+ipo observe --dry-run
+ipo observation-quality --start 2026-04-06 --end 2026-04-10
+```
+
+Dates are inclusive in IST. The report reads a temporary in-memory copy. It reconciles opportunities from the calendar and documented schedules, reports received and missed windows, separates inferred timing from verified denominators, and includes pending outcomes and source quality. It preserves the database checksum. Discovery coverage is unavailable without an independent issue universe. Confirmations and settlement remain operator-assisted. See [source coverage](SOURCE_COVERAGE.md).
+
+The evidence import format remains v1. `ipo export-observation-evidence output.json` writes a new v2 file with frozen feature provenance. Evidence must satisfy publication, observation, ingestion and cutoff chronology. Old research rows lacking ingestion proof stay separately labeled. Back up SQLite before upgrading. New observation and identity-review tables are additive.
 
 ## Record a forecast
 
@@ -28,7 +39,7 @@ ipo record-predictions --checkpoint final_subscription
 
 Use subscription multiples. Leave unavailable categories blank. Supply at least one value, an offset-aware `published_at`, a traceable `source` and a `revision`. Import the evidenced bidding sessions and offer terms first using `ipo import-observation-evidence`. Run both commands after the documented close on the applicable bidding day for `day_1_close` or `day_2_close`. Use `final_subscription` after the last confirmed close and before the listing date. Missed checkpoints cannot be backdated. See the [Phase 3 continuity log](roadmap/03-continuity.md) for the evidence shape and a local workflow.
 
-Each scheduled forecast freezes its inputs, provenance, quantiles and model hash. Repeating the same issue, checkpoint and model leaves the first forecast intact. Missing compatible models, dates or required inputs can prevent recording. Inspect the command output for skipped issues.
+A checkpoint first freezes an immutable decision. A scheduled forecast uses its selected feature revisions, references its digest, and preserves its actual generation time, quantiles and model hash. If a model’s availability at the original cutoff cannot be established, recording is skipped. Repeating the same issue, checkpoint and model leaves the first forecast intact. Missing compatible models, dates or required inputs can prevent recording. Inspect the command output for skipped issues.
 
 ## Verify outcomes
 

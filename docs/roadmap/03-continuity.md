@@ -1,24 +1,21 @@
 # Phase 3 continuity
 
-## Active handoff · planning only
+## Active handoff · independent review
 
-**First unfinished task when development is requested:** [3B.1](03B-corrections.md#3b1--freeze-complete-decisions). Reproduce the ₹100/₹103 mismatch in an isolated regression in `tests/test_tracking.py` before editing the decision writer. The roadmap and review templates are saved. No code changes or owner acceptance of the fixes yet.
+Joy authorized Phase 3B corrections on 2026-12-24. The local branch `review/phase-2-handoff` contains the implementation. At handoff, GitHub PR #3 still points to `6d2f6cd` and main to `4bf30b2`. Review the local commits and [results](03B-review.md). Keep Phase 3C and [ML](02-ml-deferred.md) paused.
 
-- Local branch `review/phase-2-handoff` tracks `origin/phase-3a-3b-observations`. PR #3 head at review `6d2f6cd`, main `4bf30b2`. Verify actual revisions first.
-- Latest pre-fix baseline in Conda was 87 passed. See [review record](03B-review.md) for gaps. Use the [isolation commands](README.md#working-agreement) before CLI experiments.
-- Joy approved observation-only sequencing with a separate go-ahead for each milestone. [ML is deferred](02-ml-deferred.md). No real-data writes, package installs, push, merge, activation or later phase work implied.
-- At each stop record date, owner instruction, modified files, passing and failing commands, commit, remaining limitations and exact next assertion. Preserve partial work. Update the review alongside this table.
+| Section | Progress | Commit and evidence |
+| --- | --- | --- |
+| 3B.1 | Frozen inputs and forecast provenance | `7657c2b`, 15 focused tests |
+| 3B.2 | Chronology and v2 evidence | `c9d1ca0`, 89 full-suite tests |
+| 3B.3 | Inactive issue lifecycle | `b517501`, 90 full-suite tests |
+| 3B.4 | Applicable windows and financial refresh | `25e5208`, 14 tracking tests |
+| 3B.5 | Opportunity coverage and read-only CLI | `6c9c762`, 15 tracking tests |
+| 3B.6 | Source quality and cross-day anomalies | `2e7fa74`, 92 full-suite tests |
+| 3B.7 | Simulation and migrations | `212be52`, 101 full-suite tests and 60 focused tests |
+| 3B.8 | Documentation and handoff | See current HEAD and the review record |
 
-| Section | Progress | Commit and tests | First remaining action |
-| --- | --- | --- | --- |
-| 3B.1 | Frozen selection implemented | 7657c2b · 15 focused tests passed | Enforce strict schedule chronology and legacy classification |
-| 3B.2 | Schedule and feature chronology and v2 export | c9d1ca0 · 89 tests passed | Separate tracking from visibility |
-| 3B.3 | Tracking survives calendar expiry | b517501 · 90 tests passed | Calculate applicable windows |
-| 3B.4 | Applicable windows and financial refresh policy | 25e5208 · 14 tracking tests passed | Persist model-independent expectations |
-| 3B.5 | Opportunity coverage and read-only CLI | 6c9c762 · 15 tracking tests passed | Add source-level and field-level quality |
-| 3B.6 | Daily source counts and cross-day anomalies | 2e7fa74 · 92 tests passed | Rehearse lifecycle and upgrades |
-| 3B.7 | April simulation, six synthetic restore cases, CLI and forecast parity | 101 tests passed | Complete review and handoff |
-| 3B.8 | Pending | Pending | Record review and remaining limits |
+**Next action.** Review `git diff d89ade5..HEAD` and rerun the focused and full suites using the [shared Conda commands](README.md#working-agreement). Decide whether the remaining limits require further 3B work before approving a merge. Check the actual remote and local commits before any update to the PR.
 
 ## Historical PR #3 implementation before corrections
 
@@ -29,14 +26,15 @@
 | Collection-to-research export and source validation | Synthetic lifecycle passed. Live calendar, financials and raw subscriptions probed |
 | Full regression and owner review | 87 tests passed. Live verified outcome cycle and independent source checks remain open |
 
-## Reference cycle for isolated use
+## Current reference cycle for isolated use
 
-The examples below describe the original PR commands. Use a disposable database with a known synthetic issue, a matching reviewed bundle and unique output paths. Live collection requires separate authorization. With scrapers disabled the runner does no collection.
+Use a disposable database with a known synthetic issue, a matching reviewed bundle and unique output paths. Live collection requires separate authorization. With scrapers disabled the runner does no collection.
 
 ```bash
 conda activate ipo-intel
 export PYTHONPATH="$PWD/src"
 python -m ipo_intel.cli observe --dry-run
+python -m ipo_intel.cli observation-quality
 python -m ipo_intel.cli import-observation-evidence reviewed-evidence.json
 python -m ipo_intel.cli observe
 python -m ipo_intel.cli export-observation-evidence phase3-evidence.json
@@ -46,7 +44,7 @@ python -m pytest -q --tb=short
 
 The dry run and export take a read-only SQLite backup into memory. The normal runner writes only to the configured database and requests calendar, financials and subscription observations when due. It runs once and needs an awake host and network for live requests. Set `IPO_ENABLE_SCRAPERS=0` to stop live work. Existing observations remain readable. Keep evidence and exports local. The exporter refuses to overwrite an existing output file.
 
-The optional reviewed evidence bundle has `schema_version: 1`, a `schedules` array and an `observations` array. Use the actual stored `issue_id`, a traceable source and revision, and offset-aware publication and observation times on every row. A schedule also needs `bid_open` and an ordered `session_closes` array. Use amended dates and exchange notices to establish the actual sessions. For offer observations use `feature`, `value` and `basis`; size in crore uses `offer_terms`, an independent band high in rupees uses `published_upper_band`, and OFS fraction uses `offer_terms`. The [forecast guide](../FORECAST_HISTORY.md#record-a-forecast) shows CSV confirmation columns. Reviewed subscription observations can also use `confirmed_subscription` with a matching `checkpoint` and offset-aware `session_close` in the bundle. A future publication or observation timestamp is rejected. Ingestion time is recorded automatically. A revision ingested after a frozen decision cannot change that decision's feature inputs.
+Evidence exports use schema version 2. Legacy research data without ingestion time is reported separately. The optional reviewed evidence import bundle has `schema_version: 1`, a `schedules` array and an `observations` array. Use the actual stored `issue_id`, a traceable source and revision, and offset-aware publication and observation times on every row. A schedule also needs `bid_open` and an ordered `session_closes` array. Use amended dates and exchange notices to establish the actual sessions. For offer observations use `feature`, `value` and `basis`; size in crore uses `offer_terms`, an independent band high in rupees uses `published_upper_band`, and OFS fraction uses `offer_terms`. The [forecast guide](../FORECAST_HISTORY.md#record-a-forecast) shows CSV confirmation columns. Reviewed subscription observations can also use `confirmed_subscription` with a matching `checkpoint` and offset-aware `session_close` in the bundle. A future publication or observation timestamp is rejected. Ingestion time is recorded automatically. A revision ingested after a frozen decision cannot change that decision's feature inputs.
 
 ## Source status and remaining work
 
