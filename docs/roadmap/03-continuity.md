@@ -14,8 +14,9 @@
 | 3B.1 | Frozen selection implemented | 7657c2b · 15 focused tests passed | Enforce strict schedule chronology and legacy classification |
 | 3B.2 | Schedule and feature chronology and v2 export | c9d1ca0 · 89 tests passed | Separate tracking from visibility |
 | 3B.3 | Tracking survives calendar expiry | b517501 · 90 tests passed | Calculate applicable windows |
-| 3B.4 | Applicable windows and financial refresh policy | 14 tracking tests passed | Persist model-independent expectations |
-| 3B.5–3B.8 | Pending | Pending | Start 3B.5 |
+| 3B.4 | Applicable windows and financial refresh policy | 25e5208 · 14 tracking tests passed | Persist model-independent expectations |
+| 3B.5 | Opportunity coverage and read-only CLI | 15 tracking tests passed | Add source-level and field-level quality |
+| 3B.6–3B.8 | Pending | Pending | Start 3B.6 |
 
 ## Historical PR #3 implementation before corrections
 

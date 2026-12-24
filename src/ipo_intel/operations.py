@@ -63,6 +63,26 @@ CREATE TABLE IF NOT EXISTS collection_decisions (
     payload TEXT NOT NULL,
     PRIMARY KEY(issue_id, checkpoint)
 );
+CREATE TABLE IF NOT EXISTS observation_expectations (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    job TEXT NOT NULL,
+    window_key TEXT NOT NULL,
+    schedule_key TEXT NOT NULL,
+    window_start TEXT NOT NULL,
+    window_end TEXT NOT NULL,
+    first_known_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    basis TEXT NOT NULL,
+    PRIMARY KEY(issue_id, job, window_key, schedule_key)
+);
+CREATE TABLE IF NOT EXISTS expectation_supersessions (
+    issue_id TEXT NOT NULL,
+    job TEXT NOT NULL,
+    window_key TEXT NOT NULL,
+    schedule_key TEXT NOT NULL,
+    ended_at TEXT NOT NULL,
+    PRIMARY KEY(issue_id, job, window_key, schedule_key)
+);
 CREATE TABLE IF NOT EXISTS issue_identity_review (
     issue_id TEXT PRIMARY KEY REFERENCES ipos(id),
     candidates TEXT NOT NULL

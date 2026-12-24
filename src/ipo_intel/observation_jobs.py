@@ -1,12 +1,12 @@
 """Plan and run a single local collection cycle without a prediction model."""
-from collections import Counter
-from datetime import timedelta
+from collections import Counter, defaultdict
+from datetime import date, datetime, timedelta
 import json
-from datetime import time
+from datetime import date, datetime, time
 
 from . import calendar, config
-from .checkpoints import CHECKPOINTS, bidding_sessions, instant
-from .collection_evidence import checkpoint_inputs, freeze_decision, schedule_at
+from .checkpoints import CHECKPOINTS, bidding_sessions, decision_digest, instant
+from .collection_evidence import checkpoint_inputs, freeze_decision, records, schedule_at
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import tracked_issues, financial_refresh_needed, refresh_calendar, refresh_details, stamp
@@ -149,6 +149,131 @@ def plan_jobs(db, at):
     return out
 
 
+def checkpoint_windows(schedule, listing_date):
+    bid_open, closes = bidding_sessions(schedule)
+    listing = datetime.combine(date.fromisoformat(listing_date), time.min, calendar.IST)
+    if closes[-1] >= listing:
+        return
+    yield "pre_open", None, bid_open
+    for index, close in enumerate(closes[:-1][:2]):
+        local = close.astimezone(calendar.IST)
+        midnight = (local + DAY).replace(hour=0, minute=0, second=0, microsecond=0)
+        yield CHECKPOINTS[index + 1], close, midnight
+    yield "final_subscription", closes[-1], listing
+
+
+def reconcile_expectations(db, at):
+    """Record documented opportunities from evidence available in each revision interval."""
+    for item in tracked_issues(db):
+        key = item["issue_id"]
+        raw = db.execute("SELECT data,observed_at FROM calendar_observations WHERE issue_id=?",
+                         (key,)).fetchall()
+        revisions = sorted((instant(observed), payload) for payload, observed in raw)
+        first = revisions[0][0] if revisions else instant(item["observed_at"])
+        schedule_dates = {instant(r["ingested_at"]) for r in records(db, key, "schedule")}
+        boundaries = sorted(value for value in {first, *schedule_dates, *(when for when, _ in revisions)}
+                            if first <= value <= at)
+        for index, begin in enumerate(boundaries):
+            end = boundaries[index + 1] if index + 1 < len(boundaries) else None
+            schedule = schedule_at(db, key, begin)
+            snapshot = next((json.loads(payload) for when, payload in reversed(revisions)
+                             if when <= begin), item)
+            if not schedule or snapshot.get("source_status") in ("withdrawn", "postponed", "suspended", "listed"):
+                continue
+            listing_date = snapshot.get("listing_date")
+            schedule_key = decision_digest(schedule)
+            windows = [("subscriptions", slot, start, stop, "verified" if valid else "inferred")
+                       for slot, start, stop, valid in subscription_windows(schedule)]
+            if listing_date:
+                windows.extend((cp, stop, start or first, stop, "verified")
+                               for cp, start, stop in checkpoint_windows(schedule, listing_date))
+            for job, window_key, start, stop, basis in windows:
+                if stop <= begin or (end and start >= end):
+                    continue
+                signature = (key, job, stamp(window_key), schedule_key)
+                db.execute("""INSERT OR IGNORE INTO observation_expectations VALUES (?,?,?,?,?,?,?,?,?)""",
+                           (*signature, stamp(start), stamp(stop), stamp(begin), stamp(at), basis))
+                if end and end < stop:
+                    successor = schedule_at(db, key, end)
+                    next_snapshot = next((json.loads(payload) for when, payload in reversed(revisions)
+                                          if when <= end), item)
+                    if successor != schedule or next_snapshot.get("listing_date") != listing_date or (
+                            next_snapshot.get("source_status") in ("withdrawn", "postponed", "suspended", "listed")):
+                        db.execute("INSERT OR IGNORE INTO expectation_supersessions VALUES (?,?,?,?,?)",
+                                   (*signature, stamp(end)))
+
+
+def coverage_report(db, at, start=None, end=None):
+    values = []
+    counts = defaultdict(Counter)
+    for key, job, window_key, begin, stop, known, basis, ended in db.execute("""
+        SELECT e.issue_id,e.job,e.window_key,e.window_start,e.window_end,e.first_known_at,e.basis,s.ended_at
+        FROM observation_expectations e LEFT JOIN expectation_supersessions s
+        USING(issue_id, job, window_key, schedule_key)
+        ORDER BY e.window_start,e.issue_id,e.job,e.schedule_key"""):
+        first = max(instant(begin), instant(known))
+        last = instant(stop)
+        day = (first if job == "subscriptions" else last - timedelta(microseconds=1)).astimezone(calendar.IST).date()
+        if ended or first > at or (start and day < start) or (end and day > end):
+            continue
+        if job == "subscriptions":
+            reading = db.execute("""SELECT 1 FROM subscription_snapshots WHERE issue_id=?
+                AND julianday(window)=julianday(?) AND confirmation IS NULL""", (key, window_key)).fetchone()
+            reason = "received" if reading else "missed_window" if last <= at else "pending"
+        else:
+            frozen = db.execute("SELECT 1 FROM collection_decisions WHERE issue_id=? AND checkpoint=?",
+                                (key, job)).fetchone()
+            forecast = db.execute("""SELECT 1 FROM predictions WHERE issue_id=? AND checkpoint=?
+                                   AND origin='scheduled'""", (key, job)).fetchone()
+            reason = ("forecast_recorded" if forecast else "model_withheld" if frozen else
+                      "missing_timely_evidence" if last <= at else "pending")
+            counts[job]["ready"] += bool(frozen)
+            counts[job]["forecasts"] += bool(forecast)
+        if basis == "verified":
+            counts[job]["eligible"] += 1
+            counts[job]["received"] += reason == "received"
+            counts[job]["missed"] += reason == "missed_window"
+        values.append(dict(issue_id=key, job=job, window_start=begin, window_end=stop,
+                           date_ist=day.isoformat(), basis=basis, reason=reason))
+    summary = {}
+    for job, bucket in sorted(counts.items()):
+        total = bucket["eligible"]
+        numerator = bucket["received" if job == "subscriptions" else "forecasts"]
+        summary[job] = dict(bucket, eligible=total, coverage=numerator / total if total else None)
+    outcomes = []
+    for item in tracked_issues(db):
+        listing = item.get("listing_date")
+        if not listing or item.get("source_status") in ("withdrawn", "postponed", "suspended"):
+            continue
+        day = date.fromisoformat(listing)
+        if day > at.astimezone(calendar.IST).date() or (start and day < start) or (end and day > end):
+            continue
+        settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (item["issue_id"],)).fetchone()
+        outcomes.append(dict(issue_id=item["issue_id"], listing_date=listing,
+                             status="verified" if settled else "outcome_pending"))
+    verified = sum(row["status"] == "verified" for row in outcomes)
+    forecasts = db.execute("""SELECT DISTINCT p.issue_id,p.checkpoint,p.artifact_id,
+                  COALESCE(o.listing_date,json_extract(p.payload,'$.listing_date')),o.revision
+           FROM predictions p LEFT JOIN listing_outcomes o ON o.revision=(
+               SELECT MAX(revision) FROM listing_outcomes WHERE issue_id=p.issue_id)
+           WHERE p.origin='scheduled'""")
+    evaluation_total = evaluation_verified = 0
+    for _, _, _, listing, revision in forecasts:
+        if not listing:
+            continue
+        day = date.fromisoformat(listing)
+        if (start and day < start) or (end and day > end):
+            continue
+        evaluation_total += 1
+        evaluation_verified += revision is not None
+    return dict(discovery_coverage=None, opportunity_counts=summary, opportunities=values,
+                outcome_counts=dict(due=len(outcomes), verified=verified,
+                                    coverage=verified / len(outcomes) if outcomes else None),
+                outcomes=outcomes, evaluation_counts=dict(forecasts=evaluation_total,
+                    verified=evaluation_verified,
+                    coverage=evaluation_verified / evaluation_total if evaluation_total else None))
+
+
 def quality_report(db, jobs, at):
     date = at.astimezone(calendar.IST).date().isoformat()
     sources = {}
@@ -216,5 +341,7 @@ def observe_once(db, at=None, fetcher=None):
                     decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
                     if state == "ready":
                         freeze_decision(db, decision)
+    with db:
+        reconcile_expectations(db, at)
     final = plan_jobs(db, at)
-    return dict(plan=final, results=results, quality=quality_report(db, final, at))
+    return dict(plan=final, results=results, quality=quality_report(db, final, at), coverage=coverage_report(db, at))

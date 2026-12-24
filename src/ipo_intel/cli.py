@@ -8,12 +8,13 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from datetime import date
 
 import pandas as pd
 
 from . import calendar, config, pipeline, report, tracking
 from .collection_evidence import export_evidence, import_evidence
-from .observation_jobs import observe_once, plan_jobs, quality_report
+from .observation_jobs import coverage_report, observe_once, plan_jobs, quality_report, reconcile_expectations
 from .operations import SCHEMA, refresh_calendar, refresh_details
 from .outcomes import verified_history
 from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
@@ -149,7 +150,10 @@ def _cmd_local(a):
                         if row["job"] == "subscriptions" and row["status"] in ("due", "overdue")}
                 result = refresh_details(db, subscriptions=True, issue_ids=keys)
         elif a.cmd == "import-observation-evidence":
-            result = {"inserted": import_evidence(db, json.loads(a.path.read_text()), calendar.now())}
+            at = calendar.now()
+            result = {"inserted": import_evidence(db, json.loads(a.path.read_text()), at)}
+            with db:
+                reconcile_expectations(db, at)
         elif a.cmd == "observe":
             result = observe_once(db)
         elif a.cmd == "refresh-outcomes":
@@ -189,6 +193,12 @@ def _cmd_observation_read(a):
             with a.path.open("x", encoding="utf-8") as output:
                 json.dump(export_evidence(db), output, indent=2, sort_keys=True)
                 output.write("\n")
+        elif a.cmd == "observation-quality":
+            if a.start and a.end and a.start > a.end:
+                raise ValueError("--start must be on or before --end")
+            at = calendar.now()
+            reconcile_expectations(db, at)
+            print(json.dumps(coverage_report(db, at, a.start, a.end), indent=2, sort_keys=True))
         else:
             at = calendar.now()
             plan = plan_jobs(db, at)
@@ -250,6 +260,10 @@ def main(argv=None) -> int:
     observations = sub.add_parser("observe", help="run a single local observation cycle")
     observations.add_argument("--dry-run", action="store_true", help="show due work without writes or network")
     observations.set_defaults(fn=lambda a: _cmd_observation_read(a) if a.dry_run else _cmd_local(a))
+    quality = sub.add_parser("observation-quality", help="report historical observation coverage without writes")
+    quality.add_argument("--start", type=date.fromisoformat)
+    quality.add_argument("--end", type=date.fromisoformat)
+    quality.set_defaults(fn=_cmd_observation_read)
     evidence_import = sub.add_parser("import-observation-evidence", help="append reviewed source evidence")
     evidence_import.add_argument("path", type=Path)
     evidence_import.set_defaults(fn=_cmd_local)

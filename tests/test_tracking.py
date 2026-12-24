@@ -302,3 +302,29 @@ def test_calendar_expiry_preserves_final_confirmation_and_settlement(db):
     result = tracking.record_outcome(db, dict(issue_id=KEY, listing_date="2026-12-30",
                                      final_issue_price=98, nse_open=120, outcome_source="exchange"), listing)
     assert result["listing_open_gain_rupees"] == 22
+
+
+def test_reconciliation_counts_missed_windows_and_no_model(db, monkeypatch):
+    from ipo_intel.observation_jobs import coverage_report, reconcile_expectations
+
+    amended_close = AT + timedelta(hours=5)
+    import_evidence(db, dict(schema_version=1, schedules=[dict(
+        issue_id=KEY, source="exchange", revision="extended",
+        published_at=AT.isoformat(), observed_at=AT.isoformat(),
+        bid_open="2026-12-22T04:30:00Z",
+        session_opens=["2026-12-22T04:30:00Z", "2026-12-23T04:30:00Z", "2026-12-24T04:30:00Z"],
+        session_closes=["2026-12-22T11:30:00Z", "2026-12-23T11:30:00Z", amended_close.isoformat()],
+    )]), AT)
+    item = dict(ITEM, issue_id=KEY)
+    for slot in range(6):
+        operations.save_subscription(db, item, {"sub_retail": 0}, AT + timedelta(minutes=30 * slot), "fixture")
+    # Restart after all ten windows closed, with no runner attempts for the last four.
+    later = amended_close + timedelta(minutes=1)
+    for _ in range(2):
+        reconcile_expectations(db, later)
+    report = coverage_report(db, later)
+    assert report["opportunity_counts"]["subscriptions"] == {
+        "eligible": 10, "received": 6, "missed": 4, "coverage": 0.6,
+    }
+    assert report["opportunity_counts"]["final_subscription"]["coverage"] == 0
+    assert len(report["opportunities"]) == 11
