@@ -9,6 +9,7 @@ Sol is working from `ee2c24e` on `review/phase-2-handoff`. The tracked remote re
 - 3B.21. R02 and R03 pass. The focused tracking and rehearsal suite passed 42 tests. Prior automatic mappings and legacy reciprocal queues still need migration review. Next is 3B.22.
 - 3B.22. R04 is excluded with a reason. Coverage, evaluation and recording share forecast validation. Artifact issuance denominators remain undefined until dated eligibility can be proven. The synthetic evaluation test now supplies its historical cutoff. Next is 3B.23.
 - 3B.23. Opportunity transitions record evidence time and replacement/removal/reinstatement reason. Clean and incremental shortening produce identical transition history. Focused suite passed 43 tests. Retrospective completed-window dispute classification is still open. Next is 3B.24.
+- 3B.24. Historical anomaly inputs now respect the cutoff, provider attribution follows stored evidence, and resolved identities leave the pending queue. Broader financial freshness and disputed-window metrics remain open. Next is 3B.25.
 - Environment. Run `PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 /Users/joy/miniconda3/envs/ipo-intel/bin/python -m pytest -q --tb=short`.
 - ML and Phase 3C remain deferred. Use disposable data.
 

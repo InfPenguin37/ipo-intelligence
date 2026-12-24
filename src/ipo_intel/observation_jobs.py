@@ -8,7 +8,7 @@ from .checkpoints import CHECKPOINTS, bidding_sessions, decision_digest, instant
 from .collection_evidence import applicable_decision, checkpoint_inputs, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, calendar_history, canonical_issue, financial_refresh_window, issue_aliases, refresh_calendar,
+from .operations import (CORE_FINANCIALS, calendar_history, canonical_issue, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
                          refresh_details, stamp, subscription_readings, tracked_issues)
 
 
@@ -454,11 +454,13 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
                                           last_attempt=None, last_success=None, last_partial=None))
 
     latest_slots = {}
+    tracked = {item["issue_id"]: item for item in tracked_issues(db, at)}
     for row in opportunities:
         if row["job"] != "subscriptions":
             continue
         day = date.fromisoformat(row["date_ist"])
-        provider = provider_name(row["source"], row["job"]) if row["source"] else "Chittorgarh"
+        url = tracked.get(row["issue_id"], {}).get("detail_url")
+        provider = provider_name(row["source"] or url, row["job"])
         result = bucket(day, row["issue_id"], "subscriptions", provider)
         if row["basis"] != "verified":
             result["inferred_windows"] += 1
@@ -518,11 +520,14 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
     previous = {}
     for key, window, observed, source, payload, _ in subscription_readings(db):
         key = canonical_issue(db, key, at)
-        day = instant(observed).astimezone(calendar.IST).date()
+        when = instant(observed)
+        if not when or (at and when > at):
+            continue
+        day = when.astimezone(calendar.IST).date()
         values = json.loads(payload)
         before = previous.get(key, {})
         previous[key] = values
-        if (at and instant(observed) > at) or not in_range(day):
+        if not in_range(day):
             continue
         result = bucket(day, key, "subscriptions", provider_name(source, "subscriptions"))
         result["received"] += 1
@@ -532,10 +537,9 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
             if field in before and (field not in values or values[field] < before[field]):
                 anomalies.append(dict(date_ist=day.isoformat(), issue_id=key, window=window, field=field,
                                       reason="possible_retraction" if field not in values else "decrease"))
-    identity = [key for key, recorded in db.execute("""
-        SELECT r.issue_id,t.recorded_at FROM issue_identity_review r
-        LEFT JOIN identity_review_timestamps t ON t.candidate=r.issue_id ORDER BY r.issue_id""")
-        if at is None or (recorded and instant(recorded) <= at)]
+    identity = [row["issue_id"] for row in identity_review(db)
+                if (not at or not row["recorded_at"] or instant(row["recorded_at"]) <= at)
+                and (not row["resolved_at"] or (at and instant(row["resolved_at"]) > at))]
     conflicts = [dict(issue_id=key, ingested_at=when) for key, when in db.execute(
         "SELECT issue_id,ingested_at FROM collection_evidence WHERE kind='confirmation_review' ORDER BY id")
         if (at is None or instant(when) <= at) and in_range(instant(when).astimezone(calendar.IST).date())]
