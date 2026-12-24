@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from .checkpoints import available_times, bidding_sessions, decision_digest, documented_times, instant, session_window
+from .checkpoints import available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
 from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features
 from .operations import stamp
 
@@ -85,17 +85,9 @@ def checkpoint_inputs(db, item, checkpoint, at):
     eligible, close = session_window(decision, at, item["listing_date"])
     if not eligible:
         return None, {}, "Outside checkpoint window"
-    stored = frozen_decision(db, item["issue_id"], checkpoint)
+    event = checkpoint_event(schedule, checkpoint)
+    stored = applicable_decision(db, item["issue_id"], checkpoint, schedule, item["listing_date"], at)
     if stored:
-        if instant(stored.get("cutoff_at")) is None or instant(stored["cutoff_at"]) > at:
-            return None, {}, "Frozen checkpoint is later than current time"
-        if (bidding_sessions(stored) != bidding_sessions(schedule)
-                or stored.get("session_opens") != schedule.get("session_opens")):
-            return None, {}, "Frozen checkpoint requires schedule review"
-        if not stored.get("decision_digest"):
-            return None, {}, "Legacy checkpoint requires review"
-        if stored["decision_digest"] != decision_digest(stored):
-            return None, {}, "Invalid frozen decision digest"
         return stored, stored["features"], "ready"
     grouped = defaultdict(list)
     for record in records(db, item["issue_id"], "observation"):
@@ -105,8 +97,9 @@ def checkpoint_inputs(db, item, checkpoint, at):
         return decision, features, "Awaiting independently sourced offer terms"
     if close and not (SUBSCRIPTIONS & features.keys()):
         return decision, features, "Awaiting confirmed subscription"
-    decision.update(decision_schema_version=2, decision_id=f"{item['issue_id']}/{checkpoint}",
-                    features=features)
+    decision.update(decision_schema_version=2,
+                    decision_id=f"{item['issue_id']}/{checkpoint}/{stamp(event)}",
+                    opportunity_event_at=stamp(event), features=features)
     decision["decision_digest"] = decision_digest(decision)
     return decision, features, "ready"
 
@@ -117,15 +110,57 @@ def frozen_decision(db, issue_id, checkpoint):
     return json.loads(row[0]) if row else None
 
 
+def decision_applies(decision, schedule, listing_date, at):
+    """Match the applicable event and validate the original decision time and payload."""
+    cp = decision.get("checkpoint")
+    cutoff = instant(decision.get("cutoff_at"))
+    if not cutoff or cutoff > at or not listing_date or not schedule:
+        return False
+    return (checkpoint_event(decision, cp) == checkpoint_event(schedule, cp)
+            and session_window(decision, cutoff, listing_date)[0]
+            and bool(decision.get("features"))
+            and decision.get("decision_digest") == decision_digest(decision))
+
+
+def applicable_decision(db, issue_id, checkpoint, schedule, listing_date, at):
+    if not schedule or not (event := checkpoint_event(schedule, checkpoint)):
+        return None
+    row = db.execute("""SELECT payload FROM checkpoint_decision_revisions
+                        WHERE issue_id=? AND checkpoint=? AND event_at=?""",
+                     (issue_id, checkpoint, stamp(event))).fetchone()
+    stored = json.loads(row[0]) if row else frozen_decision(db, issue_id, checkpoint)
+    return stored if stored and decision_applies(stored, schedule, listing_date, at) else None
+
+
 def freeze_decision(db, decision):
-    db.execute("INSERT OR IGNORE INTO collection_decisions VALUES (?,?,?)",
-                      (decision["issue_id"], decision["checkpoint"], json.dumps(decision, sort_keys=True, allow_nan=False)))
-    return frozen_decision(db, decision["issue_id"], decision["checkpoint"])
+    event = stamp(checkpoint_event(decision, decision["checkpoint"]))
+    payload = json.dumps(decision, sort_keys=True, allow_nan=False)
+    key = (decision["issue_id"], decision["checkpoint"])
+    db.execute("INSERT OR IGNORE INTO checkpoint_decision_revisions VALUES (?,?,?,?)", (*key, event, payload))
+    db.execute("INSERT OR IGNORE INTO collection_decisions VALUES (?,?,?)", (*key, payload))
+    return json.loads(db.execute("""SELECT payload FROM checkpoint_decision_revisions
+                       WHERE issue_id=? AND checkpoint=? AND event_at=?""", (*key, event)).fetchone()[0])
 
 
-def export_evidence(db):
-    return dict(schema_version=2,
-                decisions=[json.loads(row[0]) for row in db.execute(
-                    "SELECT payload FROM collection_decisions ORDER BY issue_id,checkpoint")],
-                observations=[dict(json.loads(payload), ingested_at=at) for payload, at in db.execute(
-                    "SELECT payload,ingested_at FROM collection_evidence WHERE kind='observation' ORDER BY id")])
+def export_evidence(db, at=None):
+    from .calendar import now
+
+    at = at or now()
+    active, historical = [], []
+    payloads = db.execute("""SELECT issue_id, checkpoint, payload FROM collection_decisions
+                            UNION SELECT issue_id, checkpoint, payload FROM checkpoint_decision_revisions
+                            ORDER BY issue_id, checkpoint, payload""")
+    for key, cp, payload in payloads:
+        decision = json.loads(payload)
+        cutoff = instant(decision.get("cutoff_at"))
+        if cutoff and cutoff > at:
+            continue
+        item = db.execute("SELECT data FROM ipos WHERE id=?", (key,)).fetchone()
+        schedule = schedule_at(db, key, at)
+        listing = json.loads(item[0]).get("listing_date") if item else None
+        destination = active if decision_applies(decision, schedule, listing, at) else historical
+        destination.append(decision)
+    return dict(schema_version=2, decisions=active, historical_decisions=historical,
+                observations=[dict(json.loads(payload), ingested_at=ingested) for payload, ingested in db.execute(
+                    "SELECT payload,ingested_at FROM collection_evidence WHERE kind='observation' ORDER BY id")
+                    if instant(ingested) <= at])

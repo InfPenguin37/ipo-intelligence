@@ -84,3 +84,16 @@ def decision_digest(decision):
     payload = {key: value for key, value in decision.items() if key != "decision_digest"}
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def checkpoint_event(schedule, checkpoint):
+    sessions = bidding_sessions(schedule)
+    if not sessions:
+        return None
+    opening, closes = sessions
+    if checkpoint == "pre_open":
+        return opening
+    if checkpoint == "final_subscription":
+        return closes[-1]
+    index = {"day_1_close": 0, "day_2_close": 1}.get(checkpoint)
+    return closes[index] if index is not None and index < len(closes) - 1 else None

@@ -10,7 +10,7 @@ from statistics import mean, median
 from . import calendar
 from .calendar import IST
 from .checkpoints import CHECKPOINTS, documented_times, instant as parse_instant, session_window
-from .collection_evidence import add_record, checkpoint_inputs, freeze_decision, schedule_at
+from .collection_evidence import add_record, applicable_decision, checkpoint_inputs, freeze_decision, records, schedule_at
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
 from .operations import log, save_subscription, stamp, tracked_issue, tracked_issues
@@ -120,8 +120,10 @@ def confirm_subscription(db, row, instant):
     times = documented_times(evidence)
     if not times or times[0] < close:
         raise ValueError("Require the confirmed source publication time and revision after session close")
-    existing = db.execute("""SELECT data,source FROM subscription_snapshots
-        WHERE issue_id=? AND confirmation=?""", (row["issue_id"], checkpoint)).fetchone()
+    prior = [entry for entry in records(db, row["issue_id"], "observation")
+             if entry.get("checkpoint") == checkpoint and parse_instant(entry.get("session_close")) == close]
+    existing = ((json.dumps({r["feature"]: r["value"] for r in prior}), prior[-1]["source"])
+                if prior else None)
     if existing and (json.loads(existing[0]) != values or existing[1] != source):
         with db:
             add_record(db, "confirmation_review", dict(evidence, values=values), instant)
@@ -129,7 +131,8 @@ def confirm_subscription(db, row, instant):
     with db:
         count = save_subscription(db, item, values, instant, source, checkpoint)
         for field, value in values.items():
-            add_record(db, "observation", dict(evidence, feature=field, value=value), instant)
+            added = add_record(db, "observation", dict(evidence, feature=field, value=value), instant)
+            count = max(count, added)
     return count
 
 
@@ -178,6 +181,10 @@ def record_predictions(db, checkpoint, instant=None):
                 results[key] = "Already recorded"
             elif cutoff != at and (not available or available > cutoff):
                 results[key] = "Model availability at cutoff unproven"
+            elif any(json.loads(payload).get("decision_digest") != decision["decision_digest"]
+                     for payload, in db.execute("""SELECT payload FROM predictions WHERE issue_id=?
+                       AND checkpoint=? AND origin='scheduled'""", (key, checkpoint))):
+                results[key] = "Earlier forecast requires schedule review"
             else:
                 results[key] = _forecast(db, item, checkpoint, at, models, decision)
         with db:
@@ -226,6 +233,12 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
         forecast_day = datetime.fromisoformat(timestamp).astimezone(IST).date().isoformat()
         if forecast_day >= day:
             continue
+        if data.get("decision_digest"):
+            at = calendar.now()
+            schedule = schedule_at(db, key, at)
+            applicable = applicable_decision(db, key, checkpoint, schedule, day, at)
+            if not applicable or applicable["decision_digest"] != data["decision_digest"]:
+                continue
         predicted = data["q50"]
         record = dict(issue_id=key, company=data["name"], predicted_at=timestamp,
                       model=version, artifact=digest, tier=size, predicted=predicted,

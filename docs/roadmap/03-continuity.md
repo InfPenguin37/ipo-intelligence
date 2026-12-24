@@ -8,6 +8,8 @@ Joy reserved implementation for GPT-6.2 Sol. Planning and review through 3B.9 ar
 
 - 3B.10 — Reproduced inconsistent counts before the fix. Both replays now return four slots and one final. Full suite 102 passed. Next 3B.11, reproduce coverage that reuses an invalidated decision.
 
+- 3B.11 — Extension failed the planner regression before the fix. Replacement decision preserves original forecast and coverage excludes it. Next 3B.12, verify immediate model timing and schema rejection.
+
 ## Historical pass 1
 
 | Section | Progress | Commit and evidence |

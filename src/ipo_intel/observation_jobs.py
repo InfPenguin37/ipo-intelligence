@@ -5,7 +5,7 @@ import json
 
 from . import calendar, config
 from .checkpoints import CHECKPOINTS, bidding_sessions, decision_digest, instant
-from .collection_evidence import checkpoint_inputs, freeze_decision, records, schedule_at, select_schedule
+from .collection_evidence import applicable_decision, checkpoint_inputs, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import (CORE_FINANCIALS, financial_refresh_window, refresh_calendar,
@@ -143,10 +143,9 @@ def plan_jobs(db, at):
         for checkpoint in CHECKPOINTS:
             decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
             if state != "Outside checkpoint window":
-                existing = db.execute("SELECT 1 FROM collection_decisions WHERE issue_id=? AND checkpoint=?",
-                                      (key, checkpoint)).fetchone()
-                add(checkpoint, key, "done" if existing else "due" if state == "ready" else "pending",
-                    "Decision already recorded" if existing else state, eligible=bool(decision))
+                frozen = applicable_decision(db, key, checkpoint, schedule, listing, at)
+                add(checkpoint, key, "done" if frozen else "due" if state == "ready" else "pending",
+                    "Decision already recorded" if frozen else state, eligible=bool(decision))
     return out
 
 
@@ -252,10 +251,17 @@ def coverage_report(db, at, start=None, end=None):
                            for left, right, _, _ in parts) for when, in readings)
             reason = "received" if received else "missed_window" if last <= at else "pending"
         else:
-            frozen = db.execute("SELECT 1 FROM collection_decisions WHERE issue_id=? AND checkpoint=?",
-                                (key, job)).fetchone()
-            forecast = db.execute("""SELECT 1 FROM predictions WHERE issue_id=? AND checkpoint=?
-                                   AND origin='scheduled'""", (key, job)).fetchone()
+            schedule = parts[-1][3]
+            listing = (last.astimezone(calendar.IST).date().isoformat()
+                       if job == "final_subscription"
+                       else json.loads(db.execute("SELECT data FROM ipos WHERE id=?", (key,)).fetchone()[0])
+                       .get("listing_date"))
+            frozen = applicable_decision(db, key, job, schedule, listing, at)
+            forecast = frozen and any(
+                instant(forecast_at) <= at and
+                json.loads(payload).get("decision_digest") == frozen["decision_digest"]
+                for forecast_at, payload in db.execute("""SELECT forecasted_at,payload FROM predictions
+                    WHERE issue_id=? AND checkpoint=? AND origin='scheduled'""", (key, job)))
             reason = ("forecast_recorded" if forecast else "model_withheld" if frozen else
                       "missing_timely_evidence" if last <= at else "pending")
             counts[job]["ready"] += bool(frozen)

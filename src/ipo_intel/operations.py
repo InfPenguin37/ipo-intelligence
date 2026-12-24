@@ -63,6 +63,13 @@ CREATE TABLE IF NOT EXISTS collection_decisions (
     payload TEXT NOT NULL,
     PRIMARY KEY(issue_id, checkpoint)
 );
+CREATE TABLE IF NOT EXISTS checkpoint_decision_revisions (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    checkpoint TEXT NOT NULL,
+    event_at TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY(issue_id, checkpoint, event_at)
+);
 CREATE TABLE IF NOT EXISTS observation_expectations (
     issue_id TEXT NOT NULL REFERENCES ipos(id),
     job TEXT NOT NULL,

@@ -392,3 +392,33 @@ def test_shortened_schedule_replays_identically(db):
         assert actual == coverage_report(clean, as_of)
         assert actual["opportunity_counts"]["subscriptions"]["eligible"] == 4
         assert actual["opportunity_counts"]["final_subscription"]["eligible"] == 1
+
+
+def test_extended_final_cannot_reuse_original_decision(db, monkeypatch):
+    from ipo_intel.collection_evidence import schedule_at
+    from ipo_intel.observation_jobs import coverage_report, reconcile_expectations
+
+    cp = "final_subscription"
+    tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint=cp, source="exchange",
+                                           sub_retail=1, **CONFIRMATION), AT)
+    monkeypatch.setattr(tracking, "load_models", lambda: dict(
+        available_at=AT.isoformat(), artifact_id="fixture", cutoff=5000, feature_contract="fixture"))
+    monkeypatch.setattr(tracking, "predict_one", lambda *args: dict(tier="small", q50=1))
+    assert tracking.record_predictions(db, cp, AT)[KEY] == "Recorded"
+    original = db.execute("SELECT payload FROM predictions").fetchone()[0]
+    revision = AT + timedelta(minutes=1)
+    close = AT + timedelta(hours=1)
+    schedule = schedule_at(db, KEY, AT)
+    schedule.update(revision="extended", published_at=revision.isoformat(), observed_at=revision.isoformat())
+    schedule["session_closes"][-1] = close.isoformat()
+    import_evidence(db, dict(schema_version=1, schedules=[schedule]), revision)
+    plan = plan_jobs(db, close)
+    assert not any(row["job"] == cp and row["status"] == "done" for row in plan)
+    reconcile_expectations(db, close)
+    assert coverage_report(db, close)["opportunity_counts"][cp]["coverage"] == 0
+    tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint=cp, source="exchange",
+                                           sub_retail=2, revision="new-final", published_at=close.isoformat()), close)
+    assert tracking.record_predictions(db, cp, close)[KEY] != "Recorded"
+    assert db.execute("SELECT payload FROM predictions").fetchone()[0] == original
+    assert len(export_evidence(db)["decisions"]) == 1
+    assert len(export_evidence(db)["historical_decisions"]) == 1
