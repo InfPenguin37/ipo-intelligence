@@ -1,7 +1,53 @@
 # Forecast history
 
-The Streamlit app adds one ledger row per analysis that produces a listing-open estimate. Each row contains the model estimates, forecast timing and the forecast inputs with provenance. CLI analyses continue to save snapshots in SQLite.
+The local jobs use `data/ipo.db`. Opening the store adds tables and missing columns to older databases. Back up the database and CSV before migration. Set `IPO_HOME` for an isolated data root. No scheduler is installed.
 
-In **Prediction history**, download the CSV after running an analysis. Once the IPO lists, fill in the actual opening price and, if available, the actual closing price, along with the outcome source and timestamp. Upload the CSV under **Import and update history**. The app matches forecast IDs, updates nonempty outcome fields and calculates gains using the recorded offer price. The ledger is for evaluating forecasts. `ipo train` reads SQLite history separately.
+## Discover issues
 
-The default path is `research/forecast_ledger.csv`. Set `IPO_FORECAST_LEDGER_PATH` to keep the working ledger elsewhere. Older files can still be restored. Retired columns and original provenance remain on disk for archival use, while downloads expose the active schema. Keep the original CSV if you need to archive all legacy fields. Hosted storage can reset, so download updated forecasts and outcomes regularly.
+Run `ipo refresh-calendar` daily after 07:00 IST. Save each `issue_id` from the output for subsequent CSVs. The command checks pre-listing financials once daily unless given `--skip-details`. Use `--force` to request a refresh after five minutes. The app also checks calendar freshness on load.
+
+The calendar reads Chittorgarh's structured mainboard report with a limited HTML fallback. Partial responses carry a warning. Failed refreshes retain the last successful calendar and display its age. A valid empty response can clear the active list. Closing today describes a date and does not certify that bids are still accepted.
+
+Run `ipo refresh-subscriptions` every 30 minutes on bidding weekdays. The default monitoring window is 09:00–18:00 IST, configurable with `IPO_MONITOR_FROM` and `IPO_MONITOR_UNTIL`. This stores observations. The clock alone cannot establish final subscriptions.
+
+## Record a forecast
+
+Before bidding begins, use `ipo record-predictions --checkpoint pre_open`. For other checkpoints, confirm the published figures in a CSV like this fictional example.
+
+```csv
+issue_id,checkpoint,source,sub_overall,sub_qib,sub_nii,sub_retail
+chittorgarh:42,final_subscription,Example exchange final bulletin,4.1,6.2,3.4,2.0
+```
+
+```bash
+ipo refresh-subscriptions --confirm confirmed.csv
+ipo record-predictions --checkpoint final_subscription
+```
+
+Use subscription multiples. Leave unavailable categories blank. Supply at least one value and a traceable source. Confirm only after the relevant close. Run both commands on the relevant bidding day for `day_1_close` or `day_2_close`. Day two skips weekends but cannot identify exchange holidays. Use `final_subscription` from the closing date through the day before listing. Missed checkpoints cannot be backdated.
+
+Each scheduled forecast freezes its inputs, provenance, quantiles and model hash. Repeating the same issue, checkpoint and model leaves the first forecast intact. Missing compatible models, dates or required inputs can prevent recording. Inspect the command output for skipped issues.
+
+## Verify outcomes
+
+Obtain the actual opening and final issue prices from a verified source. Use the actual listing date. The example below is fictional.
+
+```csv
+issue_id,listing_date,exchanges,final_issue_price,nse_open,bse_open,outcome_source
+chittorgarh:42,2026-12-30,"NSE,BSE",98,120,119,Example exchange listing bulletin
+```
+
+```bash
+ipo refresh-outcomes data/verified_opens.csv
+ipo evaluate-predictions --checkpoint final_subscription
+```
+
+The example yields ₹22 per share or 22.45%. A missing NSE opening stays pending for dual listings. Use a BSE opening only for a BSE-only issue. Never substitute a closing price or price band. The importer trusts operator-supplied source evidence. There is no automatic exchange feed. Review per-row results and rerun when evidence arrives. A reviewed correction with `--correct` appends a revision and keeps the forecast and prior outcomes.
+
+Evaluation groups scheduled forecasts by model hash and tier. Optional filters include `--artifact`, `--tier`, `--start` and `--end` (inclusive ISO listing dates). Error and bias use q50 minus actual in percentage points. Only verified outcomes contribute to accuracy and interval coverage. Forecast coverage counts monitored opportunities with a model and known size. It cannot measure jobs that never ran. Operational outcomes and the training history are separate.
+
+## Personal and legacy forecasts
+
+Streamlit analyses with estimates use the personal CSV ledger and a separate SQLite archive. Download and update the CSV in Prediction history. Include `final_issue_price`, `exchanges`, `listing_open_exchange`, `actual_listing_open_price`, source and timestamp. Keep the original file to retain retired fields.
+
+Run `ipo migrate-ledger` once to archive the default `research/forecast_ledger.csv`, or pass another CSV path. Repeated imports skip known forecast IDs. Set `IPO_FORECAST_LEDGER_PATH` to move the working ledger. Personal and migrated rows never enter scheduled performance. Hosted local storage may reset, so keep backups.

@@ -1,12 +1,16 @@
 # Listing-open model
 
-The target is `listing_open_gain_pct`, the percentage change between the offer price and the verified opening price. Closing and ambiguous gain fields are retained separately. Training requires a finite opening label and positive issue size and offer price.
+Training recomputes `listing_open_gain_pct` from the final issue price and the exchange opening price. Supply `exchanges`, `listing_open_exchange`, `final_issue_price`, `listing_open_price`, `outcome_source` and an ISO timestamp in `outcome_verified_at` together. NSE takes priority for dual listings. BSE qualifies only for BSE-only issues. Both prices, `issue_size_cr` and `price_band_high` must be finite and positive. The upper band is the price feature available before listing. Closing and ambiguous outcomes remain separate.
 
-Each size tier fits three histogram gradient boosting regressors for q10, q50 and q90. The default boundary is ₹5,000 crore. Training requires 60 eligible small IPOs or 25 eligible large IPOs. Inputs are log10 issue size and offer price, OFS share, and log1p overall, QIB, NII and retail subscription. Missing features remain NaN and entirely missing columns are excluded from the fit. The RidgeCV comparison uses median imputation, missingness indicators and scaling.
+Each size tier fits three histogram gradient boosting regressors for q10, q50 and q90. The default boundary is ₹5,000 crore. Training requires 60 eligible small IPOs or 25 eligible large IPOs. Inputs are log10 issue size and upper bid price, OFS share, and log1p overall, QIB, NII and retail subscription. Missing features remain NaN and entirely missing columns are excluded from the fit. The RidgeCV comparison uses median imputation, missingness indicators and scaling.
 
-The dashboard and CLI show q50 and estimated q10–q90 when the tier has a compatible model and issue size and offer price are known. The deployment can continue collecting data and scoring fundamentals without a model. The loader reads only the model at `data/models/models_gmp_free.joblib` and checks the feature contract, ordered features and target. Use trusted local joblib files.
+The dashboard and CLI show q50 and estimated q10–q90 when the tier has a compatible model and issue size and upper bid price are known. The deployment can continue collecting data and scoring fundamentals without a model. The loader reads only the model at `data/models/models_gmp_free.joblib` and checks the feature contract, ordered features, target and verified outcome contract. Older artifacts without the outcome contract are excluded. If both tiers lack sufficient verified examples, training leaves the existing file untouched. Use trusted local joblib files.
 
-## Local retrospective evaluation
+## Benchmark migration on 24 December 2026
+
+The local audit found 745 opening labels across 746 records. None had the complete evidence needed to verify the new benchmark. Historical prices need source and venue reconciliation before retraining. Synthetic tests check code behavior only. There is no measured performance yet for this benchmark.
+
+## Earlier retrospective evaluation before benchmark verification
 
 The local SQLite snapshot had 746 historical rows and 745 eligible opening labels, from January 2010 through October 2026. Inputs came from the merged Kaggle workbook, InvestorGain tracker and Chittorgarh. Among 698 small and 47 large training rows, 697 and 47 had overall subscription, 606 and 42 had each category subscription, and neither tier had OFS share. Training can take advantage of OFS share only when it is available historically.
 

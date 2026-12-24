@@ -10,12 +10,20 @@ import pandas as pd
 
 from . import config
 from .schema import now_iso
+from .outcomes import EVIDENCE, verified_history
+from .operations import SCHEMA as OPERATIONS_SCHEMA
 
 HISTORY_COLUMNS = [
     "name",
     "listing_date",
     "issue_size_cr",
     "price_band_high",
+    "price_band_low",
+    "final_issue_price",
+    "listing_open_exchange",
+    "exchanges",
+    "outcome_source",
+    "outcome_verified_at",
     "ofs_share",
     "sub_overall",
     "sub_qib",
@@ -35,6 +43,12 @@ _HISTORY_COLUMN_TYPES = {
     "listing_date": "TEXT",
     "issue_size_cr": "REAL",
     "price_band_high": "REAL",
+    "price_band_low": "REAL",
+    "final_issue_price": "REAL",
+    "listing_open_exchange": "TEXT",
+    "exchanges": "TEXT",
+    "outcome_source": "TEXT",
+    "outcome_verified_at": "TEXT",
     "ofs_share": "REAL",
     "sub_overall": "REAL",
     "sub_qib": "REAL",
@@ -67,7 +81,8 @@ class Store:
         self.path = Path(path) if path else config.DB_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.con = sqlite3.connect(self.path)
-        self.con.executescript(_SCHEMA)
+        self.con.execute("PRAGMA foreign_keys=ON")
+        self.con.executescript(_SCHEMA + OPERATIONS_SCHEMA)
         self._migrate_history_schema()
 
     def _migrate_history_schema(self) -> None:
@@ -98,10 +113,21 @@ class Store:
 
     # -- training table -------------------------------------------------------------
     def upsert_history(self, df: pd.DataFrame) -> int:
-        d = df.reindex(columns=HISTORY_COLUMNS).astype(object).where(df.reindex(columns=HISTORY_COLUMNS).notna(), None)
+        d = df.reindex(columns=HISTORY_COLUMNS).reset_index(drop=True)
+        verified = verified_history(d)
+        # Only a complete observation can attest to prices. A later partial
+        # import must never inherit a prior observation's verification.
+        d.loc[~d.index.isin(verified.index), "outcome_verified_at"] = None
+        if not verified.empty:
+            d.loc[verified.index, "listing_open_gain_pct"] = verified["listing_open_gain_pct"]
+        d = d.astype(object).where(d.notna(), None)
         rows = [tuple(None if (isinstance(v, float) and np.isnan(v)) else v for v in r) for r in d.itertuples(index=False)]
         updates = ",".join(
-            f"{column}=COALESCE(excluded.{column},history.{column})"
+            (f"{column}=CASE WHEN history.outcome_verified_at IS NOT NULL "
+             f"AND excluded.outcome_verified_at IS NULL THEN history.{column} "
+             f"ELSE COALESCE(excluded.{column},history.{column}) END"
+             if column in EVIDENCE or column == "listing_open_gain_pct"
+             else f"{column}=COALESCE(excluded.{column},history.{column})")
             for column in HISTORY_COLUMNS
             if column != "name"
         )

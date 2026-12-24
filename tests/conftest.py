@@ -47,4 +47,10 @@ def make_history(n_small=150, n_large=12, seed=0) -> pd.DataFrame:
     df["name"] = [f"IPO {i}" for i in range(len(df))]
     df["listing_date"] = pd.date_range("2022-01-01", periods=len(df), freq="5D").astype(str)
     df["source"] = "synthetic"
+    df["final_issue_price"] = df["price_band_high"]
+    df["listing_open_price"] = df.final_issue_price * (1 + df.listing_open_gain_pct / 100)
+    df["listing_open_exchange"] = "NSE"
+    df["exchanges"] = "NSE, BSE"
+    df["outcome_source"] = "synthetic"
+    df["outcome_verified_at"] = df.listing_date
     return df.sample(frac=1, random_state=1).reset_index(drop=True)

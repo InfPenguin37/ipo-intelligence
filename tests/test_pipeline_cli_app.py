@@ -253,6 +253,9 @@ def test_web_app_runs_end_to_end(monkeypatch, tmp_path):
     assert len(forecasts) == 1
     assert forecasts.iloc[0]["ipo_name"] == "Jio Platforms"
     assert forecasts.iloc[0]["predicted_open_gain_pct"] != ""
+    at.text_input[0].input("Another IPO").run()
+    assert any(m.label == "Estimated listing gain" for m in at.metric)
+    assert len(load_forecasts(ledger_path)) == 1
 
 
 def test_web_app_honors_deployment_secret_to_disable_live_fetch(monkeypatch):
@@ -289,6 +292,9 @@ def test_web_app_defaults_to_live_fetch_without_deployment_secret(monkeypatch):
             },
         ],
     )
+    from datetime import datetime, timezone
+    from ipo_intel import calendar
+    monkeypatch.setattr(calendar, "now", lambda: datetime(2026, 10, 20, tzinfo=timezone.utc))
     st.cache_data.clear()
 
     at = AppTest.from_file(APP, default_timeout=60).run()
@@ -308,3 +314,23 @@ def test_web_app_defaults_to_live_fetch_without_deployment_secret(monkeypatch):
         "23 Oct 2026",
         "28 Oct 2026",
     ]
+
+
+def test_calendar_empty_and_unavailable_are_distinct(monkeypatch):
+    from ipo_intel.fetchers import FetchError
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", lambda self: [])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    assert not at.exception
+    assert any("No open or upcoming" in i.value for i in at.info)
+    assert at.text_input[0].label == "IPO name"
+
+    def fail(self):
+        raise FetchError("offline")
+
+    monkeypatch.setattr(config, "DB_PATH", config.DATA / "unreachable.db")
+    monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", fail)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    assert not at.exception
+    assert any("calendar unavailable" in i.value for i in at.error)

@@ -21,7 +21,7 @@ from ipo_intel.fetchers.chittorgarh import (
     parse_perf_tracker_data,
     parse_subscription,
 )
-from ipo_intel.fetchers.ipowatch import find_ipowatch_overview_url, parse_ipowatch_overview
+from ipo_intel.fetchers.ipowatch import IPOWatchFetcher, find_ipowatch_overview_url, parse_ipowatch_overview
 from ipo_intel.fetchers.screener import ScreenerFetcher, parse_fundamentals
 from ipo_intel.history_import import (
     map_investorgain_csv,
@@ -213,6 +213,23 @@ def test_ipowatch_overview_resolves_page_and_flags_peer_and_debt_data():
         "ipowatch_debt_repayment_cr": 1800,
         "ipowatch_no_listed_peers": 1.0,
     }
+
+
+def test_ipowatch_finds_details_on_homepage_when_calendar_has_no_link():
+    class Source:
+        def get(self, url):
+            return {
+                "https://ipowatch.in/ipo-calendar/": "<html></html>",
+                "https://ipowatch.in/": (
+                    '<a href="/krishna-buildspace-ipo-recommendation/">Krishna Buildspace</a>'
+                    '<a href="/krishna-buildspace-ipo-details/">Krishna Buildspace</a>'
+                ),
+                "https://ipowatch.in/krishna-buildspace-ipo-details/": (
+                    "<h2>Peer Group Comparison</h2><p>No listed companies</p><h2>IPO Lead Managers</h2>"
+                ),
+            }[url]
+
+    assert IPOWatchFetcher(Source()).fetch("Krishna Buildspace") == {"ipowatch_no_listed_peers": 1.0}
 
 
 def test_screener_extracts_supported_fundamentals():

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .outcomes import EVIDENCE, verified_history
 from .store import HISTORY_COLUMNS
 
 _KAGGLE_COLUMNS = {
@@ -18,12 +19,18 @@ _KAGGLE_COLUMNS = {
     "rii": "sub_retail",
     "total": "sub_overall",
     "offerprice": "price_band_high",
+    "finalissueprice": "final_issue_price",
+    "listingopenexchange": "listing_open_exchange",
+    "exchanges": "exchanges",
+    "outcomesource": "outcome_source",
+    "outcomeverifiedat": "outcome_verified_at",
     "listinggain": "listing_gain_pct",
     "listprice": "listing_open_price",
     "listingclose": "listing_close_price",
     "listingdayclose": "listing_close_price",
 }
 _NUMERIC = {
+    "final_issue_price",
     "issue_size_cr",
     "price_band_high",
     "sub_qib",
@@ -88,27 +95,16 @@ def map_kaggle_workbook(workbook: pd.DataFrame, source: str) -> pd.DataFrame:
     for field in _NUMERIC:
         if field in mapped:
             mapped[field] = pd.to_numeric(mapped[field], errors="coerce")
-    has_open_price = (
-        "listing_open_price" in mapped
-        and "price_band_high" in mapped
-        and mapped["listing_open_price"].notna()
-        & mapped["price_band_high"].gt(0)
-    )
-    if isinstance(has_open_price, pd.Series):
-        mapped["listing_open_gain_pct"] = (
-            (mapped["listing_open_price"] - mapped["price_band_high"])
-            / mapped["price_band_high"]
-            * 100
-        ).where(has_open_price)
-    else:
-        mapped["listing_open_gain_pct"] = None
-    if "listing_close_price" in mapped:
-        has_close_price = mapped["listing_close_price"].notna() & mapped["price_band_high"].gt(0)
-        mapped["listing_close_gain_pct"] = (
-            (mapped["listing_close_price"] - mapped["price_band_high"])
-            / mapped["price_band_high"]
-            * 100
-        ).where(has_close_price)
+    # The workbook's Offer Price is a historical issue price. Explicit final
+    # price evidence takes priority; venue verification is a separate step.
+    if "final_issue_price" not in mapped:
+        mapped["final_issue_price"] = mapped["price_band_high"]
+    final = mapped["final_issue_price"]
+    for side in ("open", "close"):
+        prices = mapped.get(f"listing_{side}_price", pd.Series(index=mapped.index, dtype=float))
+        mapped[f"listing_{side}_gain_pct"] = ((prices - final) / final * 100).where(
+            prices.gt(0) & final.gt(0) & prices.lt(float("inf")) & final.lt(float("inf"))
+        )
     mapped["listing_gain_basis"] = mapped["listing_open_gain_pct"].map(
         lambda value: "opening_price_return" if pd.notna(value) else "source_defined_ambiguous"
     )
@@ -184,6 +180,15 @@ def map_investorgain_csv(csv: pd.DataFrame, source: str) -> pd.DataFrame:
             "source": source,
         }
     )
+    for column in ("final_issue_price", "listing_open_exchange", "exchanges", "outcome_source", "outcome_verified_at"):
+        if _column_key(column) in columns:
+            mapped[column] = csv[columns[_column_key(column)]]
+    if "final_issue_price" in mapped:
+        final = mapped["final_issue_price"].map(_first_number)
+        mapped["final_issue_price"] = final
+        mapped["listing_open_gain_pct"] = ((open_price - final) / final * 100).where(
+            final.gt(0) & open_price.gt(0)
+        )
     return mapped.reindex(columns=HISTORY_COLUMNS)
 
 
@@ -245,6 +250,11 @@ def merge_kaggle_history(incoming: pd.DataFrame, existing: pd.DataFrame) -> Hist
         if candidates:
             index = candidates[0]
             combined = dict(records[index])
+            if pd.notna(imported.get("outcome_verified_at")):
+                if not verified_history(pd.DataFrame([imported])).empty:
+                    combined.update({field: imported[field] for field in EVIDENCE})
+                else:
+                    imported["outcome_verified_at"] = None
             for field, value in imported.items():
                 if (
                     field == "listing_gain_basis"

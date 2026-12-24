@@ -25,6 +25,12 @@ The CLI and dashboard fetch public IPO data by default. Use `--no-scrape`, unche
 
 Live values take precedence over seed values. Saved manual overrides supersede both, and explicit overrides take highest priority. `ipo probe <url>` helps inspect an HTML source. Fetchers respect robots.txt and cache raw responses under `data/raw/`. Check upstream terms before enabling public use.
 
+## Track mainboard IPOs locally
+
+Run `ipo refresh-calendar` daily and `ipo refresh-subscriptions` every 30 minutes during bidding. Streamlit shows the schedule source and freshness and keeps a manual search option during outages. These commands use local SQLite. No scheduler or cloud service is provisioned.
+
+Listing gain per share equals the NSE listing open minus the final issue price. Use BSE only for BSE-only listings. Percentage gain divides the difference by the final issue price and multiplies by 100. The upper bid price is a forecast input only. See [forecast history](docs/FORECAST_HISTORY.md) for checkpoint confirmation, verified outcomes and evaluation.
+
 ## Train a local listing-open model
 
 ```bash
@@ -35,9 +41,9 @@ ipo import-investorgain-csv my_tracker_export.csv
 ipo train
 ```
 
-The Chittorgarh tracker supplies historical outcomes, including some with an ambiguous definition. Training uses `listing_open_gain_pct` with positive issue size and offer price. The Kaggle workbook and InvestorGain tracker importers retain opening and closing outcomes separately and merge matching issues while filling missing values. Untyped `listing_gain_pct` is retained as history. For CSV import, supply `name` and at least one of those two gain fields.
+The Chittorgarh tracker supplies historical outcomes, including some with an ambiguous definition. Training recomputes opening gains from verified prices and requires positive issue size and upper bid price. See [required evidence](docs/ML_TECHNIQUES.md). The Kaggle workbook and InvestorGain tracker importers retain opening and closing outcomes separately and merge matching issues while filling missing values. Untyped `listing_gain_pct` is retained as history. For CSV import, supply `name` and at least one of those two gain fields.
 
-Training saves `data/models/models_gmp_free.joblib` and prints tier coverage and walk-forward results. Fresh clones can collect data and assess fundamentals immediately. Listing forecasts require local training data or a compatible, trusted local model. See [ML techniques](docs/ML_TECHNIQUES.md) for validation and limitations and [forecast history](docs/FORECAST_HISTORY.md) for outcome tracking.
+When at least one tier qualifies, training saves `data/models/models_gmp_free.joblib` and prints tier coverage and walk-forward results. Fresh clones can collect data and assess fundamentals immediately. Listing forecasts require local training data or a compatible, trusted local model. See [ML techniques](docs/ML_TECHNIQUES.md) for validation and limitations and [forecast history](docs/FORECAST_HISTORY.md) for outcome tracking.
 
 ## Migration
 

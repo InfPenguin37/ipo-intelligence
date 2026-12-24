@@ -17,7 +17,7 @@ def test_features_ignore_legacy_fields():
 
 def test_train_all_saves_models_and_predicts_both_tiers():
     history = make_history(n_small=70, n_large=30)
-    history.loc[0, "listing_open_gain_pct"] = None
+    history.loc[0, "listing_open_price"] = None
     history["listing_close_gain_pct"] = history["listing_gain_pct"] + 20
     report = train_all(history)
     assert report["n_small"] + report["n_large"] == 99
@@ -62,3 +62,12 @@ def test_insufficient_data_withholds_predictions():
     report = train_all(make_history(n_small=10, n_large=4))
     assert "small_note" in report and "large_note" in report
     assert predict_one(load_models(), {"issue_size_cr": 900, "price_band_high": 400}) is None
+
+
+def test_prior_open_label_contract_is_rejected():
+    train_all(make_history(n_small=60, n_large=0))
+    path = config.MODELS_DIR / MODEL_FILENAME
+    previous = joblib.load(path)
+    previous.pop("outcome_contract")
+    joblib.dump(previous, path)
+    assert load_models() is None

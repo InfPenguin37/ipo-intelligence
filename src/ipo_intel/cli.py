@@ -10,7 +10,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import config, pipeline, report
+from . import calendar, config, pipeline, report, tracking
+from .operations import refresh_calendar, refresh_details
+from .outcomes import verified_history
 from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
 from .fetchers.tables import read_tables
 from .history_import import prepare_investorgain_import, prepare_kaggle_import
@@ -126,6 +128,43 @@ def _cmd_app(a) -> int:
     return subprocess.call([sys.executable, "-m", "streamlit", "run", str(app)])
 
 
+def _cmd_local(a):
+    store = Store()
+    db = store.con
+    try:
+        if a.cmd == "refresh-calendar":
+            result = refresh_calendar(db, force=a.force)
+            if result["state"] in ("live", "cached", "partial") and not a.skip_details:
+                result["financials"] = refresh_details(db)
+        elif a.cmd == "refresh-subscriptions":
+            if a.confirm:
+                rows = pd.read_csv(a.confirm, dtype=str, keep_default_na=False).to_dict("records")
+                result = {"confirmed": sum(tracking.confirm_subscription(db, row, calendar.now()) for row in rows)}
+            else:
+                result = refresh_details(db, subscriptions=True)
+        elif a.cmd == "refresh-outcomes":
+            path = a.path or config.DATA / "verified_opens.csv"
+            result = tracking.import_outcomes(db, path, a.correct)
+        elif a.cmd == "record-predictions":
+            result = tracking.record_predictions(db, a.checkpoint)
+        elif a.cmd == "migrate-ledger":
+            result = {"imported": tracking.migrate_ledger(db, a.path or config.FORECAST_LEDGER_PATH)}
+        else:
+            result = tracking.evaluate(db, a.checkpoint, a.artifact, a.tier, a.start, a.end)
+            history = store.load_history()
+            result["history_audit"] = {
+                "rows": len(history), "legacy_open_labels": int(history.listing_open_gain_pct.notna().sum()),
+                "verified": len(verified_history(history)),
+            }
+        print(json.dumps(result, indent=2, default=str))
+        return 0
+    except (OSError, ValueError, KeyError, FetchError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="ipo", description="IPO Intelligence")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -171,6 +210,27 @@ def main(argv=None) -> int:
     pr.set_defaults(fn=_cmd_probe)
 
     sub.add_parser("app", help="launch the web UI").set_defaults(fn=_cmd_app)
+
+    schedule = sub.add_parser("refresh-calendar", help="refresh the local mainboard calendar")
+    schedule.add_argument("--force", action="store_true")
+    schedule.add_argument("--skip-details", action="store_true")
+    subscriptions = sub.add_parser("refresh-subscriptions", help="record a bidding snapshot")
+    subscriptions.add_argument("--confirm", type=Path, help="CSV of sourced checkpoint confirmations")
+    outcomes = sub.add_parser("refresh-outcomes", help="ingest verified opening prices")
+    outcomes.add_argument("path", type=Path, nargs="?")
+    outcomes.add_argument("--correct", action="store_true")
+    migration = sub.add_parser("migrate-ledger", help="archive existing CSV records in SQLite")
+    migration.add_argument("path", type=Path, nargs="?")
+    predictions = sub.add_parser("record-predictions", help="record a prospective checkpoint")
+    evaluation = sub.add_parser("evaluate-predictions", help="report opening-gain errors by model")
+    for command in (predictions, evaluation):
+        command.add_argument("--checkpoint", choices=tracking.CHECKPOINTS, default="final_subscription")
+    evaluation.add_argument("--tier", choices=("small", "large"))
+    evaluation.add_argument("--artifact")
+    evaluation.add_argument("--start", help="first listing date (YYYY-MM-DD)")
+    evaluation.add_argument("--end", help="last listing date (YYYY-MM-DD)")
+    for command in (schedule, subscriptions, outcomes, migration, predictions, evaluation):
+        command.set_defaults(fn=_cmd_local)
 
     args = p.parse_args(argv)
     return args.fn(args)

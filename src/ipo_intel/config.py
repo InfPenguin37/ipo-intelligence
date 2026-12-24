@@ -20,6 +20,10 @@ LARGE_CUTOFF_CR = float(os.environ.get("IPO_LARGE_CUTOFF_CR", "5000"))
 # Minimum number of small-tier IPOs with known outcomes before the gradient-boosted model is trained.
 MIN_SMALL_TRAIN = 60
 
+# Polling limits only. These do not establish the actual bidding cutoff.
+MONITOR_FROM = os.environ.get("IPO_MONITOR_FROM", "09:00")
+MONITOR_UNTIL = os.environ.get("IPO_MONITOR_UNTIL", "18:00")
+
 USER_AGENT = "ipo-intelligence/0.1 (personal research tool)"
 MIN_REQUEST_DELAY_S = float(os.environ.get("IPO_REQUEST_DELAY_S", "2.5"))
 

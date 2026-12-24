@@ -32,7 +32,8 @@ def test_build_forecast_record_keeps_prediction_inputs_and_sources():
 
     assert set(record) == set(FORECAST_COLUMNS)
     assert record["ipo_name"] == "Jio Platforms"
-    assert record["offer_price"] == 1119.0
+    assert record["offer_price"] is None
+    assert record["price_band_high"] == 1119.0
     assert record["predicted_open_gain_pct"] == 12.5
     assert record["ml_q10"] == -8.0
     assert record["actual_listing_open_gain_pct"] is None
@@ -67,6 +68,9 @@ def test_import_updates_actual_outcomes_without_losing_existing_forecasts(tmp_pa
     append_forecast({**_report(), "name": "Paras Healthcare"}, path)
     uploaded = load_forecasts(path)
     uploaded.loc[0, "actual_listing_open_price"] = 1230.9
+    uploaded["exchanges"] = "NSE, BSE"
+    uploaded["listing_open_exchange"] = "NSE"
+    uploaded["final_issue_price"] = 1119.0
     uploaded.loc[0, "actual_listing_close_price"] = 1190.0
     uploaded["outcome_source"] = uploaded["outcome_source"].astype(object)
     uploaded.loc[0, "outcome_source"] = "exchange listing data"
