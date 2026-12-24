@@ -256,6 +256,29 @@ def test_partial_calendar_keeps_last_full_issue_and_as_of(db):
     assert db.execute("SELECT COUNT(*) FROM calendar_observations").fetchone()[0] == 2
 
 
+def test_partial_calendar_preserves_final_opportunity(db):
+    from ipo_intel.observation_jobs import coverage_report
+
+    class Feed:
+        calendar_warning = None
+        row = ITEM
+
+        def fetch_active_ipo_schedule(self):
+            return [self.row]
+
+    feed = Feed()
+    operations.refresh_calendar(db, fetcher=feed, instant=AT)
+    later = AT + timedelta(hours=1)
+    before = coverage_report(db, later)
+    feed.calendar_warning = "Partial feed"
+    feed.row = dict(ITEM, listing_date=None, source_status="withdrawn")
+    operations.refresh_calendar(db, force=True, fetcher=feed, instant=AT + timedelta(minutes=10))
+    after = coverage_report(db, later)
+    assert before["opportunities"] == after["opportunities"]
+    assert after["opportunity_counts"]["final_subscription"]["eligible"] == 1
+    assert operations.tracked_issues(db, later)[0]["listing_date"] == ITEM["listing_date"]
+
+
 def test_frozen_decision_inputs_survive_later_offer_revision(db):
     from ipo_intel.collection_evidence import checkpoint_inputs, freeze_decision
 

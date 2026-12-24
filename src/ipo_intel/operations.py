@@ -121,6 +121,14 @@ CREATE TABLE IF NOT EXISTS calendar_observations (
     data TEXT NOT NULL,
     PRIMARY KEY(issue_id, observed_at, data)
 );
+CREATE TABLE IF NOT EXISTS calendar_observation_authority (
+    issue_id TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    data TEXT NOT NULL,
+    classification TEXT NOT NULL CHECK(classification IN ('accepted','partial','settled')),
+    PRIMARY KEY(issue_id, observed_at, data),
+    FOREIGN KEY(issue_id, observed_at, data) REFERENCES calendar_observations(issue_id, observed_at, data)
+);
 """
 
 
@@ -198,6 +206,39 @@ def issues(db):
     return list(visible.values())
 
 
+def calendar_history(db, issue_id, at):
+    """Return dated accepted revisions. Legacy refresh logs establish prior authority."""
+    by_time = {}
+    for observed, payload in db.execute("""
+        SELECT o.observed_at,o.data FROM calendar_observations o
+        LEFT JOIN calendar_observation_authority a USING (issue_id,observed_at,data)
+        WHERE o.issue_id=? AND (
+            a.classification='accepted' OR (a.classification IS NULL AND (
+                o.source='Stored calendar' OR EXISTS (
+                    SELECT 1 FROM refresh_log r WHERE r.job='calendar'
+                    AND r.success=1 AND r.message='' AND r.attempted_at=o.observed_at
+                    AND r.source=o.source
+                )
+            ))
+        )
+        """, (issue_id,)):
+        when = datetime.fromisoformat(observed)
+        if when <= at:
+            decoded = json.loads(payload)
+            by_time.setdefault(when, {})[json.dumps(decoded, sort_keys=True)] = decoded
+    return [(when, next(iter(rows.values())) if len(rows) == 1 else
+             {"source_status": "historical_unresolved"})
+            for when, rows in sorted(by_time.items())]
+
+
+def save_calendar_observation(db, key, at, source, payload, classification):
+    args = (key, stamp(at), payload)
+    db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
+               (key, stamp(at), source, payload))
+    db.execute("INSERT OR IGNORE INTO calendar_observation_authority VALUES (?,?,?,?)",
+               (*args, classification))
+
+
 def tracked_issues(db, at=None):
     pending = {row["issue_id"] for row in identity_review(db)
                if (not row["resolved_at"] or (at and datetime.fromisoformat(row["resolved_at"]) > at))
@@ -208,21 +249,17 @@ def tracked_issues(db, at=None):
         canonical = canonical_issue(db, key, at)
         if key in pending:
             continue
-        if at:
-            previous = next(((when, payload) for when, payload in db.execute(
-                """SELECT observed_at,data FROM calendar_observations WHERE issue_id=?
-                   ORDER BY julianday(observed_at) DESC,observed_at DESC,data DESC""",
-                (key,)) if datetime.fromisoformat(when) <= at), None)
-            if previous:
-                when, payload = previous
-                item = dict(json.loads(payload), issue_id=key, observed_at=when, visible=False)
-            elif datetime.fromisoformat(item["observed_at"]) > at:
-                continue
-            elif item.get("source_status") == "listed" and any(
-                datetime.fromisoformat(when) > at for when, in db.execute(
-                    "SELECT verified_at FROM listing_outcomes WHERE issue_id=? AND verified_at IS NOT NULL", (key,))
-            ):
-                item.update(source_status="historical_unresolved", listing_date=None)
+        cutoff = at or calendar.now()
+        history = calendar_history(db, key, cutoff)
+        if at and history:
+            when, payload = history[-1]
+            item = dict(payload, issue_id=key, observed_at=stamp(when), visible=False)
+        elif datetime.fromisoformat(item["observed_at"]) > cutoff:
+            continue
+        elif not history and db.execute(
+            "SELECT 1 FROM calendar_observations WHERE issue_id=?", (key,)
+        ).fetchone():
+            item.update(source_status="historical_unresolved", listing_date=None)
         previous = tracked.get(canonical)
         if previous is None or datetime.fromisoformat(item["observed_at"]) > datetime.fromisoformat(previous["observed_at"]):
             tracked[canonical] = dict(item, issue_id=canonical)
@@ -291,20 +328,16 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                                            (source_key, key, stamp(instant), source, "Exact validated detail URL"))
                     observation = json.dumps(item, sort_keys=True)
                     settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone()
-                    if settled:
-                        db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
-                                   (key, stamp(instant), source, observation))
+                    existing_issue = db.execute("SELECT 1 FROM ipos WHERE id=?", (key,)).fetchone()
+                    if not settled and (not warning or not existing_issue):
+                        db.execute("""INSERT INTO ipos VALUES (?,?,?,1)
+                            ON CONFLICT(id) DO UPDATE SET data=excluded.data,
+                            observed_at=excluded.observed_at,active=1""",
+                            (key, json.dumps(item), stamp(instant)))
+                    classification = "settled" if settled else "partial" if warning else "accepted"
+                    save_calendar_observation(db, key, instant, source, observation, classification)
+                    if settled or warning:
                         continue
-                    if warning and db.execute("SELECT 1 FROM ipos WHERE id=?", (key,)).fetchone():
-                        db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
-                                   (key, stamp(instant), source, json.dumps(item, sort_keys=True)))
-                        continue
-                    db.execute("""INSERT INTO ipos VALUES (?,?,?,1)
-                        ON CONFLICT(id) DO UPDATE SET data=excluded.data,
-                        observed_at=excluded.observed_at,active=1""",
-                        (key, json.dumps(item), stamp(instant)))
-                    db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
-                               (key, stamp(instant), source, json.dumps(item, sort_keys=True)))
                     if candidates and key == source_key:
                         db.execute("INSERT OR IGNORE INTO issue_identity_review VALUES (?,?)",
                                    (key, json.dumps(sorted(candidates))))

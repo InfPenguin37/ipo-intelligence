@@ -8,7 +8,7 @@ from .checkpoints import CHECKPOINTS, bidding_sessions, decision_digest, instant
 from .collection_evidence import applicable_decision, checkpoint_inputs, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, canonical_issue, financial_refresh_window, issue_aliases, refresh_calendar,
+from .operations import (CORE_FINANCIALS, calendar_history, canonical_issue, financial_refresh_window, issue_aliases, refresh_calendar,
                          refresh_details, stamp, subscription_readings, tracked_issues)
 
 
@@ -176,7 +176,7 @@ def derive_expectations(item, revisions, schedules, at):
     schedule_dates = {instant(row["ingested_at"]) for row in schedules}
     boundaries = sorted(value for value in {first, *schedule_dates, *(when for when, _ in revisions)}
                         if value is not None and first <= value <= at)
-    inactive = {"withdrawn", "postponed", "suspended", "listed"}
+    inactive = {"withdrawn", "postponed", "suspended", "listed", "historical_unresolved"}
     segments = []
     for begin in boundaries:
         schedule = select_schedule(schedules, begin)
@@ -220,11 +220,8 @@ def derive_expectations(item, revisions, schedules, at):
 
 def issue_expectations(db, item, at):
     key = item["issue_id"]
-    revisions = sorted(((instant(observed), json.loads(payload))
-                        for alias in issue_aliases(db, key, at)
-                        for payload, observed in db.execute(
-                            "SELECT data,observed_at FROM calendar_observations WHERE issue_id=? ORDER BY observed_at,data",
-                            (alias,))), key=lambda entry: entry[0])
+    revisions = sorted((row for alias in issue_aliases(db, key, at)
+                        for row in calendar_history(db, alias, at)), key=lambda row: row[0])
     return derive_expectations(item, revisions, records(db, key, "schedule", at), at)
 
 

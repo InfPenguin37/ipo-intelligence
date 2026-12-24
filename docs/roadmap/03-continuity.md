@@ -5,6 +5,7 @@
 Sol is working from `ee2c24e` on `review/phase-2-handoff`. The tracked remote remains at `d9dece9`. Follow the [pass 3 checklist](03B-corrections-3.md) and [review record](03B-review-3.md).
 
 - 3B.19. Recorded 115 passing baseline tests in 6.09 seconds and independent reproductions. Next section is 3B.20.
+- 3B.20. Shared accepted calendar history preserves the last complete listing date and checkpoint across a partial refresh. All 116 tests passed. Next is 3B.21.
 - Environment. Run `PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 /Users/joy/miniconda3/envs/ipo-intel/bin/python -m pytest -q --tb=short`.
 - ML and Phase 3C remain deferred. Use disposable data.
 
