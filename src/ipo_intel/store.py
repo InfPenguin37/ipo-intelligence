@@ -81,9 +81,31 @@ class Store:
         self.path = Path(path) if path else config.DB_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.con = sqlite3.connect(self.path)
+        self._initialize()
+
+    def _initialize(self):
         self.con.execute("PRAGMA foreign_keys=ON")
         self.con.executescript(_SCHEMA + OPERATIONS_SCHEMA)
         self._migrate_history_schema()
+
+    @classmethod
+    def read_snapshot(cls, path):
+        """Initialize a compatible in-memory copy without writing to the source."""
+        store = cls.__new__(cls)
+        store.path = Path(path)
+        store.con = sqlite3.connect(":memory:")
+        try:
+            if store.path.exists():
+                source = sqlite3.connect(store.path.resolve().as_uri() + "?mode=ro", uri=True)
+                try:
+                    source.backup(store.con)
+                finally:
+                    source.close()
+            store._initialize()
+        except Exception:
+            store.con.close()
+            raise
+        return store
 
     def _migrate_history_schema(self) -> None:
         """Add active fields without rewriting legacy user data.

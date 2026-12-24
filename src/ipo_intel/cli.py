@@ -16,7 +16,7 @@ from . import calendar, config, pipeline, report, tracking
 from .collection_evidence import EvidenceBatchError, export_evidence, import_evidence, validate_correction
 from .checkpoints import instant
 from .observation_jobs import coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report, reconcile_expectations
-from .operations import identity_review, resolve_identity, SCHEMA, refresh_calendar, refresh_details
+from .operations import identity_review, resolve_identity, refresh_calendar, refresh_details
 from .outcomes import verified_history
 from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
 from .fetchers.tables import read_tables
@@ -175,13 +175,6 @@ def _cmd_local(a):
             result = tracking.record_predictions(db, a.checkpoint)
         elif a.cmd == "migrate-ledger":
             result = {"imported": tracking.migrate_ledger(db, a.path or config.FORECAST_LEDGER_PATH)}
-        else:
-            result = tracking.evaluate(db, a.checkpoint, a.artifact, a.tier, a.start, a.end)
-            history = store.load_history()
-            result["history_audit"] = {
-                "rows": len(history), "legacy_open_labels": int(history.listing_open_gain_pct.notna().sum()),
-                "verified": len(verified_history(history)),
-            }
         print(json.dumps(result, indent=2, default=str))
         return 0
     except EvidenceBatchError as exc:
@@ -195,17 +188,20 @@ def _cmd_local(a):
 
 
 def _cmd_observation_read(a):
-    db = sqlite3.connect(":memory:")
+    db = None
     try:
-        if config.DB_PATH.exists():
-            source = sqlite3.connect(config.DB_PATH.resolve().as_uri() + "?mode=ro", uri=True)
-            try:
-                source.backup(db)
-            finally:
-                source.close()
-        db.executescript(SCHEMA)
+        store = Store.read_snapshot(config.DB_PATH)
+        db = store.con
         if a.cmd == "identity-review":
             print(json.dumps(identity_review(db), indent=2, sort_keys=True))
+        elif a.cmd == "evaluate-predictions":
+            result = tracking.evaluate(db, a.checkpoint, a.artifact, a.tier, a.start, a.end)
+            history = store.load_history()
+            result["history_audit"] = {
+                "rows": len(history), "legacy_open_labels": int(history.listing_open_gain_pct.notna().sum()),
+                "verified": len(verified_history(history)),
+            }
+            print(json.dumps(result, indent=2, default=str))
         elif a.cmd == "export-observation-evidence":
             with a.path.open("x", encoding="utf-8") as output:
                 json.dump(export_evidence(db), output, indent=2, sort_keys=True)
@@ -228,7 +224,8 @@ def _cmd_observation_read(a):
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
-        db.close()
+        if db is not None:
+            db.close()
 
 
 def main(argv=None) -> int:
@@ -324,7 +321,8 @@ def main(argv=None) -> int:
     evaluation.add_argument("--artifact")
     evaluation.add_argument("--start", help="first listing date (YYYY-MM-DD)")
     evaluation.add_argument("--end", help="last listing date (YYYY-MM-DD)")
-    for command in (schedule, subscriptions, outcomes, migration, predictions, evaluation):
+    evaluation.set_defaults(fn=_cmd_observation_read)
+    for command in (schedule, subscriptions, outcomes, migration, predictions):
         command.set_defaults(fn=_cmd_local)
 
     args = p.parse_args(argv)

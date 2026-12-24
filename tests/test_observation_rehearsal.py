@@ -100,7 +100,8 @@ def test_additive_upgrade_and_restore(tmp_path, fixture):
     path = tmp_path / f"{fixture}.db"
     backup = tmp_path / "before.db"
     legacy_tables = {"checkpoint_decision_revisions", "identity_resolutions", "identity_review_timestamps",
-                     "subscription_observation_revisions"}
+                     "subscription_observation_revisions", "opportunity_transitions",
+                     "calendar_observation_authority"}
     if fixture in {"phase1", "phase2", "pr3"}:
         legacy_tables |= {"observation_expectations", "expectation_supersessions", "issue_identity_review"}
     if fixture in {"phase1", "phase2"}:
@@ -170,7 +171,10 @@ def test_quality_cli_and_export_leave_database_intact(tmp_path):
     assert cli.main(["observation-quality", "--date-basis", "activity",
                      "--as-of", "2026-04-02T15:00:00+05:30"]) == 0
     assert cli.main(["observation-quality", "--as-of", "2026-04-02T15:00:00"]) == 1
+    before = list(writer.iterdump())
     assert cli.main(["identity-review"]) == 0
+    assert cli.main(["evaluate-predictions"]) == 0
+    assert list(writer.iterdump()) == before
     assert cli.main(["observation-quality", "--start", "2026-05-01", "--end", "2026-04-30"]) == 1
     path = tmp_path / "export.json"
     assert cli.main(["export-observation-evidence", str(path)]) == 0

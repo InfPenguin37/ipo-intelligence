@@ -391,7 +391,8 @@ def test_forecast_references_frozen_decision_and_requires_model_at_cutoff(db, mo
     assert datetime.fromisoformat(at) == later
 
 
-def test_shortened_schedule_replays_identically(db):
+@pytest.mark.parametrize("strategy", ["incremental", "hourly", "duplicate", "backup_restore"])
+def test_shortened_schedule_replays_identically(db, strategy):
     import sqlite3
 
     from ipo_intel.collection_evidence import schedule_at
@@ -409,9 +410,18 @@ def test_shortened_schedule_replays_identically(db):
     with sqlite3.connect(":memory:") as clean:
         db.backup(clean)
         reconcile_expectations(db, AT + timedelta(minutes=2))
+        if strategy == "backup_restore":
+            with sqlite3.connect(":memory:") as backup:
+                db.backup(backup)
+                backup.backup(db)
         as_of = AT + timedelta(hours=5)
         for connection in (db, clean):
             amend(connection, 10, 2)
+            if connection is db and strategy == "duplicate":
+                amend(connection, 10, 2)
+            if connection is db and strategy == "hourly":
+                for hour in range(1, 5):
+                    reconcile_expectations(connection, AT + timedelta(hours=hour))
             reconcile_expectations(connection, as_of)
         actual = coverage_report(db, as_of)
         assert actual == coverage_report(clean, as_of)
@@ -661,3 +671,17 @@ def test_confirmation_batch_reports_all_errors_and_rolls_back(db):
             "rolled_back", "conflict", "invalid", "conflict"]
     assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='confirmation_review'").fetchone()[0] == 2
     assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='observation'").fetchone()[0] == 3
+
+
+def test_legacy_auto_merge_of_conflicting_ids_requires_review(db):
+    other = "chittorgarh:567"
+    db.execute("INSERT INTO ipos VALUES (?,?,?,1)", (other, json.dumps(dict(ITEM, source_id="567")),
+                                                    operations.stamp(AT)))
+    row = (other, KEY, operations.stamp(AT), "fixture", "Exact validated detail URL")
+    db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)", row)
+    assert operations.canonical_issue(db, other) == other
+    assert operations.identity_review(db)[0]["status"] == "pending"
+    later = AT + timedelta(hours=1)
+    operations.resolve_identity(db, other, other, "exchange notice", "Separate offer", later)
+    assert operations.identity_review(db)[0]["status"] == "resolved"
+    assert db.execute("SELECT * FROM identity_resolutions").fetchone() == row

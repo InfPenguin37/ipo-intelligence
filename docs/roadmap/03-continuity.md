@@ -11,6 +11,7 @@ Sol is working from `ee2c24e` on `review/phase-2-handoff`. The tracked remote re
 - 3B.23. Opportunity transitions record evidence time and replacement/removal/reinstatement reason. Clean and incremental shortening produce identical transition history. Focused suite passed 43 tests. Retrospective completed-window dispute classification is still open. Next is 3B.24.
 - 3B.24. Historical anomaly inputs now respect the cutoff, provider attribution follows stored evidence, and resolved identities leave the pending queue. Broader financial freshness and disputed-window metrics remain open. Next is 3B.25.
 - 3B.25. Both import routes collect row-level validation failures and roll back accepted changes with deduplicated review evidence. The full suite passed 120 tests. Next is 3B.26.
+- 3B.26. Shortened schedules matched across incremental, hourly, duplicate-import and restored runs. The WAL fixture now exercises read-only evaluation. The upgrade fixture removes the new authority and transition tables to test additive initialization. A legacy automatic merge between different provider IDs now requires review. Full suite passed 124 tests. Next is 3B.27. The full cross-product replay matrix remains open.
 - Environment. Run `PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 /Users/joy/miniconda3/envs/ipo-intel/bin/python -m pytest -q --tb=short`.
 - ML and Phase 3C remain deferred. Use disposable data.
 

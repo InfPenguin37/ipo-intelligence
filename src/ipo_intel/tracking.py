@@ -165,18 +165,23 @@ def record_predictions(db, checkpoint, instant=None):
             cutoff = parse_instant(decision["cutoff_at"])
             if state != "ready":
                 results[key] = state
-            elif db.execute("SELECT 1 FROM predictions WHERE forecast_id=?",
-                            (f"{key}/{checkpoint}/{models['artifact_id']}",)).fetchone():
-                results[key] = "Already recorded"
             elif not available or not cutoff or not available <= cutoff <= at:
                 results[key] = "Model availability at cutoff unproven"
-            elif any(json.loads(payload).get("decision_digest") != decision["decision_digest"]
-                     for alias in issue_aliases(db, key, at)
-                     for payload, in db.execute("""SELECT payload FROM predictions WHERE issue_id=?
-                       AND checkpoint=? AND origin='scheduled'""", (alias, checkpoint))):
-                results[key] = "Earlier forecast requires schedule review"
             else:
-                results[key] = _forecast(db, item, checkpoint, at, models, decision)
+                prior = [(artifact, timestamp, json.loads(payload))
+                         for alias in issue_aliases(db, key, at)
+                         for artifact, timestamp, payload in db.execute("""
+                             SELECT artifact_id,forecasted_at,payload FROM predictions
+                             WHERE issue_id=? AND checkpoint=? AND origin='scheduled'""",
+                             (alias, checkpoint))]
+                if any(forecast_exclusion(payload, decision, checkpoint, item["listing_date"],
+                                          parse_instant(timestamp), at)
+                       for _, timestamp, payload in prior):
+                    results[key] = "Earlier forecast requires schedule review"
+                elif any(artifact == models["artifact_id"] for artifact, _, _ in prior):
+                    results[key] = "Already recorded"
+                else:
+                    results[key] = _forecast(db, item, checkpoint, at, models, decision)
         with db:
             log(db, "forecast", at, checkpoint, results[key], results[key] in ("Recorded", "Already recorded"), key)
     return results

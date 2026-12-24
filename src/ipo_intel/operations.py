@@ -121,6 +121,13 @@ CREATE TABLE IF NOT EXISTS identity_resolutions (
     source TEXT NOT NULL,
     reason TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS identity_resolution_overrides (
+    alias TEXT PRIMARY KEY REFERENCES ipos(id),
+    canonical_id TEXT NOT NULL REFERENCES ipos(id),
+    recorded_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    reason TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS identity_review_timestamps (
     candidate TEXT PRIMARY KEY REFERENCES ipos(id),
     recorded_at TEXT NOT NULL
@@ -152,13 +159,28 @@ def log(db, job, instant, source, message="", success=True, issue_id=""):
                (job, issue_id, stamp(instant), source, success, message))
 
 
+def conflicting_automatic_mapping(alias, canonical, reason):
+    return (alias != canonical and alias.startswith("chittorgarh:")
+            and canonical.startswith("chittorgarh:") and reason == "Exact validated detail URL")
+
+
+def identity_mapping(db, alias, at=None):
+    for table in ("identity_resolution_overrides", "identity_resolutions"):
+        row = db.execute(f"SELECT canonical_id,recorded_at,source,reason FROM {table} WHERE alias=?",
+                         (alias,)).fetchone()
+        if row and (at is None or datetime.fromisoformat(row[1]) <= at):
+            if table == "identity_resolutions" and conflicting_automatic_mapping(alias, row[0], row[3]):
+                return None
+            return row
+    return None
+
+
 def canonical_issue(db, issue_id, at=None):
     seen = set()
     while issue_id not in seen:
         seen.add(issue_id)
-        row = db.execute("SELECT canonical_id,recorded_at FROM identity_resolutions WHERE alias=?",
-                         (issue_id,)).fetchone()
-        if not row or row[0] == issue_id or (at and datetime.fromisoformat(row[1]) > at):
+        row = identity_mapping(db, issue_id, at)
+        if not row or row[0] == issue_id:
             return issue_id
         issue_id = row[0]
     raise ValueError("Cyclic IPO identity resolution")
@@ -170,25 +192,36 @@ def issue_aliases(db, issue_id, at=None):
 
 
 def identity_review(db):
-    return [dict(issue_id=key, candidate_issue_ids=json.loads(candidates),
-                 recorded_at=when, canonical_id=canonical, resolved_at=resolved,
-                 source=source, reason=reason, status="resolved" if resolved else "pending")
-            for key, candidates, when, canonical, resolved, source, reason in db.execute("""
-                SELECT r.issue_id,r.candidates,t.recorded_at,i.canonical_id,i.recorded_at,i.source,i.reason
-                FROM issue_identity_review r LEFT JOIN identity_review_timestamps t ON t.candidate=r.issue_id
-                LEFT JOIN identity_resolutions i ON i.alias=r.issue_id ORDER BY r.issue_id""")]
+    reviews = {}
+    for key, candidates, when in db.execute("""
+        SELECT r.issue_id,r.candidates,t.recorded_at FROM issue_identity_review r
+        LEFT JOIN identity_review_timestamps t ON t.candidate=r.issue_id
+    """):
+        reviews[key] = (json.loads(candidates), when)
+    for alias, canonical, when, reason in db.execute(
+        "SELECT alias,canonical_id,recorded_at,reason FROM identity_resolutions"
+    ):
+        if conflicting_automatic_mapping(alias, canonical, reason):
+            reviews.setdefault(alias, ([canonical], when))
+    result = []
+    for key, (candidates, when) in sorted(reviews.items()):
+        mapping = identity_mapping(db, key)
+        canonical, resolved, source, reason = mapping or (None, None, None, None)
+        result.append(dict(issue_id=key, candidate_issue_ids=candidates, recorded_at=when,
+                           canonical_id=canonical, resolved_at=resolved, source=source, reason=reason,
+                           status="resolved" if resolved else "pending"))
+    return result
 
 
 def resolve_identity(db, candidate, canonical, source, reason, at):
     if not source.strip() or not reason.strip():
         raise ValueError("Identity resolution requires source and reason")
-    existing = db.execute("SELECT canonical_id,source,reason FROM identity_resolutions WHERE alias=?",
-                          (candidate,)).fetchone()
+    existing = identity_mapping(db, candidate)
     if existing:
-        if existing == (canonical, source.strip(), reason.strip()):
+        if (existing[0], *existing[2:]) == (canonical, source.strip(), reason.strip()):
             return canonical
         raise ValueError("Identity already resolved differently")
-    if not db.execute("SELECT 1 FROM issue_identity_review WHERE issue_id=?", (candidate,)).fetchone():
+    if not any(row["issue_id"] == candidate for row in identity_review(db)):
         raise ValueError("Unknown identity review candidate")
     if not db.execute("SELECT 1 FROM ipos WHERE id=?", (canonical,)).fetchone():
         raise ValueError("Unknown canonical identity")
@@ -196,7 +229,10 @@ def resolve_identity(db, candidate, canonical, source, reason, at):
         review["issue_id"] == canonical and review["status"] == "pending" for review in identity_review(db)
     )):
         raise ValueError("Resolve directly to an independent canonical identity")
-    db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
+    table = ("identity_resolution_overrides" if db.execute(
+        "SELECT 1 FROM identity_resolutions WHERE alias=?", (candidate,)).fetchone()
+        else "identity_resolutions")
+    db.execute(f"INSERT INTO {table} VALUES (?,?,?,?,?)",
                (candidate, canonical, stamp(at), source.strip(), reason.strip()))
     return canonical
 

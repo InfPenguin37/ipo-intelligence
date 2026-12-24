@@ -6,7 +6,7 @@ import math
 
 from .checkpoints import available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
 from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features
-from .operations import canonical_issue, issue_aliases, save_subscription, stamp, tracked_issue
+from .operations import canonical_issue, issue_aliases, save_subscription, stamp, tracked_issue, tracked_issues
 
 
 def add_record(db, kind, record, at):
@@ -323,6 +323,7 @@ def export_evidence(db, at=None):
 
     at = at or now()
     active, historical = [], []
+    items = {item["issue_id"]: item for item in tracked_issues(db, at)}
     payloads = db.execute("""SELECT issue_id, checkpoint, payload FROM collection_decisions
                             UNION SELECT issue_id, checkpoint, payload FROM checkpoint_decision_revisions
                             ORDER BY issue_id, checkpoint, payload""")
@@ -331,10 +332,12 @@ def export_evidence(db, at=None):
         cutoff = instant(decision.get("cutoff_at"))
         if cutoff and cutoff > at:
             continue
-        item = db.execute("SELECT data FROM ipos WHERE id=?", (key,)).fetchone()
-        schedule = schedule_at(db, key, at)
-        listing = json.loads(item[0]).get("listing_date") if item else None
-        destination = active if decision_applies(decision, schedule, listing, at) else historical
+        canonical = canonical_issue(db, key, at)
+        item = items.get(canonical)
+        listing = item.get("listing_date") if item else None
+        schedule = schedule_at(db, canonical, at)
+        applicable = applicable_decision(db, canonical, cp, schedule, listing, at)
+        destination = active if applicable == decision else historical
         destination.append(decision)
     return dict(schema_version=2, decisions=active, historical_decisions=historical,
                 observations=[dict(json.loads(payload), ingested_at=ingested) for payload, ingested in db.execute(
