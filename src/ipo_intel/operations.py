@@ -28,6 +28,15 @@ CREATE TABLE IF NOT EXISTS subscription_snapshots (
     issue_id TEXT REFERENCES ipos(id), window TEXT, observed_at TEXT, source TEXT,
     data TEXT, confirmation TEXT, PRIMARY KEY(issue_id, window)
 );
+CREATE TABLE IF NOT EXISTS subscription_observation_revisions (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    window TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    data TEXT NOT NULL,
+    invalid_fields TEXT NOT NULL,
+    PRIMARY KEY(issue_id, window, observed_at, source)
+);
 CREATE TABLE IF NOT EXISTS predictions (
     forecast_id TEXT PRIMARY KEY, issue_id TEXT REFERENCES ipos(id), origin TEXT NOT NULL,
     forecasted_at TEXT, checkpoint TEXT, model_version TEXT, artifact_id TEXT,
@@ -312,14 +321,37 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
 
 
 def save_subscription(db, item, data, instant, source, confirmation=None):
-    values = {k: data[k] for k in SUB_COLS if data.get(k) is not None}
-    if not values or any(not math.isfinite(v) or v < 0 for v in values.values()):
-        raise ValueError("Missing or invalid subscription figures")
+    values, invalid = {}, []
+    for key in SUB_COLS:
+        value = data.get(key)
+        if value is None:
+            continue
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0:
+            values[key] = value
+        else:
+            invalid.append(key)
     local = instant.astimezone(IST)
     window = confirmation or stamp(local.replace(minute=local.minute // 30 * 30, second=0, microsecond=0))
+    if not confirmation and (values or invalid):
+        db.execute("INSERT OR IGNORE INTO subscription_observation_revisions VALUES (?,?,?,?,?,?)",
+                   (item["issue_id"], window, stamp(instant), source, json.dumps(values), json.dumps(invalid)))
+    if not values or (confirmation and invalid):
+        raise ValueError("Missing or invalid subscription figures")
     return db.execute("INSERT OR IGNORE INTO subscription_snapshots VALUES(?,?,?,?,?,?)",
                       (item["issue_id"], window, stamp(instant), source,
                        json.dumps(values), confirmation)).rowcount
+
+
+def subscription_readings(db):
+    """Read append-only observations and earlier snapshot-only history once each."""
+    return db.execute("""SELECT issue_id,window,observed_at,source,data,invalid_fields
+        FROM subscription_observation_revisions
+        UNION ALL
+        SELECT s.issue_id,s.window,s.observed_at,s.source,s.data,'[]' FROM subscription_snapshots s
+        WHERE s.confirmation IS NULL AND NOT EXISTS (
+            SELECT 1 FROM subscription_observation_revisions r WHERE r.issue_id=s.issue_id
+            AND r.window=s.window AND r.observed_at=s.observed_at AND r.source=s.source)
+        ORDER BY issue_id,observed_at,window,source""")
 
 
 CORE_FINANCIALS = {"latest_total_income_cr", "latest_annual_pat_cr", "latest_net_worth_cr"}

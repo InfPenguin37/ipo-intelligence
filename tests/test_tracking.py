@@ -506,3 +506,31 @@ def test_subscription_conflict_policy_agrees_between_csv_and_json(db, first_json
     assert checkpoint_inputs(db, dict(ITEM, issue_id=KEY), cp, later)[1]["sub_retail"]["value"] == 1
     write(not first_json, 9, later, "correction", correct=True, reason="Revised exchange notice")
     assert checkpoint_inputs(db, dict(ITEM, issue_id=KEY), cp, later)[1]["sub_retail"]["value"] == 9
+
+
+def test_quality_counts_field_missing_even_in_absent_windows(db):
+    from ipo_intel.observation_jobs import coverage_report, daily_source_quality
+
+    close = AT + timedelta(hours=5)
+    from ipo_intel.collection_evidence import schedule_at
+    schedule = schedule_at(db, KEY, AT)
+    schedule.update(revision="extended", published_at=AT.isoformat(), observed_at=AT.isoformat())
+    schedule["session_closes"][-1] = close.isoformat()
+    import_evidence(db, dict(schema_version=1, schedules=[schedule]), AT)
+    for index in range(8):
+        fields = dict(sub_overall=0, sub_retail=1)
+        if index < 7:
+            fields["sub_qib"] = 2
+        if index < 6:
+            fields["sub_nii"] = 3
+        operations.save_subscription(db, dict(ITEM, issue_id=KEY), fields,
+                                     AT + timedelta(minutes=30 * index), ITEM["detail_url"])
+    at = close + timedelta(minutes=1)
+    report = coverage_report(db, at)
+    quality = daily_source_quality(db, report["opportunities"], at=at)
+    fields = next(row["expected_fields"] for row in quality["sources"]
+                  if row["job"] == "subscriptions" and row["expected"])
+    assert {key: row["received"] for key, row in fields.items()} == dict(
+        sub_overall=8, sub_qib=7, sub_nii=6, sub_retail=8)
+    assert {key: row["missing"] for key, row in fields.items()} == dict(
+        sub_overall=2, sub_qib=3, sub_nii=4, sub_retail=2)

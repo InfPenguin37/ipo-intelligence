@@ -18,6 +18,8 @@ Joy reserved implementation for GPT-6.2 Sol. Planning and review through 3B.9 ar
 
 - 3B.15 — Opposite-direction conflicts reproduced before fix. Both routes now quarantine conflict and accept an explicit reasoned revision. Full suite 108 passed. Next 3B.16, count entirely missed windows per field.
 
+- 3B.16 — Missing-window field regression failed before fix. Full suite 109 passed. Next 3B.17, run replay and migration rehearsals.
+
 ## Historical pass 1
 
 | Section | Progress | Commit and evidence |
