@@ -1,6 +1,14 @@
 # Phase 3 continuity
 
-## Active handoff · independent review of corrective pass 2
+## Active handoff · corrective pass 3
+
+Sol is working from `ee2c24e` on `review/phase-2-handoff`. The tracked remote remains at `d9dece9`. Follow the [pass 3 checklist](03B-corrections-3.md) and [review record](03B-review-3.md).
+
+- 3B.19. Recorded 115 passing baseline tests in 6.09 seconds and independent reproductions. Next section is 3B.20.
+- Environment. Run `PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 /Users/joy/miniconda3/envs/ipo-intel/bin/python -m pytest -q --tb=short`.
+- ML and Phase 3C remain deferred. Use disposable data.
+
+## Historical handoff · corrective pass 2
 
 Joy authorized GPT-6.2 Sol to implement corrective pass 2. The local branch `review/phase-2-handoff` tracks `origin/phase-3a-3b-observations`. The last verified remote PR #3 head is `d9dece9` and main is `4bf30b2`. [ML](02-ml-deferred.md) remains deferred.
 
