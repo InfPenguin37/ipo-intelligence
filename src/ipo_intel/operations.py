@@ -114,6 +114,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
     attempt = db.execute("""SELECT attempted_at,success,message FROM refresh_log
                             WHERE job='calendar' ORDER BY id DESC LIMIT 1""").fetchone()
     failed = attempt and not attempt[1]
+    partial = attempt and attempt[1] and attempt[2]
     retry = not attempt or instant - datetime.fromisoformat(attempt[0]) >= timedelta(minutes=5)
     state = "cached" if last else "unavailable"
     error = attempt[2] if attempt else ""
@@ -123,7 +124,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
         state = "stale"
     if not config.scrapers_enabled():
         state = "disabled"
-    elif retry and (force or failed or not last or datetime.fromisoformat(last[0]) < due):
+    elif retry and (force or failed or partial or not last or datetime.fromisoformat(last[0]) < due):
         fetcher = fetcher or ChittorgarhFetcher()
         try:
             visible = fetcher.fetch_active_ipo_schedule()
@@ -194,7 +195,27 @@ def save_subscription(db, item, data, instant, source, confirmation=None):
                        json.dumps(values), confirmation)).rowcount
 
 
-def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None):
+CORE_FINANCIALS = {"latest_total_income_cr", "latest_annual_pat_cr", "latest_net_worth_cr"}
+
+
+def financial_refresh_needed(db, item):
+    latest = db.execute("""SELECT data, observed_at FROM financial_snapshots WHERE issue_id=?
+                           ORDER BY julianday(observed_at) DESC LIMIT 1""",
+                        (item["issue_id"],)).fetchone()
+    if not latest or not all(json.loads(latest[0]).get(field) is not None for field in CORE_FINANCIALS):
+        return True
+    return bool(db.execute("""SELECT 1 FROM calendar_observations previous
+        JOIN calendar_observations current ON current.issue_id=previous.issue_id
+        WHERE current.issue_id=? AND julianday(current.observed_at)>julianday(?)
+          AND julianday(previous.observed_at)<=julianday(?) AND current.data<>previous.data
+          AND previous.observed_at=(SELECT MAX(observed_at) FROM calendar_observations
+               WHERE issue_id=current.issue_id AND julianday(observed_at)<=julianday(?))
+          AND current.observed_at=(SELECT MAX(observed_at) FROM calendar_observations
+               WHERE issue_id=current.issue_id)""",
+                           (item["issue_id"], latest[1], latest[1], latest[1])).fetchone())
+
+
+def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None, force=False):
     """The caller schedules market-hour jobs. Final snapshots require explicit confirmation."""
     if not config.scrapers_enabled():
         raise ValueError("Live collection disabled")
@@ -222,13 +243,16 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                 continue
             since = local.replace(minute=local.minute // 30 * 30, second=0, microsecond=0)
         else:
+            if not force and not financial_refresh_needed(db, item):
+                continue
             since = local.replace(hour=0, minute=0, second=0, microsecond=0)
-        if db.execute("""SELECT 1 FROM refresh_log WHERE job=? AND issue_id=?
-                         AND success=1 AND attempted_at>=?""", (job, key, stamp(since))).fetchone():
+        if not force and db.execute("""SELECT 1 FROM refresh_log WHERE job=? AND issue_id=?
+                         AND success=1 AND julianday(attempted_at)>=julianday(?)""",
+                                    (job, key, stamp(since))).fetchone():
             continue
         try:
             method = "fetch_subscriptions" if subscriptions else "fetch_financials"
-            fetch = getattr(fetcher, method, fetcher.fetch)
+            fetch = getattr(fetcher, method, None) or fetcher.fetch
             data = fetch(item["name"], url)
             observed = instant or calendar.now()
             if subscriptions:
@@ -240,7 +264,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                 encoded = json.dumps(values, sort_keys=True)
                 latest = db.execute("""SELECT data FROM financial_snapshots WHERE issue_id=?
                     ORDER BY observed_at DESC LIMIT 1""", (key,)).fetchone()
-                if not latest or latest[0] != encoded:
+                if not latest or latest[0] != encoded or CORE_FINANCIALS <= values.keys():
                     db.execute("INSERT OR IGNORE INTO financial_snapshots VALUES(?,?,?,?)",
                                (key, stamp(observed), url, encoded))
             log(db, job, observed, url, issue_id=key)

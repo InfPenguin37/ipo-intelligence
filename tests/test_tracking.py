@@ -28,7 +28,8 @@ def db(monkeypatch):
     earlier = dict(issue_id=KEY, source="exchange", revision="notice-1",
                    published_at="2026-12-18T00:00:00Z", observed_at="2026-12-18T01:00:00Z")
     import_evidence(con, dict(schema_version=1, schedules=[
-        dict(earlier, bid_open="2026-12-22T04:30:00Z", session_closes=[
+        dict(earlier, bid_open="2026-12-22T04:30:00Z",
+        session_opens=["2026-12-22T04:30:00Z", "2026-12-23T04:30:00Z", "2026-12-24T04:30:00Z"], session_closes=[
             "2026-12-22T11:30:00Z", "2026-12-23T11:30:00Z", AT.isoformat(),
         ]),
     ], observations=[
@@ -172,12 +173,15 @@ def test_observation_runner_and_evidence_export(db, monkeypatch):
     close = AT + timedelta(hours=4)
     import_evidence(db, dict(schema_version=1, schedules=[dict(
         earlier, bid_open="2026-12-22T04:30:00Z",
+        session_opens=["2026-12-22T04:30:00Z", "2026-12-23T04:30:00Z", "2026-12-24T04:30:00Z"],
         session_closes=["2026-12-22T11:30:00Z", "2026-12-23T11:30:00Z", close.isoformat()],
     )]), AT)
     source = Source()
     assert observe_once(db, AT, source)["results"]["subscriptions"][KEY] == "ok"
     observe_once(db, AT + timedelta(minutes=5), source)
     assert source.calls == 1
+    assert any(row["job"] == "subscriptions" and row["status"] == "due"
+               for row in plan_jobs(db, AT + timedelta(minutes=30)))
     missed = plan_jobs(db, AT + timedelta(minutes=65))
     assert any(row["job"] == "subscriptions" and row["status"] == "overdue" for row in missed)
     later = AT + timedelta(minutes=65)

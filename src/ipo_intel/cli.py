@@ -138,7 +138,7 @@ def _cmd_local(a):
         if a.cmd == "refresh-calendar":
             result = refresh_calendar(db, force=a.force)
             if result["state"] in ("live", "cached", "partial") and not a.skip_details:
-                result["financials"] = refresh_details(db)
+                result["financials"] = refresh_details(db, force=a.force)
         elif a.cmd == "refresh-subscriptions":
             if a.confirm:
                 rows = pd.read_csv(a.confirm, dtype=str, keep_default_na=False).to_dict("records")

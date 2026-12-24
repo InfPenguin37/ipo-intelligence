@@ -43,6 +43,14 @@ def bidding_sessions(record):
             or bid_open.astimezone(IST).date() != closes[0].astimezone(IST).date()
             or len({close.astimezone(IST).date() for close in closes}) != len(closes)):
         return None
+    if "session_opens" in record:
+        raw_opens = record["session_opens"]
+        opens = [instant(value) for value in raw_opens] if isinstance(raw_opens, list) else []
+        if len(opens) != len(closes) or opens[0] != bid_open or any(
+            not start or start >= end or start.astimezone(IST).date() != end.astimezone(IST).date()
+            for start, end in zip(opens, closes)
+        ):
+            return None
     return bid_open, closes
 
 
