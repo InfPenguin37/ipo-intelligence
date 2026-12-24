@@ -31,3 +31,17 @@ The branch recorded 77 passing tests before merge. A live check displayed six IP
 The last audit found 746 history rows, 745 opening labels and zero complete verifications. Manual checkpoint and outcome files, unscheduled commands and local persistence were accepted Phase 1 limits. Automatic collection belongs to Phase 3. The older model figures cannot establish live accuracy.
 
 To recheck, run the shared suite and focus on `tests/test_calendar.py`, `tests/test_parsers.py`, `tests/test_outcomes.py`, `tests/test_tracking.py` and `tests/test_pipeline_cli_app.py`. Report any regression and its smallest reproduction before changing the accepted baseline.
+
+## Regression review
+
+Use the merged baseline as the prerequisite. All four checks are required when repeating the full review. Live checks depend on authorized source availability. Keep this review read-only against user data and discard experimental changes by switching back to the clean sandbox baseline.
+
+```bash
+python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test_outcomes.py tests/test_tracking.py tests/test_forecast_ledger.py tests/test_pipeline_cli_app.py
+```
+
+Record the date, checked commit, commands, pass/fail/skip counts, live evidence, migration findings and any reproduction steps. Compare with the original 77-test run by behavior, since the suite size may change. Report regressions to the owner before reopening a completed section.
+
+## Continuation prompt
+
+> Resume the Phase 1 regression review using the [working agreement](README.md#working-agreement). Record fresh evidence for the remaining checks. Stop after reporting the baseline and any regressions. The next planned development milestone is 2A–2B.

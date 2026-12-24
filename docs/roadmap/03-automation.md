@@ -1,6 +1,6 @@
 # Phase 3 · Automated collection and outcome tracking
 
-Read the [working agreement](README.md#working-agreement) and [current job guide](../FORECAST_HISTORY.md). Begin after the Phase 2 review, including an explicit decision to gather data while forecasts are withheld. Goal: demonstrate a repeatable unattended local cycle and a scheduler interface portable to Phase 4.
+Read the [working agreement](README.md#working-agreement) and [current job guide](../FORECAST_HISTORY.md). Start 3A–3B after the [2A–2B data review](02-data-and-ml.md). Resume 3C–3D only after the 2C–2E review. Demonstrate a repeatable unattended local cycle and a scheduler interface portable to Phase 4.
 
 ## 3A · Trace and define the job schedule
 
@@ -11,6 +11,8 @@ Start in `src/ipo_intel/operations.py`, `calendar.py`, `tracking.py`, `cli.py`, 
 | Calendar | Daily from 07:00, manual retry with current cooldown | Validated full feed, or explicit partial/stale state |
 | Financials | On discovery, then if incomplete or source revised before listing | Dated version with source and changed fields |
 | Subscriptions | Once per 30-minute window on actual bidding sessions | Observed values and source time |
+| Market indicators | Daily after publication on applicable trading days | Dated close and source availability for approved features |
+| Retraining review | When new verified observations reach the trigger recorded in 2E | Candidate evaluation request and decision log |
 | Checkpoint | Before opening or upon confirmed applicable bid-day close | Forecast ID or reason skipped |
 | Outcomes | On actual listing date after opening evidence is published, then retry pending | Sourced final price and benchmark open |
 | Performance | When a prediction, opportunity or relevant outcome changes | Consistent revision and cohort counts |
@@ -26,6 +28,13 @@ Start in `src/ipo_intel/operations.py`, `calendar.py`, `tracking.py`, `cli.py`, 
 - [ ] Confirm checkpoints only from explicitly labeled source snapshots or sourced operator input. Preserve the original checkpoint and record revisions separately. Require terms, model and inputs available at prediction time. A missing compatible model records a skipped opportunity while collection continues. Track total eligible issues even when a job never ran.
 - [ ] Validate an official exchange or authorized feed for both actual open and final issue price. Match stable identifiers and actual listing date. Check the benchmark rules in `outcomes.py`. Resolve disagreements through a review queue. Missing NSE for a dual issue remains pending. Retain manual CSV verification if automated evidence is insufficient and mark that route as operator-assisted.
 
+- [ ] Produce a daily quality report per source and field. Count expected issues, received observations, missing categories, stale values, rejected matches and last successful retrieval. Derive eligible issues independently of forecast attempts. Preserve the denominator even if model availability is zero.
+- [ ] Provide a local observation-only runner with idempotent window keys. Exercise calendar, financials, permitted market observations and subscriptions against isolated storage. A missing model must allow all observation jobs to run. Keep unattended production activation in 3C.
+
+## Stop after 3B
+
+Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test_tracking.py` and shared checks. Demonstrate two runs in one window, the next window, a missed window and an outage. Show that disabling the runner stops future work and earlier observations remain available. Hand off example records, field coverage, source restrictions, cutoff rules and any missing live evidence. Complete a review below. Stop before [2C–2E](02-data-and-ml.md).
+
 ## 3C · Make retries safe
 
 - [ ] Use a unique issue/job/window key, short transaction or lease, bounded network timeouts, rate limits, retry backoff and recovery after a crashed worker. Avoid transactions held across network calls. Reject stale responses that would overwrite newer data. Keep jobs resumable after partial batch failures.
@@ -37,13 +46,15 @@ Start in `src/ipo_intel/operations.py`, `calendar.py`, `tracking.py`, `cli.py`, 
 
 Use a temporary database and deterministic fake clock. Replay discovery → pre-open → two confirmed bidding days → final subscription → listing → correction. Run with a compatible synthetic model and again without a model. Assert one scheduled row per issue/checkpoint/artifact, immutable payloads, recomputed actuals and zero duplicate side effects. Show a source outage on one issue leaves other issues processing.
 
-Test overlapping runners, restart after snapshot write, rate limits, holiday between day one and day two, year boundary, delayed listing, suspended issue, missing venue and true zero returns. Run targeted calendar, parser, tracking and UI tests, then the full suite. For live observations record the time range and gaps. Label a simulated overnight cycle as a simulation.
+Require an accepted 2E decision for each served output. Keep observation-only operation available. Test overlapping runners, restart after snapshot write, rate limits, holiday between day one and day two, year boundary, delayed listing, suspended issue, missing venue and true zero returns. Run targeted calendar, parser, tracking and UI tests, then the full suite. For live observations record the time range and gaps. Label a simulated overnight cycle as a simulation.
 
-Deliver job commands and example outputs, source coverage matrix, measured calls per bidding day, failure/retry log, unresolved manual actions, disable instructions and resource estimates for Phase 4. Review whether observed data can now satisfy Phase 2.
+Require one complete real mainboard lifecycle from discovery before opening through applicable bid-day observations to verified settlement. Include audit timestamps and skipped forecast reasons. Record operator interventions and distinguish assisted settlement from unattended verification. Until a real cycle completes, report live validation as pending. Never use synthetic data to close that item.
 
-## Close the phase
+Deliver job commands and example outputs, source coverage matrix, measured calls per bidding day, failure/retry log, unresolved manual actions, disable instructions and resource estimates for Phase 4. Identify any withheld outputs eligible for renewed Phase 2 review. Stop for the reliability review before Phase 4.
 
-Run the [shared verification steps](README.md#working-agreement) and the phase-specific checks above. Write the following review in this file or the PR. Link durable evidence and redact private data. Leave unfinished items unchecked.
+## Close the milestone
+
+Run the [shared verification steps](README.md#working-agreement) and the checks for the authorized milestone. Write the following review in this file or the PR. Link durable evidence and redact private data. Leave unfinished items unchecked.
 
 | Review item | Fill in at handoff |
 | --- | --- |
@@ -56,3 +67,7 @@ Run the [shared verification steps](README.md#working-agreement) and the phase-s
 | Remaining work | Next safe step, dependency and acceptance test |
 
 Stop here for the owner's review. A passing test suite alone does not authorize the next phase.
+
+## Continuation prompt
+
+> Resume Phase 3 only within the milestone authorized in the [roadmap](README.md#schedule-and-review-points). Verify the previous decision and checkout, then continue from the recorded next task. For 3A–3B collect observations even with no model. For 3C–3D check the 2E decisions and report live and simulated evidence separately. Update the checklist, record evidence and commit IDs, and stop at the next owner review.

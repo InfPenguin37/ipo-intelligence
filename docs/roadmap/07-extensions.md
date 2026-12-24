@@ -8,6 +8,8 @@
 - [ ] Estimate data requirements, rights, engineering effort, sponsor, maintenance burden, privacy and peak free-tier capacity. Reject unbounded operating cost. Identify the smallest reversible test, an off switch and what data must survive disabling it.
 - [ ] Record a decision for each candidate as selected, deferred or rejected with a reason. Validate interest with a private prototype before a public release.
 
+- [ ] Create a dated entry for the selected feature. Record owner approval, feasibility and cost estimate, success metric, test audience, data rights, migration and rollback procedure. Turn the selected brief into a numbered implementation checklist with a test and acceptance criterion for each step. Leave all other briefs parked.
+
 ## 7B · Candidate implementation briefs
 
 ### Watchlists
@@ -54,11 +56,11 @@
 
 ## 7C · Decide whether to retain it
 
-Run the shared suite, selected feature tests and a regression comparison on frozen mainboard data. Disable the experiment and demonstrate the previous experience still works. Compare measured benefit, support cost and privacy consequences against the predeclared criteria. Present retain, revise or retire options and document any data migration. Return to owner review before choosing another feature.
+Run `python -m pytest -q tests/test_tracking.py tests/test_pipeline_cli_app.py` and document commands for the chosen feature. Run the shared suite, selected feature tests and a regression comparison on frozen mainboard data. Disable the experiment and demonstrate the previous experience still works. Compare measured benefit, support cost and privacy consequences against the predeclared criteria. Present retain, revise or retire options and document any data migration. Return to owner review before choosing another feature.
 
-## Close the phase
+## Close the milestone
 
-Run the [shared verification steps](README.md#working-agreement) and the phase-specific checks above. Write the following review in this file or the PR. Link durable evidence and redact private data. Leave unfinished items unchecked.
+Run the [shared verification steps](README.md#working-agreement) and the checks for the authorized milestone. Write the following review in this file or the PR. Link durable evidence and redact private data. Leave unfinished items unchecked.
 
 | Review item | Fill in at handoff |
 | --- | --- |
@@ -71,3 +73,7 @@ Run the [shared verification steps](README.md#working-agreement) and the phase-s
 | Remaining work | Next safe step, dependency and acceptance test |
 
 Stop here for the owner's review. A passing test suite alone does not authorize the next phase.
+
+## Continuation prompt
+
+> Resume Phase 7 only within the milestone authorized in the [roadmap](README.md#schedule-and-review-points). Verify the previous decision and checkout, then continue from the recorded next task. Verify the named extension has approval. Evaluate only its checklist and report retain, revise or retire. Update the checklist, record evidence and commit IDs, and stop at the next owner review.

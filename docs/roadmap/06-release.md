@@ -1,6 +1,6 @@
 # Phase 6 · Release readiness and operations
 
-Read the [working agreement](README.md#working-agreement), Phase 4 cost and recovery decisions and Phase 5 preview report. Goal: produce a documented go/no-go decision and launch only with explicit owner authorization. Work in staging or an isolated local equivalent first.
+Read the [working agreement](README.md#working-agreement), Phase 4 cost and recovery decisions and approved 5B–5C preview report. Goal: produce a documented go/no-go decision and launch only with explicit owner authorization. Work in staging or an isolated local equivalent first.
 
 ## 6A · Release checklist
 
@@ -29,6 +29,21 @@ Assign an owner, threshold and recovery check to every signal. The following are
 - [ ] Include last success, last attempt, failure cause and next retry for each job. Verify synthetic failures reach the chosen no-cost monitoring surface. Obtain approval before sending external alerts. Keep private details out of public error messages.
 - [ ] Define a daily check for failed jobs, a weekly source and backup review, and a monthly cost and accuracy review. Require adequate new verified outcomes before drawing conclusions. Track bias, absolute error, coverage, input missingness and prediction availability per model and horizon.
 
+## Acceptance record
+
+Run `python -m pytest -q --tb=short` and repeat the approved Phase 4 recovery and Phase 5 build, browser and accessibility commands against the candidate. Record each result with date, revision, owner, evidence link and open defects. Mark each gate pass, fail, pending or inapplicable with a reason.
+
+| Gate | Required evidence for release |
+| --- | --- |
+| Data and model | All sampled financial calculations reconcile. Public outputs have explicit 2E approval for the displayed tier and checkpoint. |
+| Research-only release | If forecasts are unavailable, obtain explicit owner approval for a research-only release. Hide unapproved estimates and show availability clearly. |
+| Reliability | Real 3D lifecycle evidence, exercised alert and retry paths, and documented operator-assisted steps |
+| Privacy and permissions | Zero private fields in public responses, denied anonymous writes, resolved rights and required publication approvals |
+| Cost and recovery | ₹0 normal and peak estimates, tested 70% warning and 85% degradation, hard spending stop and successful restore and rollback |
+| Website | Passing critical journeys, WCAG 2.2 AA review and documented Phase 5 performance measurements. Track unavailable field data after launch. |
+
+Hold launch on any failed or pending required gate. A justified inapplicable gate requires an owner record. Prelaunch field data may remain pending with a monitoring owner and review date. Identify the candidate ID and obtain a separate launch instruction after readiness review.
+
 ## 6C · Release and rollback
 
 1. Present a release record listing pass/fail/untested per check, blocking issues, owners, cost forecast, data age, restore evidence and candidate ID. Block on unverifiable financial outputs, inaccessible backups, unauthorized writes, unresolved publication rights or possible unbounded charges.
@@ -38,9 +53,9 @@ Assign an owner, threshold and recovery check to every signal. The following are
 
 Deliver a versioned runbook with commands for diagnosis, pausing jobs, restoring data, rolling back a build and verifying recovery. Include known limitations and a decision for each unresolved item.
 
-## Close the phase
+## Close the milestone
 
-Run the [shared verification steps](README.md#working-agreement) and the phase-specific checks above. Write the following review in this file or the PR. Link durable evidence and redact private data. Leave unfinished items unchecked.
+Run the [shared verification steps](README.md#working-agreement) and the checks for the authorized milestone. Write the following review in this file or the PR. Link durable evidence and redact private data. Leave unfinished items unchecked.
 
 | Review item | Fill in at handoff |
 | --- | --- |
@@ -53,3 +68,7 @@ Run the [shared verification steps](README.md#working-agreement) and the phase-s
 | Remaining work | Next safe step, dependency and acceptance test |
 
 Stop here for the owner's review. A passing test suite alone does not authorize the next phase.
+
+## Continuation prompt
+
+> Resume Phase 6 only within the milestone authorized in the [roadmap](README.md#schedule-and-review-points). Verify the previous decision and checkout, then continue from the recorded next task. Prepare the readiness decision. Verify separate authorization before launch and record recovery evidence. Update the checklist, record evidence and commit IDs, and stop at the next owner review.

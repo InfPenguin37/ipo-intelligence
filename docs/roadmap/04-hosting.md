@@ -1,6 +1,6 @@
 # Phase 4 · Persistent storage and zero-cost hosting
 
-Read the [working agreement](README.md#working-agreement), [current deployment notes](../DEPLOYMENT.md) and the Phase 3 review. Bring measured calls, storage and runtime. The goal is a recoverable staging system with a hard ₹0 operating budget. Keep the current local workflow available throughout.
+Read the [working agreement](README.md#working-agreement), [current deployment notes](../DEPLOYMENT.md) and the accepted 3C–3D review. Bring measured calls, storage and runtime. The goal is a recoverable staging system with a hard ₹0 operating budget. Keep the current local workflow available throughout.
 
 ## 4A · Make the hosting decision
 
@@ -16,7 +16,9 @@ Read the [working agreement](README.md#working-agreement), [current deployment n
 Evaluate Cloudflare Pages or equivalent, D1, Supabase and GitHub Actions only as candidates. Keep Python collection and offline training unless the evidence supports a change. A scheduler with an ephemeral filesystem needs durable state between runs. Verify whether provider schedules can meet the actual 30-minute requirement.
 
 - [ ] Build a monthly cost worksheet using normal and peak bidding months. Calculate collector runs × rounded runtime, retries, requests per issue, rows per window, retained bytes including indexes, build minutes, traffic × payload bytes, API reads, backup size and restore egress. Include dashboard refreshes and bots. Show measured inputs, assumptions and headroom.
-- [ ] Propose a hard limit below each free allowance. Choose a safe degradation order such as reduced optional enrichment, serving the last good snapshot with its age and pausing new writes before a charge. Test the limit locally. Reject any design with unavoidable spend. Document the decision, fallback and trigger for reevaluation. If none qualifies, preserve the local workflow and deliver a staging simulation.
+- [ ] Warn at 70% of each free allowance. At 85% disable optional enrichment and excess builds, serve the dated last good snapshot and reserve capacity for required observations and recovery. Enforce a hard stop before a charge, allowing for in-flight work, reporting lag and retries. Only resume after verifying actual headroom. Test the limit locally. Reject any design that can automatically incur paid overages. Document the decision, fallback and trigger for reevaluation. If none qualifies, preserve the local workflow and deliver a staging simulation.
+
+- [ ] Prefer scheduled Python inference and versioned, read-only public snapshots. Evaluate Cloudflare Pages, D1, Supabase, GitHub Actions and the existing Streamlit option using the same dated evidence. Document why a more complex architecture would be needed. Include a data-flow diagram showing collection, persistent storage, offline training, validated prediction, evaluation and public reads.
 
 ## 4B · Define data boundaries
 
@@ -27,17 +29,19 @@ Evaluate Cloudflare Pages or equivalent, D1, Supabase and GitHub Actions only as
 
 ## 4C · Rehearse migration and recovery
 
-1. Take a consistent local backup and manifest. Test restoration to a fresh directory. Include operational tables, legacy history and private archives in the backup, subject to retention rights.
+1. Require a successful independent restore before moving authoritative records. Take a consistent local backup and manifest. Test restoration to a fresh directory. Include operational tables, legacy history and private archives in the backup, subject to retention rights.
 2. Migrate a sanitized copy. Compare row counts, IDs, nullable fields, issue links, latest revision, forecast hashes and sample metrics. Repeat with duplicates and a stopped transfer. Compare to the SQLite reference.
 3. Exercise a disposable staging environment when authorized. Publish two revisions, simulate a failure partway, restart the scheduler, confirm fresh and stale reads, then switch back to the prior version. Verify no duplicate jobs after resuming.
 4. Demonstrate an independent restore and measure recovery time and potential data loss. Document backup cadence, retention budget and who can restore. Prevent split writes during rollback.
 5. Run the Python suite, adapter contract tests and budget simulation. Check that no personal row or secret appears in public output. Record deployment commands, manual setup, shutdown procedure and evidence of ₹0 cost for both normal and peak estimates.
 
+Run `python -m pytest -q tests/test_tracking.py tests/test_forecast_ledger.py` plus the shared suite. Include reproducible staging and budget test commands from the chosen implementation. Exercise 69%, 70%, 84%, 85% and projected exhaustion, including a stale meter and a provider outage.
+
 **Review decision** — approve a specific architecture, schema revision, operating limits, staging evidence and recovery procedure before the website depends on it. Keep production launch in Phase 6.
 
-## Close the phase
+## Close the milestone
 
-Run the [shared verification steps](README.md#working-agreement) and the phase-specific checks above. Write the following review in this file or the PR. Link durable evidence and redact private data. Leave unfinished items unchecked.
+Run the [shared verification steps](README.md#working-agreement) and the checks for the authorized milestone. Write the following review in this file or the PR. Link durable evidence and redact private data. Leave unfinished items unchecked.
 
 | Review item | Fill in at handoff |
 | --- | --- |
@@ -50,3 +54,7 @@ Run the [shared verification steps](README.md#working-agreement) and the phase-s
 | Remaining work | Next safe step, dependency and acceptance test |
 
 Stop here for the owner's review. A passing test suite alone does not authorize the next phase.
+
+## Continuation prompt
+
+> Resume Phase 4 only within the milestone authorized in the [roadmap](README.md#schedule-and-review-points). Verify the previous decision and checkout, then continue from the recorded next task. Verify the dated budget worksheet and restore evidence before proposing hosting approval. Update the checklist, record evidence and commit IDs, and stop at the next owner review.

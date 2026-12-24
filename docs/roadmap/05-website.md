@@ -8,7 +8,16 @@ Read the [working agreement](README.md#working-agreement) and the accepted Phase
 - [ ] Inventory each field, source, freshness limit, unit, nullable state and navigation action. Make a low-fidelity mobile and desktop flow before implementation. Use the chosen Phase 4 runtime. Keep dependencies and hosting within budget.
 - [ ] Build fixtures for a busy bidding day, no open IPOs, unavailable feed, partial subscriptions, missing model, changed date, verified profit, loss, flat result and pending outcome. Use a deterministic clock and clearly fictional sample data. Keep fixtures out of production.
 
+- [ ] Produce six reviewable views at minimum. Show the homepage, IPO details and accuracy dashboard at both phone and desktop sizes. Include a missing forecast, stale source, uncertainty interval and settled result across the set. Provide a click-through or annotated navigation flow.
+- [ ] Demonstrate five tasks in the prototype. Find an open issue, interpret its forecast, inspect subscription and financial evidence, understand uncertainty and compare a prior prediction with its outcome. Record usability issues, revisions and screenshots. Keep prototypes separate from production routing.
+
+## Stop after 5A
+
+Record the prototype location and preview instructions. Check the six views and all five tasks. Obtain explicit approval of visual identity, navigation, homepage, issue detail, prediction presentation, accuracy dashboard and mobile experience. Copy the review template below. Stop before frontend implementation. Preserve the accepted design revision so changes can be compared or rolled back.
+
 ## 5B · Implement in usable slices
+
+Begin 5B only with recorded 5A approval. Show a conditional mean only when independently approved, with a label distinct from the median. Keep operator actions in Streamlit. For the public frontend use versioned, permitted data from Phase 4.
 
 | Screen | Required behavior | Acceptance example |
 | --- | --- | --- |
@@ -32,11 +41,14 @@ Read the [working agreement](README.md#working-agreement) and the accepted Phase
 - [ ] Test the full journey at phone, tablet and desktop widths, including 320 px and 200% zoom. Inspect long company names, narrow date columns, negative values, missing fields, touch targets and overflow. Check keyboard focus, labels, contrast, reduced motion, chart alternatives and screen-reader order.
 - [ ] Exercise loading, aborted requests, wrong schema, timeout, empty, partial and offline states. Confirm a slow prior response cannot replace the selected issuer. Inspect public network responses for private data.
 - [ ] Compare rendered numbers against the Phase 4 payload and the CLI on the same revision. Test cross-year issues, late corrections, tier filters, duplicate names and timezone boundaries. Run frontend tests, type checks, production build, browser journeys and the shared Python suite. Record exact commands for the approved stack.
+- [ ] Target WCAG 2.2 AA. Test all primary journeys with a keyboard and screen reader in addition to automated checks. Record issues by page and severity. Test at 320 px minimum width.
+- [ ] Target LCP ≤ 2.5 s, INP ≤ 200 ms and CLS ≤ 0.1. Record route, revision, device, network conditions and sample size. Report lab runs separately from field results. Evaluate field metrics at the 75th percentile by form factor when available. Label unavailable field data pending. Never infer field INP from a lab proxy.
+- [ ] Run `python -m pytest -q tests/test_pipeline_cli_app.py tests/test_tracking.py` and the shared suite. Include exact preview, build and browser test commands in the review.
 - [ ] Deliver an authorized preview or local preview command, screenshots across widths, accessibility results, measured load performance, known gaps and a rollback to the previous frontend. Keep the public launch decision for Phase 6.
 
-## Close the phase
+## Close the milestone
 
-Run the [shared verification steps](README.md#working-agreement) and the phase-specific checks above. Write the following review in this file or the PR. Link durable evidence and redact private data. Leave unfinished items unchecked.
+Run the [shared verification steps](README.md#working-agreement) and the checks for the authorized milestone. Write the following review in this file or the PR. Link durable evidence and redact private data. Leave unfinished items unchecked.
 
 | Review item | Fill in at handoff |
 | --- | --- |
@@ -49,3 +61,7 @@ Run the [shared verification steps](README.md#working-agreement) and the phase-s
 | Remaining work | Next safe step, dependency and acceptance test |
 
 Stop here for the owner's review. A passing test suite alone does not authorize the next phase.
+
+## Continuation prompt
+
+> Resume Phase 5 only within the milestone authorized in the [roadmap](README.md#schedule-and-review-points). Verify the previous decision and checkout, then continue from the recorded next task. For 5A stop at prototype approval. For 5B–5C compare the working preview to the accepted designs and evidence. Update the checklist, record evidence and commit IDs, and stop at the next owner review.

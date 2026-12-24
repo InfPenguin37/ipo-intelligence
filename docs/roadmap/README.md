@@ -1,43 +1,42 @@
 # IPO Intelligence roadmap
 
-Start here when handing the repository to a new coding agent. Phase 1 merged in [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) at `8d30ecb`. Development is paused pending a phase selection. These files describe future work and the evidence needed to accept it. The owner controls each transition.
+Start here when handing the repository to a new coding agent. Phase 1 merged in [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) at `8d30ecb`. Development is paused pending milestone authorization. These files describe future work and the evidence needed to accept it. The owner controls each transition.
 
 ## Schedule and review points
 
 The schedule uses milestones. No calendar deadlines or team capacity were supplied. Set the target date when starting each phase. Record actual dates and any change to the next milestone at review. A blocked live experiment can take weeks of new listings even after its code is ready.
 
-| Phase | Starting status | Review outcome | Target / actual |
-| --- | --- | --- | --- |
-| [1 · Local foundation](01-local-foundation.md) | Merged | Confirm baseline and remaining gaps | Merged / PR #1 |
-| [2 · Data and ML](02-data-and-ml.md) | Proposed next | Decide which forecasts can be shown, with evidence | TBD / — |
-| [3 · Automation](03-automation.md) | Planned | Demonstrate unattended collection and recovery | TBD / — |
-| [4 · Hosting](04-hosting.md) | Planned | Choose a zero-cost design and prove it in staging | TBD / — |
-| [5 · Website](05-website.md) | Planned | Review a functional, mobile-friendly preview | TBD / — |
-| [6 · Release](06-release.md) | Planned | Decide whether to launch publicly | TBD / — |
-| [7 · Extensions](07-extensions.md) | Parked | Select and review one optional experiment at a time | Unscheduled |
+Read this table from top to bottom. Each row has its own approval. A later section in the same file may depend on another file. An accepted milestone permits planning the next one. Record the owner's instruction to begin before executing it.
+
+| Milestone | Entry requirement | Required owner decision | Target / actual | Decision and evidence |
+| --- | --- | --- | --- | --- |
+| [1 · Local foundation](01-local-foundation.md) | Existing app | Accept local tracking | Merged | [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) |
+| [2A–2B · Data audit and features](02-data-and-ml.md) | 1 merged | Accept evidence inventory and collection gaps | TBD / — | Pending |
+| [3A–3B · Observation collection](03-automation.md) | 2A–2B reviewed | Accept observation quality and cutoff rules | TBD / — | Pending |
+| [2C–2E · ML experiments](02-data-and-ml.md) | 3A–3B reviewed | Approve or withhold each output by tier and checkpoint | TBD / — | Pending |
+| [3C–3D · Production automation](03-automation.md) | 2C–2E reviewed, including withheld decisions | Accept reliability and live evidence | TBD / — | Pending |
+| [4 · Hosting](04-hosting.md) | 3C–3D reviewed | Approve architecture, cost and recovery | TBD / — | Pending |
+| [5A · Prototypes](05-website.md) | 4 approved | Approve mobile and desktop designs | TBD / — | Pending |
+| [5B–5C · Website](05-website.md) | 5A approved | Accept functional preview | TBD / — | Pending |
+| [6 · Release](06-release.md) | 5B–5C approved | Explicit go/no-go and launch authorization | TBD / — | Pending |
+| [7 · Extensions](07-extensions.md) | 6 reviewed | Approve a single experiment | Unscheduled | Parked |
 
 ## Prompt for the next agent
 
-> Execute only the phase in the attached Markdown file. Read its linked working agreement and inspect the current checkout first. Follow the checklist in dependency order, use the existing Conda environment, preserve historical data and keep operating cost at zero. Work through all authorized steps and test normal entry points. Record evidence, blockers and deviations in the phase review. Stop for my review before starting another phase.
+> Execute only the milestone I name. Read its Markdown file and this working agreement. Verify the prior review, use the existing Conda environment and follow the checklist in order. Record separate logical commits, testing evidence and remaining blockers. Stop at the milestone review even if more sections follow in the file.
 
 ## Keeping progress across sessions
 
-At the start of each session, find the first unchecked item in the selected phase and verify any prerequisite evidence. After each completed section, tick only verified items, add the relevant commit or evidence link and record the next unchecked task. If interrupted, leave the reproduction command, active branch and remaining blocker beside that task. For a review stored in a PR, add its URL to the phase file. After owner review, update the schedule above and record the decision below.
-
-| Phase | Decision and date | Evidence or PR | Changes required before continuing |
-| --- | --- | --- | --- |
-| 1 | Merged | [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) | See the baseline limitations |
-| 2 | Pending | — | — |
-| 3 | Pending | — | — |
-| 4 | Pending | — | — |
-| 5 | Pending | — | — |
-| 6 | Pending | — | — |
-| 7 | Parked | — | Select one extension |
+- Start with the first unchecked item inside the authorized milestone. Validate earlier evidence against the checkout. For Phase 1 the unchecked items are repeatable regression checks.
+- Treat checklists as required unless marked optional or conditional. Record the reason for any skipped test or unavailable source. Separate simulated results from live evidence.
+- After each section update progress with the completed work, commit ID, last passing command and first remaining task. For interrupted work include the branch, blocker and recovery command. Keep sensitive inputs local.
+- Copy the review template for each milestone into a dated entry or PR. Preserve earlier entries. At review, update the corresponding row above with dates, decision (accepted, revise or deferred), evidence link and any prerequisites. Record the owner's actual decision separately from the agent's recommendation.
+- If evidence is insufficient, document a withheld or partial outcome. Continue the next milestone only after owner review. A withheld forecast allows collection and website work to proceed once approved.
 
 ## Working agreement
 
-1. Read the selected file end to end. Inspect current code, repository instructions and `git status --short --branch`. Confirm the base includes the last approved phase. Preserve unrelated edits. Use a fresh feature branch from the approved base. Keep logical commits separate. Follow current authorization for installs, commits, pushing, PRs, merging and remote changes. A plan file alone gives no permission to provision services, use credentials, publish or spend money.
-2. Use the existing `ipo-intel` Conda environment. Run from the repository root. Record baseline failures first. Run focused checks after each change and the complete available suite at handoff. Use a new temporary data root for experiments, migrations and training. The app can write SQLite tables on startup and training can replace a model. Seed-dependent manual tests need a copy of `seed/` in the temporary root.
+1. Read the selected file end to end. Inspect current code, repository instructions and `git status --short --branch`. Confirm the base includes the last approved phase. Preserve unrelated edits. Use a fresh feature branch from the approved base. Commit logical changes separately when authorized. Keep the roadmap revision accessible on each branch and carry forward accepted progress entries. Follow current authorization for installs, commits, pushing, PRs, merging and remote changes. A plan file alone gives no permission to provision services, use credentials, publish or spend money.
+2. Use the existing `ipo-intel` Conda environment. Run from the repository root. Record baseline failures first. Run focused checks after each change and the complete available suite at handoff. Run the suite before exporting sandbox settings or use a separate clean terminal. Use a new temporary data root for experiments, migrations and training. The app can write SQLite tables on startup and training can replace a model. Seed-dependent manual tests need a copy of `seed/` in the temporary root.
 
 ```bash
 conda activate ipo-intel
@@ -71,8 +70,8 @@ Use these defaults to plan reversible work. Record any changes here and in the a
 
 - Start with mainboard IPOs and a local research user. Public anonymous read access is a proposal for later review. Avoid accounts and personal investment recommendations by default.
 - Evaluate final confirmed subscription first. Keep pre-open and both bid-day closes separate. Prioritize median percentage gain and an uncertainty interval. Probability and implied rupee prices need independent validation and clear assumptions.
-- When historical timestamps are insufficient, finish the Phase 2 audit and tooling, record a withheld model decision, then bring forward Phase 3 collection at review. Revisit Phase 2 with fresh data. Avoid a circular dependency between collection and model readiness.
+- Collect observations after 2B even when the historical audit succeeds. Freeze the experiment inputs after 3B. Revisit withheld outputs only when new evidence meets the recorded requirements.
 - Keep Streamlit usable until a replacement earns approval. Select hosting and frontend technologies using measured requirements. No provider is preselected.
-- A phase can be reviewed with documented limitations. Record the owner's decision as accepted, revise, or deferred, with a date and any prerequisites for resuming.
+- A milestone can be reviewed with documented limitations. Record the owner's decision as accepted, revise, or deferred, with a date and any prerequisites for resuming.
 
 The [operating guide](../FORECAST_HISTORY.md), [ML evidence](../ML_TECHNIQUES.md), [experiment outline](../ML_PLAN.md) and [deployment notes](../DEPLOYMENT.md) describe the starting system. Resolve discrepancies against current code and test evidence.
