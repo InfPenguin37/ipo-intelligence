@@ -20,6 +20,28 @@ Last audit found 0 fully verified rows among 746. Recount before modifying anyth
 
 **Exit evidence** — matching report, rejection examples, sample verification log, coverage by tier and year, immutable source manifest and replay test. With zero usable rows, test the pipeline on synthetic fixtures and report the real data blocker.
 
+### Phase 2A progress
+
+**2026-12-24 · In progress on `ml-listing-open-validation`.** Run `PYTHONPATH=src python -m ipo_intel.history_audit` in `ipo-intel`. The reader opens SQLite in read-only mode without invoking store migrations. The initial audit found 746 history rows (699 small and 47 large), 745 legacy opening labels and zero verified labels. The operational database had 141 issues, no subscription snapshots and no verified outcomes. The workbook and tracker schemas have reported prices, but neither source alone establishes venue and final-price evidence. An initial date audit found 77 non-date-only values, including ISO timestamps. The reader now normalizes timestamps with explicit offsets to IST while leaving ambiguous dates for review.
+
+The public verification CSV contains 463 Main Board and 1,052 SME rows. Its published returns are close-based. The repository documents exchange evidence but displays no license. Use it only as a local lead for independent evidence. Keep the source file and row-level output out of Git.
+
+The candidate is pinned at [2a22f69](https://github.com/bebhuvan/ipo-performance-verification/tree/2a22f69cfce2efa65973d8bedbe46fb95883cd69). The CSV path is `data/verified/ipo_cohort_verified.csv` and its SHA-256 is `5bb43f90eb6aafb5eb630c0024b1f0c6753787564f6ab16c58534ce0335f2d73`. Pass a local copy to the command below. Confirm this digest before use.
+
+```bash
+PYTHONPATH=src python -m ipo_intel.history_reconciliation path/to/candidate.csv --review path/to/new-review.csv
+```
+
+The audited date span after IST normalization is 2010-01-04 through 2026-10-08. No dates remain ambiguous and two issuer/date groups need review. Of 463 Main Board leads, 367 entered the verification queue, two hit ambiguous local matches and 94 lacked an exact issuer/date match. The review's `accepted` status means accepted for manual verification. Two reruns produced identical review CSVs (SHA-256 `ef18c2d5022a80b0832a76a1a2ef6d7af820caf1ef609ab35315f4df68fc8e9c`). The database hash was unchanged. The full suite passed 79 tests in the existing Conda environment.
+
+| Sample | Listing date | Official NSE open | Final price evidence |
+| --- | --- | --- | --- |
+| Hyundai Motor India | 2024-10-22 | ₹1,934 from the NSE UDiFF daily report | [NSE allotment notice, ₹1,960](https://nsearchives.nseindia.com/web/sites/default/files/inline-files/BOA_HUYNDAI.pdf) |
+| Tata Technologies | 2023-11-30 | ₹1,200 from the NSE historical cash-market daily report | [SEBI final prospectus, ₹500](https://www.sebi.gov.in/sebi_data/attachdocs/dec-2023/1702461985848.pdf) |
+| LIC | 2022-05-17 | ₹872 from the NSE historical cash-market daily report | [SEBI prospectus](https://www.sebi.gov.in/filings/public-issues/may-2022/life-insurance-corporation-of-india-prospectus_58904.html). Verify the standard price and identify class discounts separately before accepting. |
+
+**Resume here** — extend the independent sample to BSE-only and boundary cases. Add a verified training view joining history and latest operational outcomes, plus transaction and correction tests on a copied database. The public lead CSV lacks local ISIN mappings. Keep name/date matching provisional until official identity evidence is collected. The user database and models have had no writes from this milestone.
+
 ## 2B · Define what was knowable
 
 - [ ] Start with `final_subscription` using a confirmed close observed before listing day. Construct separate datasets for `pre_open`, `day_1_close` and `day_2_close` only when available. Audit `tracking.in_window` against the actual bidding calendar. Record weekend-only approximations and reconcile them with the approved 3B session rules before simulation. Define each decision instant before evaluation. Label the final forecast as post-bidding.
