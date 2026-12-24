@@ -15,7 +15,7 @@ from .calendar import IST
 from .history_audit import FEATURES, history_frame, listing_day, table_columns
 from .history_view import build_view
 from .ml.features import SUB_COLS
-from .checkpoints import CHECKPOINTS, available_times, decision_digest, documented_times, instant, session_window
+from .checkpoints import CHECKPOINTS, available_times, checkpoint_event, decision_digest, documented_times, instant, session_window
 
 CORE = {"issue_size_cr", "price_band_high"}
 SUBSCRIPTIONS = set(SUB_COLS)
@@ -117,7 +117,13 @@ def historical_candidates(labels, evidence):
             cutoff = instant(decision.get("cutoff_at")) if decision else None
             valid, close = session_window(decision, cutoff, label["listing_date"]) if cutoff else (False, None)
             if valid and decision.get("decision_schema_version") == 2:
-                valid = bool(available_times(decision, cutoff))
+                event = checkpoint_event(decision, checkpoint)
+                expected = f"{issue_id}/{checkpoint}"
+                if "opportunity_event_at" in decision:
+                    linked_event = instant(decision["opportunity_event_at"])
+                    valid = linked_event is not None and linked_event == event
+                    expected += f"/{event.isoformat(timespec='microseconds')}"
+                valid = valid and bool(available_times(decision, cutoff)) and decision["decision_id"] == expected
             features = {}
             if valid:
                 features, rejected = select_features(observations[issue_id], checkpoint, cutoff, close)

@@ -13,7 +13,7 @@ from .collection_evidence import (accept_confirmation, applicable_decision, chec
                                   evidence_batch, freeze_decision, schedule_at)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import log, stamp, tracked_issue, tracked_issues
+from .operations import issue_aliases, log, stamp, tracked_issue, tracked_issues
 from .outcomes import benchmark, opening_gain, price
 
 def migrate_ledger(db, path, origin="legacy"):
@@ -60,9 +60,11 @@ def record_outcome(db, row, instant, correct=False):
     issue = price(row["final_issue_price"])
     opening = price(row[field])
     gain, pct = opening_gain(issue, opening)
-    previous = db.execute("""SELECT listing_date,listing_open_exchange,final_issue_price,
-        listing_open_price,evidence FROM listing_outcomes WHERE issue_id=? ORDER BY revision DESC LIMIT 1""",
-        (key,)).fetchone()
+    aliases = issue_aliases(db, key, instant)
+    prior_outcomes = (entry for alias in aliases for entry in db.execute("""
+        SELECT listing_date,listing_open_exchange,final_issue_price,listing_open_price,evidence,revision
+        FROM listing_outcomes WHERE issue_id=?""", (alias,)))
+    previous = max(prior_outcomes, key=lambda entry: entry[-1], default=None)
     evidence = json.dumps(row, sort_keys=True)
     if previous:
         if previous[4] == evidence:
@@ -78,6 +80,8 @@ def record_outcome(db, row, instant, correct=False):
         db.execute("""INSERT OR IGNORE INTO calendar_observations
             SELECT id,observed_at,'Stored calendar',data FROM ipos WHERE id=?
             AND NOT EXISTS (SELECT 1 FROM calendar_observations WHERE issue_id=?)""", (key, key))
+        item = {field: value for field, value in item.items()
+                if field not in {"issue_id", "observed_at", "visible", "identity_review_required"}}
         item.update(source_status="listed", listing_date=listing.isoformat())
         db.execute("UPDATE ipos SET data=? WHERE id=?", (json.dumps(item), key))
     return {"exchange": venue, "listing_open_gain_rupees": gain, "listing_open_gain_pct": pct}
@@ -165,8 +169,9 @@ def record_predictions(db, checkpoint, instant=None):
             elif not available or not cutoff or not available <= cutoff <= at:
                 results[key] = "Model availability at cutoff unproven"
             elif any(json.loads(payload).get("decision_digest") != decision["decision_digest"]
+                     for alias in issue_aliases(db, key, at)
                      for payload, in db.execute("""SELECT payload FROM predictions WHERE issue_id=?
-                       AND checkpoint=? AND origin='scheduled'""", (key, checkpoint))):
+                       AND checkpoint=? AND origin='scheduled'""", (alias, checkpoint))):
                 results[key] = "Earlier forecast requires schedule review"
             else:
                 results[key] = _forecast(db, item, checkpoint, at, models, decision)

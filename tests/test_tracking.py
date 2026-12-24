@@ -534,3 +534,41 @@ def test_quality_counts_field_missing_even_in_absent_windows(db):
         sub_overall=8, sub_qib=7, sub_nii=6, sub_retail=8)
     assert {key: row["missing"] for key, row in fields.items()} == dict(
         sub_overall=2, sub_qib=3, sub_nii=4, sub_retail=2)
+
+
+def test_expectation_insert_and_supersession_roll_back_together(db):
+    from ipo_intel.observation_jobs import reconcile_expectations
+
+    db.execute("INSERT INTO observation_expectations VALUES (?,?,?,?,?,?,?,?,?)", (
+        KEY, "subscriptions", "old-window", "old-schedule", "start", "stop", operations.stamp(AT),
+        operations.stamp(AT), "verified"))
+    db.execute("""CREATE TRIGGER fail_expectation_retirement BEFORE INSERT ON expectation_supersessions
+                  BEGIN SELECT RAISE(ABORT, 'fixture failure'); END""")
+    import sqlite3
+
+    with pytest.raises(sqlite3.IntegrityError, match="fixture failure"):
+        reconcile_expectations(db, AT)
+    assert db.execute("SELECT window_key FROM observation_expectations").fetchall() == [("old-window",)]
+    db.execute("DROP TRIGGER fail_expectation_retirement")
+    reconcile_expectations(db, AT)
+    assert db.execute("SELECT COUNT(*) FROM expectation_supersessions").fetchone()[0] == 1
+
+
+def test_later_eligible_reading_can_follow_a_reading_outside_the_window(db):
+    from ipo_intel.collection_evidence import schedule_at
+    from ipo_intel.observation_jobs import coverage_report
+
+    item = dict(ITEM, issue_id=KEY)
+    operations.save_subscription(db, item, {"sub_overall": 8}, AT, "fixture")
+    at = AT + timedelta(minutes=10)
+    schedule = schedule_at(db, KEY, AT)
+    schedule.update(revision="extended", published_at=at.isoformat(), observed_at=at.isoformat())
+    schedule["session_closes"][-1] = (AT + timedelta(minutes=30)).isoformat()
+    import_evidence(db, dict(schema_version=1, schedules=[schedule]), at)
+    assert coverage_report(db, AT + timedelta(minutes=31))["opportunity_counts"]["subscriptions"]["received"] == 0
+    operations.save_subscription(db, item, {"sub_overall": 0}, at, "fixture")
+    report = coverage_report(db, AT + timedelta(minutes=31))
+    assert report["opportunity_counts"]["subscriptions"]["received"] == 1
+    assert next(row for row in report["opportunities"] if row["job"] == "subscriptions")["observed_fields"] == {
+        "sub_overall": 0,
+    }

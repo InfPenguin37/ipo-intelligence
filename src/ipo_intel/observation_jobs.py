@@ -124,6 +124,9 @@ def plan_jobs(db, at):
         if (schedule or status in ("open", "closing today")) and item.get("detail_url") and (item["visible"] or schedule):
             windows = list(subscription_windows(schedule)) if schedule else []
             current = next((row for row in windows if row[1] <= at < row[2]), None)
+            intervals = applicable_subscription_intervals(db, item, at) if current else []
+            if current and not intervals:
+                current = None
             fallback = (not schedule and item["visible"] and local.weekday() < 5
                         and config.MONITOR_FROM <= local.strftime("%H:%M") < config.MONITOR_UNTIL)
             if current or fallback:
@@ -133,7 +136,12 @@ def plan_jobs(db, at):
                 earlier = [(start, end) for _, start, end, verified in windows
                            if verified and known_since < end <= slot]
                 missed = missed_windows(db, "subscriptions", key, earlier)
-                state, reason = job_state(latest_attempt(db, "subscriptions", key), slot, at, missed)
+                attempt = latest_attempt(db, "subscriptions", key)
+                state, reason = job_state(attempt, slot, at, missed)
+                if current and state == "done" and not any(
+                    left <= instant(attempt[0]) < right for left, right in intervals
+                ):
+                    state, reason = job_state(None, slot, at, missed)
                 if not current or not current[3]:
                     reason += ". Session timing unverified. Raw observations only"
                 add("subscriptions", key, state, reason, slot, missed=missed,
@@ -188,18 +196,25 @@ def derive_expectations(item, revisions, schedules, at):
             windows.extend((cp, start or stop, start or first, stop, "verified")
                            for cp, start, stop in checkpoint_windows(schedule, listing_date))
         for job, event, start, stop, basis in windows:
-            if end and job != "subscriptions" and end < stop:
-                continue
             left = max(start, begin)
             right = min(stop, end) if end else stop
             if left < right:
-                grouped[job, event].append((left, right, basis, schedule))
+                grouped[job, event].append((left, right, basis, schedule, stop))
 
-    for (job, event), parts in sorted(grouped.items()):
-        start, stop = parts[0][0], parts[-1][1]
+    for (job, event), segments in sorted(grouped.items()):
+        start, stop = segments[0][0], segments[-1][1]
+        if job != "subscriptions" and stop < segments[-1][4]:
+            continue
+        parts = [segment[:4] for segment in segments]
         basis = "verified" if all(part[2] == "verified" for part in parts) else "inferred"
-        intervals = [(stamp(left), stamp(right)) for left, right, _, _ in parts]
-        revision = decision_digest(dict(intervals=intervals, basis=basis))
+        intervals = []
+        for left, right, interval_basis, _ in parts:
+            if intervals and intervals[-1][1] == stamp(left) and intervals[-1][2] == interval_basis:
+                intervals[-1] = (intervals[-1][0], stamp(right), interval_basis)
+            else:
+                intervals.append((stamp(left), stamp(right), interval_basis))
+        revision = decision_digest(dict(issue_id=item["issue_id"], job=job, event=stamp(event),
+                                        intervals=intervals, basis=basis))
         yield job, event, start, stop, basis, revision, parts
 
 
@@ -213,12 +228,22 @@ def issue_expectations(db, item, at):
     return derive_expectations(item, revisions, records(db, key, "schedule", at), at)
 
 
+def applicable_subscription_intervals(db, item, at):
+    """Return the evidenced portions of the current slot that may satisfy collection."""
+    slot = slot_floor(at.astimezone(calendar.IST))
+    for job, event, _, _, _, _, parts in issue_expectations(db, item, at):
+        if job == "subscriptions" and event == slot:
+            intervals = [(left, right) for left, right, _, _ in parts]
+            return intervals if any(left <= at < right for left, right in intervals) else []
+    return []
+
+
 def reconcile_expectations(db, at):
     """Persist derived revisions and retire every obsolete projection atomically."""
     db.execute("SAVEPOINT reconcile_observations")
     try:
         applicable = set()
-        for item in tracked_issues(db):
+        for item in tracked_issues(db, at):
             for job, event, start, stop, basis, revision, _ in issue_expectations(db, item, at):
                 signature = (item["issue_id"], job, stamp(event), revision)
                 applicable.add(signature)
@@ -241,7 +266,7 @@ def activity_report(db, at, start=None, end=None):
     sources = (
         ("calendar_observation", "SELECT issue_id,observed_at,source FROM calendar_observations"),
         ("financials", "SELECT issue_id,observed_at,source FROM financial_snapshots"),
-        ("subscriptions", "SELECT issue_id,observed_at,source FROM subscription_snapshots WHERE confirmation IS NULL"),
+
         ("forecast", "SELECT issue_id,forecasted_at,artifact_id FROM predictions WHERE origin='scheduled'"),
         ("identity_resolution", "SELECT alias,recorded_at,source FROM identity_resolutions"),
         ("outcome_verification", "SELECT issue_id,verified_at,source FROM listing_outcomes"),
@@ -249,8 +274,11 @@ def activity_report(db, at, start=None, end=None):
             UNION SELECT issue_id,json_extract(payload,'$.cutoff_at'),checkpoint FROM checkpoint_decision_revisions"""),
         ("evidence", "SELECT issue_id,ingested_at,kind FROM collection_evidence"),
     )
-    for job, query in sources:
-        for key, when, source in db.execute(query):
+    streams = [(job, db.execute(query)) for job, query in sources]
+    streams.append(("subscriptions", ((key, when, source)
+                                      for key, _, when, source, _, _ in subscription_readings(db))))
+    for job, rows in streams:
+        for key, when, source in rows:
             event = instant(when)
             if not event or event > at:
                 continue
@@ -306,7 +334,8 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                                     ORDER BY forecasted_at""", (alias, job))
                                     if instant(forecast_at) and instant(frozen["cutoff_at"]) <= instant(forecast_at) <= at
                                     and first <= instant(forecast_at) < last
-                                    and json.loads(payload).get("decision_digest") == frozen["decision_digest"]), None)
+                                    and (document := json.loads(payload)).get("decision_digest") == frozen["decision_digest"]
+                                    and document.get("decision_id") == frozen["decision_id"]), None)
             forecast = forecast_at is not None
             reason = ("forecast_recorded" if forecast else "model_withheld" if frozen else
                       "missing_timely_evidence" if last <= at else "pending")
@@ -471,7 +500,10 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
             if field in before and (field not in values or values[field] < before[field]):
                 anomalies.append(dict(date_ist=day.isoformat(), issue_id=key, window=window, field=field,
                                       reason="possible_retraction" if field not in values else "decrease"))
-    identity = [row[0] for row in db.execute("SELECT issue_id FROM issue_identity_review ORDER BY issue_id")]
+    identity = [key for key, recorded in db.execute("""
+        SELECT r.issue_id,t.recorded_at FROM issue_identity_review r
+        LEFT JOIN identity_review_timestamps t ON t.candidate=r.issue_id ORDER BY r.issue_id""")
+        if at is None or (recorded and instant(recorded) <= at)]
     conflicts = [dict(issue_id=key, ingested_at=when) for key, when in db.execute(
         "SELECT issue_id,ingested_at FROM collection_evidence WHERE kind='confirmation_review' ORDER BY id")
         if (at is None or instant(when) <= at) and in_range(instant(when).astimezone(calendar.IST).date())]

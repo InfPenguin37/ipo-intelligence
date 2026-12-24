@@ -173,7 +173,9 @@ def resolve_identity(db, candidate, canonical, source, reason, at):
         raise ValueError("Unknown identity review candidate")
     if not db.execute("SELECT 1 FROM ipos WHERE id=?", (canonical,)).fetchone():
         raise ValueError("Unknown canonical identity")
-    if canonical != candidate and canonical_issue(db, canonical) != canonical:
+    if canonical != candidate and (canonical_issue(db, canonical) != canonical or any(
+        review["issue_id"] == canonical and review["status"] == "pending" for review in identity_review(db)
+    )):
         raise ValueError("Resolve directly to an independent canonical identity")
     db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
                (candidate, canonical, stamp(at), source.strip(), reason.strip()))
@@ -303,7 +305,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                         (key, json.dumps(item), stamp(instant)))
                     db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
                                (key, stamp(instant), source, json.dumps(item, sort_keys=True)))
-                    if candidates and key == source_key and item.get("identity_review_required") is not False:
+                    if candidates and key == source_key:
                         db.execute("INSERT OR IGNORE INTO issue_identity_review VALUES (?,?)",
                                    (key, json.dumps(sorted(candidates))))
                         db.execute("INSERT OR IGNORE INTO identity_review_timestamps VALUES (?,?)",
@@ -406,16 +408,15 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             continue
         if subscriptions:
             from .collection_evidence import schedule_at
-            from .observation_jobs import slot_floor, subscription_windows
+            from .observation_jobs import applicable_subscription_intervals, slot_floor
 
             schedule = schedule_at(db, key, at) if issue_ids is not None else None
             since = slot_floor(local)
             if schedule:
-                matching = next((window for window in subscription_windows(schedule)
-                                 if window[1] <= at < window[2]), None)
-                if matching is None:
+                intervals = applicable_subscription_intervals(db, item, at)
+                if not intervals:
                     continue
-                _, _, window_end, _ = matching
+                window_end = next(right for left, right in intervals if left <= at < right)
             else:
                 if (not item.get("visible", True) or local.weekday() >= 5
                         or calendar.status(item, at) not in ("open", "closing today")
@@ -430,10 +431,13 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                                 ORDER BY id DESC LIMIT 1""", (job, key)).fetchone()
         if attempt and not attempt[1] and at - datetime.fromisoformat(attempt[0]) < timedelta(minutes=5):
             continue
-        if not force and db.execute("""SELECT 1 FROM refresh_log WHERE job=? AND issue_id=?
-                         AND success=1 AND julianday(attempted_at)>=julianday(?)""",
-                                    (job, key, stamp(since))).fetchone():
-            continue
+        if not force:
+            successes = db.execute("""SELECT attempted_at FROM refresh_log WHERE job=? AND issue_id=?
+                AND success=1 AND julianday(attempted_at)>=julianday(?)""", (job, key, stamp(since)))
+            allowed = intervals if subscriptions and schedule else [(since, at + timedelta(microseconds=1))]
+            if any(any(left <= datetime.fromisoformat(when) < right for left, right in allowed)
+                   for when, in successes if datetime.fromisoformat(when) <= at):
+                continue
         try:
             method = "fetch_subscriptions" if subscriptions else "fetch_financials"
             fetch = getattr(fetcher, method, None) or fetcher.fetch

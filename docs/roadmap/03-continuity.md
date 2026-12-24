@@ -20,6 +20,8 @@ Joy reserved implementation for GPT-6.2 Sol. Planning and review through 3B.9 ar
 
 - 3B.16 — Missing-window field regression failed before fix. Full suite 109 passed. Next 3B.17, run replay and migration rehearsals.
 
+- 3B.17 — Tested April lifecycle, stale projections, atomic rollback, revised-slot readings, historical CLI, WAL read-only checks, and ten synthetic database variants. Four historical schemas upgraded twice. Next 3B.18, record review evidence and gaps.
+
 ## Historical pass 1
 
 | Section | Progress | Commit and evidence |

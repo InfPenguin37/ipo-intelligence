@@ -28,7 +28,7 @@ class ConfirmationConflict(ValueError):
 
 
 def validate_correction(correct, reason):
-    if bool(correct) != bool(reason and reason.strip()):
+    if (correct and not (reason and reason.strip())) or (not correct and reason is not None):
         raise ValueError("Use --correct with a nonempty --reason")
 
 
@@ -227,11 +227,15 @@ def decision_applies(decision, schedule, listing_date, at):
 def applicable_decision(db, issue_id, checkpoint, schedule, listing_date, at):
     if not schedule or not (event := checkpoint_event(schedule, checkpoint)):
         return None
-    row = db.execute("""SELECT payload FROM checkpoint_decision_revisions
-                        WHERE issue_id=? AND checkpoint=? AND event_at=?""",
-                     (issue_id, checkpoint, stamp(event))).fetchone()
-    stored = json.loads(row[0]) if row else frozen_decision(db, issue_id, checkpoint)
-    return stored if stored and decision_applies(stored, schedule, listing_date, at) else None
+    candidates = []
+    for key in issue_aliases(db, issue_id, at):
+        row = db.execute("""SELECT payload FROM checkpoint_decision_revisions
+                            WHERE issue_id=? AND checkpoint=? AND event_at=?""",
+                         (key, checkpoint, stamp(event))).fetchone()
+        stored = json.loads(row[0]) if row else frozen_decision(db, key, checkpoint)
+        if stored and decision_applies(stored, schedule, listing_date, at):
+            candidates.append(stored)
+    return candidates[0] if len(candidates) == 1 else None
 
 
 def freeze_decision(db, decision):

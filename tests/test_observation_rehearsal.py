@@ -95,11 +95,14 @@ def test_april_observation_lifecycle(monkeypatch):
     restarted.close()
 
 
-@pytest.mark.parametrize("fixture", ["empty", "phase1", "phase2", "pr3", "legacy", "settled"])
+@pytest.mark.parametrize("fixture", ["empty", "phase1", "phase2", "pr3", "pass1", "stale", "legacy", "identity", "settled", "conflict"])
 def test_additive_upgrade_and_restore(tmp_path, fixture):
     path = tmp_path / f"{fixture}.db"
     backup = tmp_path / "before.db"
-    legacy_tables = {"observation_expectations", "expectation_supersessions", "issue_identity_review"}
+    legacy_tables = {"checkpoint_decision_revisions", "identity_resolutions", "identity_review_timestamps",
+                     "subscription_observation_revisions"}
+    if fixture in {"phase1", "phase2", "pr3"}:
+        legacy_tables |= {"observation_expectations", "expectation_supersessions", "issue_identity_review"}
     if fixture in {"phase1", "phase2"}:
         legacy_tables |= {"collection_evidence", "collection_decisions", "calendar_observations"}
     with sqlite3.connect(path) as original:
@@ -108,6 +111,15 @@ def test_additive_upgrade_and_restore(tmp_path, fixture):
             for table in sorted(legacy_tables):
                 original.execute(f"DROP TABLE {table}")
             original.execute("INSERT INTO ipos VALUES ('sample','{}','2026-04-01T00:00:00+00:00',0)")
+            if fixture == "stale":
+                original.execute("""INSERT INTO observation_expectations VALUES
+                    ('sample','subscriptions','window','superseded','start','end','start',
+                     '2026-04-01T08:00:00+00:00','verified')""")
+            if fixture == "identity":
+                original.execute("INSERT INTO issue_identity_review VALUES ('sample','[]')")
+            if fixture == "conflict":
+                original.execute("""INSERT INTO collection_evidence (issue_id,kind,ingested_at,payload)
+                    VALUES ('sample','confirmation_review','2026-04-01T08:00:00+00:00','{}')""")
             if fixture in {"legacy", "settled"}:
                 original.execute("INSERT INTO collection_decisions VALUES ('sample','pre_open','{}')")
             if fixture == "settled":
@@ -130,24 +142,41 @@ def test_additive_upgrade_and_restore(tmp_path, fixture):
             migrated = Store(path).con
             actual = payloads(migrated)
             assert {name: actual[name] for name in expected} == expected
+            if fixture == "stale":
+                from ipo_intel.observation_jobs import reconcile_expectations
+                reconcile_expectations(migrated, when(7, "17:00"))
+                assert migrated.execute("SELECT COUNT(*) FROM expectation_supersessions").fetchone()[0] == 1
+                assert migrated.execute("SELECT COUNT(*) FROM observation_expectations").fetchone()[0] == 1
+                expected["expectation_supersessions"] = payloads(migrated)["expectation_supersessions"]
             assert migrated.execute("PRAGMA integrity_check").fetchone() == ("ok",)
             assert not migrated.execute("PRAGMA foreign_key_check").fetchall()
             migrated.close()
         with sqlite3.connect(tmp_path / "restored.db") as restored:
             before.backup(restored)
-            assert payloads(restored) == expected
+            restored_payloads = payloads(restored)
+            assert restored_payloads == payloads(before)
         restored.close()
     before.close()
 
 
 def test_quality_cli_and_export_leave_database_intact(tmp_path):
-    Store().con.close()
+    writer = Store().con
+    assert writer.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    writer.execute("INSERT INTO ipos VALUES ('wal-issue','{}','2026-04-01T00:00:00+00:00',0)")
+    writer.commit()
     original = config.DB_PATH.read_bytes()
     assert cli.main(["observe", "--dry-run"]) == 0
     assert cli.main(["observation-quality", "--start", "2026-04-01", "--end", "2026-04-30"]) == 0
+    assert cli.main(["observation-quality", "--date-basis", "activity",
+                     "--as-of", "2026-04-02T15:00:00+05:30"]) == 0
+    assert cli.main(["observation-quality", "--as-of", "2026-04-02T15:00:00"]) == 1
+    assert cli.main(["identity-review"]) == 0
     assert cli.main(["observation-quality", "--start", "2026-05-01", "--end", "2026-04-30"]) == 1
     path = tmp_path / "export.json"
     assert cli.main(["export-observation-evidence", str(path)]) == 0
     assert json.loads(path.read_text())["schema_version"] == 2
     assert cli.main(["export-observation-evidence", str(path)]) == 1
     assert config.DB_PATH.read_bytes() == original
+    assert writer.execute("SELECT id FROM ipos").fetchall() == [("wal-issue",)]
+    assert writer.execute("SELECT COUNT(*) FROM observation_expectations").fetchone()[0] == 0
+    writer.close()
