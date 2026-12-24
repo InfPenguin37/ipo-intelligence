@@ -94,6 +94,17 @@ CREATE TABLE IF NOT EXISTS issue_identity_review (
     issue_id TEXT PRIMARY KEY REFERENCES ipos(id),
     candidates TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS identity_resolutions (
+    alias TEXT PRIMARY KEY,
+    canonical_id TEXT NOT NULL REFERENCES ipos(id),
+    recorded_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    reason TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS identity_review_timestamps (
+    candidate TEXT PRIMARY KEY REFERENCES ipos(id),
+    recorded_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS calendar_observations (
     issue_id TEXT NOT NULL REFERENCES ipos(id),
     observed_at TEXT NOT NULL,
@@ -113,21 +124,96 @@ def log(db, job, instant, source, message="", success=True, issue_id=""):
                (job, issue_id, stamp(instant), source, success, message))
 
 
+def canonical_issue(db, issue_id, at=None):
+    seen = set()
+    while issue_id not in seen:
+        seen.add(issue_id)
+        row = db.execute("SELECT canonical_id,recorded_at FROM identity_resolutions WHERE alias=?",
+                         (issue_id,)).fetchone()
+        if not row or row[0] == issue_id or (at and datetime.fromisoformat(row[1]) > at):
+            return issue_id
+        issue_id = row[0]
+    raise ValueError("Cyclic IPO identity resolution")
+
+
+def issue_aliases(db, issue_id, at=None):
+    return [key for key, in db.execute("SELECT id FROM ipos ORDER BY id")
+            if canonical_issue(db, key, at) == issue_id]
+
+
+def identity_review(db):
+    return [dict(issue_id=key, candidate_issue_ids=json.loads(candidates),
+                 recorded_at=when, canonical_id=canonical, resolved_at=resolved,
+                 source=source, reason=reason, status="resolved" if resolved else "pending")
+            for key, candidates, when, canonical, resolved, source, reason in db.execute("""
+                SELECT r.issue_id,r.candidates,t.recorded_at,i.canonical_id,i.recorded_at,i.source,i.reason
+                FROM issue_identity_review r LEFT JOIN identity_review_timestamps t ON t.candidate=r.issue_id
+                LEFT JOIN identity_resolutions i ON i.alias=r.issue_id ORDER BY r.issue_id""")]
+
+
+def resolve_identity(db, candidate, canonical, source, reason, at):
+    if not source.strip() or not reason.strip():
+        raise ValueError("Identity resolution requires source and reason")
+    existing = db.execute("SELECT canonical_id,source,reason FROM identity_resolutions WHERE alias=?",
+                          (candidate,)).fetchone()
+    if existing:
+        if existing == (canonical, source.strip(), reason.strip()):
+            return canonical
+        raise ValueError("Identity already resolved differently")
+    if not db.execute("SELECT 1 FROM issue_identity_review WHERE issue_id=?", (candidate,)).fetchone():
+        raise ValueError("Unknown identity review candidate")
+    if not db.execute("SELECT 1 FROM ipos WHERE id=?", (canonical,)).fetchone():
+        raise ValueError("Unknown canonical identity")
+    if canonical != candidate and canonical_issue(db, canonical) != canonical:
+        raise ValueError("Resolve directly to an independent canonical identity")
+    db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
+               (candidate, canonical, stamp(at), source.strip(), reason.strip()))
+    return canonical
+
+
+def _stored_issues(db):
+    for key, payload, observed, active in db.execute("SELECT id,data,observed_at,active FROM ipos ORDER BY id"):
+        yield dict(json.loads(payload), issue_id=key, observed_at=observed, visible=bool(active))
+
+
 def issues(db):
-    return [dict(json.loads(data), issue_id=key, observed_at=observed)
-            for key, data, observed in db.execute("SELECT id,data,observed_at FROM ipos WHERE active=1")]
+    reviews = {row["issue_id"]: row for row in identity_review(db) if row["status"] == "pending"}
+    visible = {}
+    for item in _stored_issues(db):
+        if item["visible"]:
+            key = canonical_issue(db, item["issue_id"])
+            item["identity_review_required"] = key in reviews
+            visible[key] = dict(item, issue_id=key)
+    return list(visible.values())
 
 
-def tracked_issues(db):
-    return [dict(json.loads(data), issue_id=key, observed_at=observed, visible=bool(active))
-            for key, data, observed, active in db.execute(
-                """SELECT id,data,observed_at,active FROM ipos
-                   WHERE NOT EXISTS (SELECT 1 FROM issue_identity_review r WHERE r.issue_id=ipos.id)
-                   ORDER BY id""")]
+def tracked_issues(db, at=None):
+    pending = {row["issue_id"] for row in identity_review(db)
+               if (not row["resolved_at"] or (at and datetime.fromisoformat(row["resolved_at"]) > at))
+               and (not at or not row["recorded_at"] or datetime.fromisoformat(row["recorded_at"]) <= at)}
+    tracked = {}
+    for item in _stored_issues(db):
+        key = item["issue_id"]
+        canonical = canonical_issue(db, key, at)
+        if key in pending:
+            continue
+        if at and datetime.fromisoformat(item["observed_at"]) > at:
+            previous = next(((when, payload) for when, payload in db.execute(
+                "SELECT observed_at,data FROM calendar_observations WHERE issue_id=? ORDER BY julianday(observed_at) DESC",
+                (key,)) if datetime.fromisoformat(when) <= at), None)
+            if not previous:
+                continue
+            when, payload = previous
+            item = dict(json.loads(payload), issue_id=key, observed_at=when, visible=False)
+        previous = tracked.get(canonical)
+        if previous is None or datetime.fromisoformat(item["observed_at"]) > datetime.fromisoformat(previous["observed_at"]):
+            tracked[canonical] = dict(item, issue_id=canonical)
+    return list(tracked.values())
 
 
 def tracked_issue(db, issue_id):
-    return next((item for item in tracked_issues(db) if item["issue_id"] == issue_id), None)
+    resolved = canonical_issue(db, issue_id)
+    return next((item for item in tracked_issues(db) if item["issue_id"] == resolved), None)
 
 
 def refresh_calendar(db, force=False, fetcher=None, instant=None):
@@ -164,22 +250,27 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                 if not warning:
                     db.execute("UPDATE ipos SET active=0")
                 for item in rows:
-                    key = calendar.identity(item)
+                    source_key = calendar.identity(item)
+                    key = canonical_issue(db, source_key)
                     existing = db.execute("SELECT id,data FROM ipos WHERE id<>?", (key,)).fetchall()
                     candidates = []
                     url = item.get("detail_url")
                     for other, raw in existing:
                         previous = json.loads(raw)
-                        if url and calendar.detail_url(url) == calendar.detail_url(previous.get("detail_url") or ""):
+                        if (url and calendar.detail_url(url)
+                                and calendar.detail_url(url) == calendar.detail_url(previous.get("detail_url") or "")):
                             candidates.append(other)
                         elif (not item.get("source_id") or not previous.get("source_id")) and (
                                 item["name"].casefold().strip() == previous["name"].casefold().strip()):
                             candidates.append(other)
-                    if url and len(candidates) == 1:
+                    if key == source_key and url and len(candidates) == 1:
                         other = candidates[0]
                         prior = json.loads(db.execute("SELECT data FROM ipos WHERE id=?", (other,)).fetchone()[0])
                         if calendar.detail_url(url) == calendar.detail_url(prior.get("detail_url") or ""):
-                            key, candidates = other, []
+                            key, candidates = canonical_issue(db, other), []
+                            if key != source_key:
+                                db.execute("INSERT OR IGNORE INTO identity_resolutions VALUES (?,?,?,?,?)",
+                                           (source_key, key, stamp(instant), source, "Exact validated detail URL"))
                     observation = json.dumps(item, sort_keys=True)
                     settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone()
                     if settled:
@@ -196,9 +287,11 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                         (key, json.dumps(item), stamp(instant)))
                     db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
                                (key, stamp(instant), source, json.dumps(item, sort_keys=True)))
-                    if candidates and not item.get("source_id"):
+                    if candidates and key == source_key and item.get("identity_review_required") is not False:
                         db.execute("INSERT OR IGNORE INTO issue_identity_review VALUES (?,?)",
                                    (key, json.dumps(sorted(candidates))))
+                        db.execute("INSERT OR IGNORE INTO identity_review_timestamps VALUES (?,?)",
+                                   (key, stamp(instant)))
                 log(db, "calendar", instant, source, warning or "")
             if not warning:
                 last = (stamp(instant), source)

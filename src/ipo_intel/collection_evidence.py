@@ -4,7 +4,7 @@ import json
 
 from .checkpoints import available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
 from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features
-from .operations import stamp
+from .operations import canonical_issue, issue_aliases, stamp
 
 
 def add_record(db, kind, record, at):
@@ -13,9 +13,10 @@ def add_record(db, kind, record, at):
         (record["issue_id"], kind, stamp(at), json.dumps(record, sort_keys=True, allow_nan=False))).rowcount
 
 
-def records(db, issue_id, kind):
-    return [dict(json.loads(payload), ingested_at=at) for payload, at in db.execute(
-        "SELECT payload,ingested_at FROM collection_evidence WHERE issue_id=? AND kind=? ORDER BY id", (issue_id, kind)
+def records(db, issue_id, kind, as_of=None):
+    keys = issue_aliases(db, issue_id, as_of)
+    return [dict(json.loads(payload), ingested_at=at) for key in keys for payload, at in db.execute(
+        "SELECT payload,ingested_at FROM collection_evidence WHERE issue_id=? AND kind=? ORDER BY id", (key, kind)
     )]
 
 
@@ -58,7 +59,7 @@ def import_evidence(db, bundle, at):
 
 
 def schedule_at(db, issue_id, at):
-    return select_schedule(records(db, issue_id, "schedule"), at)
+    return select_schedule(records(db, canonical_issue(db, issue_id, at), "schedule", at), at)
 
 
 def select_schedule(schedules, at):
@@ -82,7 +83,7 @@ def checkpoint_inputs(db, item, checkpoint, at):
     schedule = schedule_at(db, item["issue_id"], at)
     if not schedule or not item.get("listing_date"):
         return None, {}, "Unresolved session evidence"
-    decision = dict(schedule, checkpoint=checkpoint, cutoff_at=stamp(at))
+    decision = dict(schedule, issue_id=item["issue_id"], checkpoint=checkpoint, cutoff_at=stamp(at))
     eligible, close = session_window(decision, at, item["listing_date"])
     if not eligible:
         return None, {}, "Outside checkpoint window"

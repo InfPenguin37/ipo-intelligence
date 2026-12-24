@@ -440,3 +440,25 @@ def test_immediate_forecast_rejects_future_model_and_unknown_decision(db, monkey
     tracking.record_outcome(db, dict(issue_id=KEY, listing_date="2026-12-30", outcome_source="exchange",
                                      final_issue_price=98, nse_open=120), AT + timedelta(days=6))
     assert not build_dataset(db, evidence, "fixture")["timestamp_verified_historical"]["rows"]
+
+
+def test_fallback_to_provider_identity_is_reviewed_and_resolved(db):
+    class CalendarFeed:
+        def fetch_active_ipo_schedule(self):
+            return [self.row]
+
+    feed = CalendarFeed()
+    feed.row = dict(ITEM, name="Fictional Alias", source_id=None, detail_url=None)
+    fallback = operations.calendar.identity(feed.row)
+    operations.refresh_calendar(db, fetcher=feed, instant=AT)
+    feed.row.update(source_id="567", detail_url="https://www.chittorgarh.com/ipo/fictional-alias/567/")
+    later = AT + timedelta(minutes=10)
+    operations.refresh_calendar(db, force=True, fetcher=feed, instant=later)
+    pending = [item["issue_id"] for item in operations.tracked_issues(db)]
+    assert fallback in pending and "chittorgarh:567" not in pending
+    assert operations.identity_review(db)[0]["candidate_issue_ids"] == [fallback]
+    operations.resolve_identity(db, "chittorgarh:567", fallback, "official notice", "Same offer", later)
+    assert operations.tracked_issue(db, "chittorgarh:567")["issue_id"] == fallback
+    assert db.execute("SELECT COUNT(*) FROM calendar_observations").fetchone()[0] == 2
+    assert len([row for row in plan_jobs(db, AT + timedelta(days=6))
+                if row["job"] == "outcome" and row["issue_id"] in (fallback, "chittorgarh:567")]) == 1

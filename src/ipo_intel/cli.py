@@ -15,7 +15,7 @@ import pandas as pd
 from . import calendar, config, pipeline, report, tracking
 from .collection_evidence import export_evidence, import_evidence
 from .observation_jobs import coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report, reconcile_expectations
-from .operations import SCHEMA, refresh_calendar, refresh_details
+from .operations import identity_review, resolve_identity, SCHEMA, refresh_calendar, refresh_details
 from .outcomes import verified_history
 from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
 from .fetchers.tables import read_tables
@@ -154,6 +154,13 @@ def _cmd_local(a):
             result = {"inserted": import_evidence(db, json.loads(a.path.read_text()), at)}
             with db:
                 reconcile_expectations(db, at)
+        elif a.cmd == "resolve-identity":
+            at = calendar.now()
+            with db:
+                canonical = resolve_identity(db, a.candidate, a.candidate if a.distinct else a.canonical,
+                                             a.source, a.reason, at)
+                reconcile_expectations(db, at)
+            result = {"canonical_issue_id": canonical}
         elif a.cmd == "observe":
             result = observe_once(db)
         elif a.cmd == "refresh-outcomes":
@@ -189,7 +196,9 @@ def _cmd_observation_read(a):
             finally:
                 source.close()
         db.executescript(SCHEMA)
-        if a.cmd == "export-observation-evidence":
+        if a.cmd == "identity-review":
+            print(json.dumps(identity_review(db), indent=2, sort_keys=True))
+        elif a.cmd == "export-observation-evidence":
             with a.path.open("x", encoding="utf-8") as output:
                 json.dump(export_evidence(db), output, indent=2, sort_keys=True)
                 output.write("\n")
@@ -262,6 +271,15 @@ def main(argv=None) -> int:
     observations = sub.add_parser("observe", help="run a single local observation cycle")
     observations.add_argument("--dry-run", action="store_true", help="show due work without writes or network")
     observations.set_defaults(fn=lambda a: _cmd_observation_read(a) if a.dry_run else _cmd_local(a))
+    sub.add_parser("identity-review").set_defaults(fn=_cmd_observation_read)
+    resolution = sub.add_parser("resolve-identity")
+    resolution.add_argument("--candidate", required=True)
+    choice = resolution.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--canonical")
+    choice.add_argument("--distinct", action="store_true")
+    resolution.add_argument("--source", required=True)
+    resolution.add_argument("--reason", required=True)
+    resolution.set_defaults(fn=_cmd_local)
     quality = sub.add_parser("observation-quality", help="report historical observation coverage without writes")
     quality.add_argument("--start", type=date.fromisoformat)
     quality.add_argument("--end", type=date.fromisoformat)

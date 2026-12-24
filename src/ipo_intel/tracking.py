@@ -13,7 +13,7 @@ from .checkpoints import CHECKPOINTS, documented_times, instant as parse_instant
 from .collection_evidence import add_record, applicable_decision, checkpoint_inputs, freeze_decision, records, schedule_at
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import log, save_subscription, stamp, tracked_issue, tracked_issues
+from .operations import issue_aliases, log, save_subscription, stamp, tracked_issue, tracked_issues
 from .outcomes import benchmark, opening_gain, price
 
 def migrate_ledger(db, path, origin="legacy"):
@@ -38,11 +38,10 @@ def archive(db, records, origin="manual"):
 
 
 def record_outcome(db, row, instant, correct=False):
-    key = row["issue_id"]
-    stored = db.execute("SELECT data FROM ipos WHERE id=?", (key,)).fetchone()
-    if not stored:
-        raise ValueError(f"Unknown issue {key}")
-    item = json.loads(stored[0])
+    item = tracked_issue(db, row["issue_id"])
+    if not item:
+        raise ValueError(f"Unknown or unresolved issue {row['issue_id']}")
+    key = item["issue_id"]
     source = row.get("outcome_source", "").strip()
     listing = date.fromisoformat(row["listing_date"])
     if not source or listing > instant.astimezone(IST).date():
@@ -115,7 +114,7 @@ def confirm_subscription(db, row, instant):
     if not values or any(not math.isfinite(value) or value < 0 for value in values.values()):
         raise ValueError("Missing or invalid subscription figures")
     evidence = {key: row.get(key) for key in ("published_at", "revision")}
-    evidence.update(issue_id=row["issue_id"], source=source, observed_at=stamp(instant),
+    evidence.update(issue_id=item["issue_id"], source=source, observed_at=stamp(instant),
                     basis="confirmed_subscription", checkpoint=checkpoint, session_close=stamp(close))
     times = documented_times(evidence)
     if not times or times[0] < close:
