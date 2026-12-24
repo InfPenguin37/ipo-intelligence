@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import config
+from .outcomes import benchmark, opening_gain, price
 
 FORECAST_COLUMNS = [
     "forecast_id",
@@ -18,6 +19,11 @@ FORECAST_COLUMNS = [
     "days_to_listing",
     "issue_size_cr",
     "offer_price",
+    "price_band_high",
+    "final_issue_price",
+    "exchanges",
+    "listing_open_exchange",
+    "listing_open_gain_rupees",
     "structure",
     "ofs_share",
     "sub_overall",
@@ -49,6 +55,8 @@ FORECAST_INPUT_FIELDS = frozenset(
         "listing_date",
         "issue_size_cr",
         "price_band_high",
+        "price_band_low",
+        "final_issue_price",
         "structure",
         "ofs_share",
         "sub_overall",
@@ -70,11 +78,10 @@ DISPLAY_COLUMNS = [
     "actual_listing_close_gain_pct",
 ]
 
-OUTCOME_PRICE_COLUMNS = (
-    ("actual_listing_open_price", "actual_listing_open_gain_pct"),
-    ("actual_listing_close_price", "actual_listing_close_gain_pct"),
-)
 OUTCOME_COLUMNS = {
+    "final_issue_price",
+    "exchanges",
+    "listing_open_exchange",
     "actual_listing_open_price",
     "actual_listing_open_gain_pct",
     "actual_listing_close_price",
@@ -148,7 +155,9 @@ def build_forecast_record(report: dict) -> dict:
         "listing_date": listing_date,
         "days_to_listing": days_to_listing,
         "issue_size_cr": inputs.get("issue_size_cr"),
-        "offer_price": inputs.get("price_band_high"),
+        "offer_price": inputs.get("final_issue_price"),
+        "final_issue_price": inputs.get("final_issue_price"),
+        "price_band_high": inputs.get("price_band_high"),
         "structure": inputs.get("structure"),
         "ofs_share": inputs.get("ofs_share"),
         "sub_overall": inputs.get("sub_overall"),
@@ -209,7 +218,7 @@ def merge_uploaded_forecasts(
     if uploaded["forecast_id"].duplicated().any():
         raise ValueError("Uploaded CSV contains duplicate forecast_id values.")
 
-    missing = set(FORECAST_COLUMNS) - set(uploaded.columns)
+    missing = {"ipo_name", "forecasted_at_utc", "predicted_open_gain_pct"} - set(uploaded.columns)
     if missing:
         raise ValueError(f"Uploaded CSV is missing columns: {', '.join(sorted(missing))}")
 
@@ -235,11 +244,17 @@ def merge_uploaded_forecasts(
             combined.loc[forecast_id, values.index] = values
 
     result = combined.reset_index().reindex(columns=all_columns)
-    for price_column, gain_column in OUTCOME_PRICE_COLUMNS:
-        prices = pd.to_numeric(result[price_column], errors="coerce")
-        offer_prices = pd.to_numeric(result["offer_price"], errors="coerce")
-        known = prices.notna() & offer_prices.notna() & offer_prices.ne(0)
-        result.loc[known, gain_column] = (prices[known] / offer_prices[known] - 1) * 100
+    for idx, row in result.iterrows():
+        issue = price(row.final_issue_price)
+        if issue is None:
+            continue
+        if price(row.actual_listing_close_price):
+            result.at[idx, "actual_listing_close_gain_pct"] = opening_gain(issue, row.actual_listing_close_price)[1]
+        venue = benchmark(row.exchanges)
+        if venue and venue == row.listing_open_exchange and price(row.actual_listing_open_price):
+            gain, pct = opening_gain(issue, row.actual_listing_open_price)
+            result.at[idx, "listing_open_gain_rupees"] = gain
+            result.at[idx, "actual_listing_open_gain_pct"] = pct
 
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
     result.to_csv(ledger_path, index=False)

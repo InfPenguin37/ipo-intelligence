@@ -17,7 +17,7 @@ def test_features_ignore_legacy_fields():
 
 def test_train_all_saves_models_and_predicts_both_tiers():
     history = make_history(n_small=70, n_large=30)
-    history.loc[0, "listing_open_gain_pct"] = None
+    history.loc[0, "listing_open_price"] = None
     history["listing_close_gain_pct"] = history["listing_gain_pct"] + 20
     report = train_all(history)
     assert report["n_small"] + report["n_large"] == 99

@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from .. import config
+from ..outcomes import verified_history
 from .estimators import QuantileModel
 from .evaluate import summarize, walk_forward_tier
 from .features import FEATURE_CONTRACT, FEATURES, build_features
@@ -18,8 +19,8 @@ MIN_LARGE_TRAIN = 25
 def train_all(history: pd.DataFrame, cutoff: float | None = None) -> dict:
     cutoff = config.LARGE_CUTOFF_CR if cutoff is None else cutoff
     fields = ["issue_size_cr", "price_band_high", TRAINING_TARGET]
-    rows = history.copy()
-    rows[fields] = history.reindex(columns=fields).apply(pd.to_numeric, errors="coerce")
+    rows = verified_history(history)
+    rows[fields] = rows.reindex(columns=fields).apply(pd.to_numeric, errors="coerce")
     eligible = rows.loc[
         np.isfinite(rows[fields]).all(axis=1)
         & rows["issue_size_cr"].gt(0)
@@ -35,6 +36,7 @@ def train_all(history: pd.DataFrame, cutoff: float | None = None) -> dict:
         "cutoff": cutoff,
         "training_target": TRAINING_TARGET,
         "history_rows": len(history),
+        "unverified_rows": len(history) - len(rows),
         "coverage": {},
     }
     large = eligible["issue_size_cr"].ge(cutoff)
@@ -54,6 +56,10 @@ def train_all(history: pd.DataFrame, cutoff: float | None = None) -> dict:
             walk_forward_tier(frame, min_train=minimum), ridge=True
         )
 
+    if models["small"] is None and models["large"] is None:
+        report["saved"] = False
+        return report
+    report["saved"] = True
     config.ensure_dirs()
     joblib.dump(models, config.MODELS_DIR / MODEL_FILENAME)
     return report

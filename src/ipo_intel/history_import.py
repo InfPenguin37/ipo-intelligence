@@ -18,12 +18,18 @@ _KAGGLE_COLUMNS = {
     "rii": "sub_retail",
     "total": "sub_overall",
     "offerprice": "price_band_high",
+    "finalissueprice": "final_issue_price",
+    "listingopenexchange": "listing_open_exchange",
+    "exchanges": "exchanges",
+    "outcomesource": "outcome_source",
+    "outcomeverifiedat": "outcome_verified_at",
     "listinggain": "listing_gain_pct",
     "listprice": "listing_open_price",
     "listingclose": "listing_close_price",
     "listingdayclose": "listing_close_price",
 }
 _NUMERIC = {
+    "final_issue_price",
     "issue_size_cr",
     "price_band_high",
     "sub_qib",
