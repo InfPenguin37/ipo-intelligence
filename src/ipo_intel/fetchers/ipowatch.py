@@ -22,7 +22,7 @@ def find_ipowatch_overview_url(html: str, ipo_name: str) -> str | None:
             continue
         path = parsed.path.lower().rstrip("/")
         label = link.get_text(" ", strip=True)
-        if path.endswith("-ipo") and T.name_matches(ipo_name, label):
+        if path.endswith(("-ipo", "-ipo-details")) and T.name_matches(ipo_name, label):
             return url
     return None
 
@@ -98,6 +98,9 @@ class IPOWatchFetcher(Fetcher):
     def fetch(self, ipo_name: str) -> dict:
         index = self.http.get(config.URLS["ipowatch"])
         url = find_ipowatch_overview_url(index, ipo_name)
+        if url is None:
+            homepage = self.http.get(urljoin(config.URLS["ipowatch"], "/"))
+            url = find_ipowatch_overview_url(homepage, ipo_name)
         if url is None:
             raise FetchError(f"No IPOWatch overview link found for '{ipo_name}'")
         html = self.http.get(url)
