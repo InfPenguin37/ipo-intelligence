@@ -48,6 +48,28 @@ CREATE TABLE IF NOT EXISTS listing_outcomes (
     listing_open_gain_pct REAL
 );
 CREATE INDEX IF NOT EXISTS latest_outcome ON listing_outcomes(issue_id, revision);
+CREATE TABLE IF NOT EXISTS collection_evidence (
+    id INTEGER PRIMARY KEY,
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    kind TEXT NOT NULL,
+    ingested_at TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    UNIQUE(issue_id, kind, payload)
+);
+CREATE INDEX IF NOT EXISTS collection_evidence_by_issue ON collection_evidence(issue_id, kind, id);
+CREATE TABLE IF NOT EXISTS collection_decisions (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    checkpoint TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY(issue_id, checkpoint)
+);
+CREATE TABLE IF NOT EXISTS calendar_observations (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    observed_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY(issue_id, observed_at, data)
+);
 """
 
 
@@ -72,7 +94,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
     if local < due:
         due -= timedelta(days=1)
     last = db.execute("""SELECT attempted_at,source FROM refresh_log WHERE job='calendar'
-                         AND success=1 ORDER BY id DESC LIMIT 1""").fetchone()
+                         AND success=1 AND message='' ORDER BY id DESC LIMIT 1""").fetchone()
     attempt = db.execute("""SELECT attempted_at,success,message FROM refresh_log
                             WHERE job='calendar' ORDER BY id DESC LIMIT 1""").fetchone()
     failed = attempt and not attempt[1]
@@ -99,12 +121,19 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                     db.execute("UPDATE ipos SET active=0")
                 for item in rows:
                     key = calendar.identity(item)
+                    if warning and db.execute("SELECT 1 FROM ipos WHERE id=?", (key,)).fetchone():
+                        db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
+                                   (key, stamp(instant), source, json.dumps(item, sort_keys=True)))
+                        continue
                     db.execute("""INSERT INTO ipos VALUES (?,?,?,1)
                         ON CONFLICT(id) DO UPDATE SET data=excluded.data,
                         observed_at=excluded.observed_at,active=1""",
                         (key, json.dumps(item), stamp(instant)))
+                    db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
+                               (key, stamp(instant), source, json.dumps(item, sort_keys=True)))
                 log(db, "calendar", instant, source, warning or "")
-            last = (stamp(instant), source)
+            if not warning:
+                last = (stamp(instant), source)
             state, error = ("partial" if warning else "live"), warning or ""
         except FetchError as exc:
             with db:
@@ -120,13 +149,12 @@ def save_subscription(db, item, data, instant, source, confirmation=None):
         raise ValueError("Missing or invalid subscription figures")
     local = instant.astimezone(IST)
     window = confirmation or stamp(local.replace(minute=local.minute // 30 * 30, second=0, microsecond=0))
-    with db:
-        return db.execute("INSERT OR IGNORE INTO subscription_snapshots VALUES(?,?,?,?,?,?)",
-                          (item["issue_id"], window, stamp(instant), source,
-                           json.dumps(values), confirmation)).rowcount
+    return db.execute("INSERT OR IGNORE INTO subscription_snapshots VALUES(?,?,?,?,?,?)",
+                      (item["issue_id"], window, stamp(instant), source,
+                       json.dumps(values), confirmation)).rowcount
 
 
-def refresh_details(db, subscriptions=False, fetcher=None, instant=None):
+def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None):
     """The caller schedules market-hour jobs. Final snapshots require explicit confirmation."""
     if not config.scrapers_enabled():
         raise ValueError("Live collection disabled")
@@ -138,6 +166,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None):
         local = at.astimezone(IST)
         day = local.date().isoformat()
         key, url = item["issue_id"], item.get("detail_url")
+        if issue_ids is not None and key not in issue_ids:
+            continue
         if not url or calendar.status(item, at) in ("withdrawn", "postponed", "listed", "awaiting dates"):
             continue
         if (item.get("listing_date") and day >= item["listing_date"]) or (
@@ -145,7 +175,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None):
         ):
             continue
         if subscriptions:
-            if calendar.status(item, at) not in ("open", "closing today") or local.weekday() >= 5:
+            if (calendar.status(item, at) not in ("open", "closing today")
+                    or (issue_ids is None and local.weekday() >= 5)):
                 continue
             if not config.MONITOR_FROM <= local.strftime("%H:%M") <= config.MONITOR_UNTIL:
                 continue
@@ -156,7 +187,9 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None):
                          AND success=1 AND attempted_at>=?""", (job, key, stamp(since))).fetchone():
             continue
         try:
-            data = fetcher.fetch(item["name"], url)
+            method = "fetch_subscriptions" if subscriptions else "fetch_financials"
+            fetch = getattr(fetcher, method, fetcher.fetch)
+            data = fetch(item["name"], url)
             observed = instant or calendar.now()
             if subscriptions:
                 save_subscription(db, item, data, observed, url)

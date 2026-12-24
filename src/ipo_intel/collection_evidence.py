@@ -1,0 +1,94 @@
+"""Append-only, operator-reviewed evidence for live and research checkpoints."""
+from collections import defaultdict
+import json
+
+from .checkpoints import bidding_sessions, documented_times, instant, session_window
+from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features
+from .operations import stamp
+
+
+def add_record(db, kind, record, at):
+    return db.execute("""INSERT OR IGNORE INTO collection_evidence
+        (issue_id, kind, ingested_at, payload) VALUES (?,?,?,?)""",
+        (record["issue_id"], kind, stamp(at), json.dumps(record, sort_keys=True, allow_nan=False))).rowcount
+
+
+def records(db, issue_id, kind):
+    return [dict(json.loads(payload), ingested_at=at) for payload, at in db.execute(
+        "SELECT payload,ingested_at FROM collection_evidence WHERE issue_id=? AND kind=? ORDER BY id", (issue_id, kind)
+    )]
+
+
+def import_evidence(db, bundle, at):
+    if not isinstance(bundle, dict) or bundle.get("schema_version") != 1:
+        raise ValueError("Expected collection evidence schema version 1")
+    written = 0
+    with db:
+        for field, kind in (("schedules", "schedule"), ("observations", "observation")):
+            entries = bundle.get(field, [])
+            if not isinstance(entries, list):
+                raise ValueError(f"{field} must be an array")
+            for record in entries:
+                if not isinstance(record, dict):
+                    raise ValueError(f"Invalid {kind} record")
+                times = documented_times(record)
+                if not times or times[1] > at:
+                    raise ValueError("Require source, revision and valid publication and observation times")
+                if not db.execute("SELECT 1 FROM ipos WHERE id=?", (record.get("issue_id"),)).fetchone():
+                    raise ValueError("Evidence must refer to an existing issue ID")
+                if kind == "observation":
+                    feature = record.get("feature")
+                    if feature not in BASES or record.get("basis") != BASES[feature] or feature_value(feature, record.get("value")) is None:
+                        raise ValueError("Unsupported feature, basis or value")
+                elif not bidding_sessions(record):
+                    raise ValueError("Require an ordered issue-specific bidding schedule")
+                written += add_record(db, kind, record, at)
+    return written
+
+
+def schedule_at(db, issue_id, at):
+    available = []
+    for row in records(db, issue_id, "schedule"):
+        times = documented_times(row)
+        if times and times[1] <= at and instant(row["ingested_at"]) <= at:
+            available.append((times[0], row))
+    if not available:
+        return None
+    last_published = max(time for time, _ in available)
+    latest = [row for time, row in available if time == last_published]
+    schedules = {(row["bid_open"], tuple(row["session_closes"])) for row in latest}
+    return latest[0] if len(schedules) == 1 else None
+
+
+def checkpoint_inputs(db, item, checkpoint, at):
+    if item.get("source_status") in ("withdrawn", "postponed", "suspended", "listed"):
+        return None, {}, "Issue unavailable"
+    schedule = schedule_at(db, item["issue_id"], at)
+    if not schedule or not item.get("listing_date"):
+        return None, {}, "Unresolved session evidence"
+    decision = dict(schedule, checkpoint=checkpoint, cutoff_at=stamp(at))
+    eligible, close = session_window(decision, at, item["listing_date"])
+    if not eligible:
+        return None, {}, "Outside checkpoint window"
+    grouped = defaultdict(list)
+    for record in records(db, item["issue_id"], "observation"):
+        grouped[record["feature"]].append(record)
+    features, _ = select_features(grouped, checkpoint, at, close)
+    if not CORE <= features.keys():
+        return decision, features, "Awaiting independently sourced offer terms"
+    if close and not (SUBSCRIPTIONS & features.keys()):
+        return decision, features, "Awaiting confirmed subscription"
+    return decision, features, "ready"
+
+
+def freeze_decision(db, decision):
+    return db.execute("INSERT OR IGNORE INTO collection_decisions VALUES (?,?,?)",
+                      (decision["issue_id"], decision["checkpoint"], json.dumps(decision, sort_keys=True))).rowcount
+
+
+def export_evidence(db):
+    return dict(schema_version=1,
+                decisions=[json.loads(row[0]) for row in db.execute(
+                    "SELECT payload FROM collection_decisions ORDER BY issue_id,checkpoint")],
+                observations=[dict(json.loads(payload), ingested_at=at) for payload, at in db.execute(
+                    "SELECT payload,ingested_at FROM collection_evidence WHERE kind='observation' ORDER BY id")])

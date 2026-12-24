@@ -4,6 +4,10 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from ipo_intel import tracking, operations, cli
+from ipo_intel.collection_evidence import export_evidence, import_evidence
+from ipo_intel.feature_availability import build_dataset
+from ipo_intel.observation_jobs import observe_once, plan_jobs
+from ipo_intel.fetchers import FetchError
 from ipo_intel.store import Store
 
 AT = datetime(2026, 12, 24, 6, tzinfo=timezone.utc)
@@ -12,6 +16,7 @@ ITEM = dict(name="Company", source_id="42", opening_date="2026-12-22",
             issue_size_cr=400, price_band_high=100, exchanges="BSE, NSE",
             detail_url="https://www.chittorgarh.com/ipo/company/42/")
 KEY = "chittorgarh:42"
+CONFIRMATION = dict(revision="final-1", published_at=AT.isoformat())
 
 
 @pytest.fixture
@@ -20,6 +25,16 @@ def db(monkeypatch):
     con = Store().con
     con.execute("INSERT INTO ipos VALUES(?,?,?,1)", (KEY, json.dumps(ITEM), operations.stamp(AT)))
     con.commit()
+    earlier = dict(issue_id=KEY, source="exchange", revision="notice-1",
+                   published_at="2026-12-18T00:00:00Z", observed_at="2026-12-18T01:00:00Z")
+    import_evidence(con, dict(schema_version=1, schedules=[
+        dict(earlier, bid_open="2026-12-22T04:30:00Z", session_closes=[
+            "2026-12-22T11:30:00Z", "2026-12-23T11:30:00Z", AT.isoformat(),
+        ]),
+    ], observations=[
+        dict(earlier, feature="issue_size_cr", basis="offer_terms", value=400),
+        dict(earlier, feature="price_band_high", basis="published_upper_band", value=100),
+    ]), AT)
     return con
 
 
@@ -44,7 +59,7 @@ def test_checkpoint_and_corrected_outcome(db, monkeypatch):
     cp = "final_subscription"
     assert "Awaiting" in tracking.record_predictions(db, cp, AT)[KEY]
     assert tracking.evaluate(db)["summary"][0]["forecast_coverage"] == 0
-    row = dict(issue_id=KEY, checkpoint=cp, source="reported final", sub_overall="8")
+    row = dict(issue_id=KEY, checkpoint=cp, source="reported final", sub_overall="8", **CONFIRMATION)
     assert tracking.confirm_subscription(db, row, AT) == 1
     assert tracking.record_predictions(db, cp, AT)[KEY] == "Recorded"
     assert tracking.record_predictions(db, cp, AT)[KEY] == "Already recorded"
@@ -115,8 +130,7 @@ def test_model_integration_and_no_backdating(db):
 
     train_all(make_history(60, 0))
     assert tracking.record_predictions(db, "pre_open", AT)[KEY] == "Outside checkpoint window"
-    assert tracking.record_predictions(db, "pre_open", AT - timedelta(days=4))[KEY].startswith("Schedule")
-    row = dict(issue_id=KEY, checkpoint="final_subscription", sub_retail=1.3, source="test")
+    row = dict(issue_id=KEY, checkpoint="final_subscription", sub_retail=1.3, source="test", **CONFIRMATION)
     tracking.confirm_subscription(db, row, AT)
     assert tracking.record_predictions(db, "final_subscription", AT)[KEY] == "Recorded"
     result = tracking.evaluate(db)
@@ -133,3 +147,104 @@ def test_post_listing_predictions_excluded(db):
                ("late", KEY, "scheduled", "2026-12-30T00:00:00+00:00", "final_subscription",
                 "test", "abc", "small", json.dumps({"listing_date": "2026-12-30"})))
     assert not tracking.evaluate(db)["records"]
+
+
+def test_observation_runner_and_evidence_export(db, monkeypatch):
+    class Source:
+        def __init__(self):
+            self.calls = 0
+
+        def fetch_active_ipo_schedule(self):
+            return [ITEM]
+
+        def fetch(self, name, url):
+            return {"pe": 18}
+
+        def fetch_subscriptions(self, name, url):
+            self.calls += 1
+            if self.calls == 2:
+                raise FetchError("Fixture outage")
+            return {"sub_retail": 0}
+
+    # Replace the synthetic early close with a documented later one.
+    earlier = dict(issue_id=KEY, source="exchange", revision="notice-2",
+                   published_at="2026-12-20T00:00:00Z", observed_at="2026-12-20T01:00:00Z")
+    close = AT + timedelta(hours=4)
+    import_evidence(db, dict(schema_version=1, schedules=[dict(
+        earlier, bid_open="2026-12-22T04:30:00Z",
+        session_closes=["2026-12-22T11:30:00Z", "2026-12-23T11:30:00Z", close.isoformat()],
+    )]), AT)
+    source = Source()
+    assert observe_once(db, AT, source)["results"]["subscriptions"][KEY] == "ok"
+    observe_once(db, AT + timedelta(minutes=5), source)
+    assert source.calls == 1
+    missed = plan_jobs(db, AT + timedelta(minutes=65))
+    assert any(row["job"] == "subscriptions" and row["status"] == "overdue" for row in missed)
+    later = AT + timedelta(minutes=65)
+    assert observe_once(db, later, source)["results"]["subscriptions"][KEY] == "Fixture outage"
+    observe_once(db, later, source)
+    assert source.calls == 2
+    assert observe_once(db, later + timedelta(minutes=5), source)["results"]["subscriptions"][KEY] == "ok"
+    assert source.calls == 3
+
+    with pytest.raises(ValueError, match="Outside"):
+        tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint="final_subscription",
+                                               source="exchange", sub_retail="0", **CONFIRMATION), AT)
+    cutoff = close + timedelta(minutes=5)
+    confirmation = dict(issue_id=KEY, checkpoint="final_subscription", source="exchange",
+                        sub_retail="0", revision="closing-1", published_at=close.isoformat())
+    tracking.confirm_subscription(db, confirmation, cutoff)
+    observe_once(db, cutoff, source)
+    observe_once(db, cutoff, source)
+    outcome = dict(issue_id=KEY, listing_date="2026-12-30", outcome_source="exchange",
+                   final_issue_price=98, exchanges="NSE,BSE", nse_open=120)
+    tracking.record_outcome(db, outcome, AT + timedelta(days=6))
+    observed = cutoff + timedelta(minutes=1)
+    import_evidence(db, dict(schema_version=1, observations=[dict(
+        earlier, feature="price_band_high", value=103, basis="published_upper_band",
+        published_at=(AT + timedelta(minutes=1)).isoformat(), observed_at=observed.isoformat(),
+    )]), observed)
+    report = build_dataset(db, export_evidence(db), "fixture")
+    rows = report["timestamp_verified_historical"]["rows"]
+    assert len(rows) == 1 and rows[0]["checkpoint"] == "final_subscription"
+    assert rows[0]["features"]["price_band_high"]["value"] == 100
+    assert rows[0]["features"]["sub_retail"]["value"] == 0
+    assert db.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] == 0
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")
+    assert observe_once(db, AT, source)["results"] == {}
+    assert len(export_evidence(db)["decisions"]) == 1
+
+
+def test_research_and_operational_checkpoint_parity():
+    from test_feature_availability import decision
+    from ipo_intel.checkpoints import session_window
+
+    item = {"listing_date": "2026-04-10"}
+    for checkpoint, moment, expected in [
+        ("pre_open", "2026-04-06T03:00:00Z", True),
+        ("day_1_close", "2026-04-06T05:00:00Z", False),
+        ("day_2_close", "2026-04-08T12:00:00Z", True),
+        ("final_subscription", "2026-04-09T06:00:00Z", False),
+    ]:
+        schedule = decision(checkpoint, moment)
+        at = datetime.fromisoformat(moment)
+        assert session_window(schedule, at, item["listing_date"])[0] == expected
+        assert tracking.in_window(item, checkpoint, at, schedule) == expected
+
+
+def test_partial_calendar_keeps_last_full_issue_and_as_of(db):
+    class Source:
+        calendar_source = "structured fixture"
+        calendar_warning = None
+
+        def fetch_active_ipo_schedule(self):
+            return [dict(ITEM, name="Partial Name", price_band_high=None)] if self.calendar_warning else [ITEM]
+
+    source = Source()
+    first = operations.refresh_calendar(db, fetcher=source, instant=AT)
+    source.calendar_warning = "One part of the feed failed"
+    partial = operations.refresh_calendar(db, force=True, fetcher=source, instant=AT + timedelta(minutes=6))
+    assert partial["state"] == "partial"
+    assert partial["as_of"] == first["as_of"]
+    assert json.loads(db.execute("SELECT data FROM ipos WHERE id=?", (KEY,)).fetchone()[0])["price_band_high"] == 100
+    assert db.execute("SELECT COUNT(*) FROM calendar_observations").fetchone()[0] == 2

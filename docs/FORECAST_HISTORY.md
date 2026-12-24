@@ -15,8 +15,8 @@ Run `ipo refresh-subscriptions` every 30 minutes on bidding weekdays. The defaul
 Before bidding begins, use `ipo record-predictions --checkpoint pre_open`. For other checkpoints, confirm the published figures in a CSV like this fictional example.
 
 ```csv
-issue_id,checkpoint,source,sub_overall,sub_qib,sub_nii,sub_retail
-chittorgarh:42,final_subscription,Example exchange final bulletin,4.1,6.2,3.4,2.0
+issue_id,checkpoint,source,revision,published_at,sub_overall,sub_qib,sub_nii,sub_retail
+chittorgarh:42,final_subscription,Example exchange final bulletin,bulletin-1,2026-12-24T17:10:00+05:30,4.1,6.2,3.4,2.0
 ```
 
 ```bash
@@ -24,7 +24,7 @@ ipo refresh-subscriptions --confirm confirmed.csv
 ipo record-predictions --checkpoint final_subscription
 ```
 
-Use subscription multiples. Leave unavailable categories blank. Supply at least one value and a traceable source. Confirm only after the relevant close. Run both commands on the relevant bidding day for `day_1_close` or `day_2_close`. Day two skips weekends but cannot identify exchange holidays. Use `final_subscription` from the closing date through the day before listing. Missed checkpoints cannot be backdated.
+Use subscription multiples. Leave unavailable categories blank. Supply at least one value, an offset-aware `published_at`, a traceable `source` and a `revision`. Import the evidenced bidding sessions and offer terms first using `ipo import-observation-evidence`. Run both commands after the documented close on the applicable bidding day for `day_1_close` or `day_2_close`. Use `final_subscription` after the last confirmed close and before the listing date. Missed checkpoints cannot be backdated. See the [Phase 3 continuity log](roadmap/03-continuity.md) for the evidence shape and a local workflow.
 
 Each scheduled forecast freezes its inputs, provenance, quantiles and model hash. Repeating the same issue, checkpoint and model leaves the first forecast intact. Missing compatible models, dates or required inputs can prevent recording. Inspect the command output for skipped issues.
 

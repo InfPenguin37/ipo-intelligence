@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import subprocess
 import sys
 import time
@@ -11,7 +12,9 @@ from pathlib import Path
 import pandas as pd
 
 from . import calendar, config, pipeline, report, tracking
-from .operations import refresh_calendar, refresh_details
+from .collection_evidence import export_evidence, import_evidence
+from .observation_jobs import observe_once, plan_jobs, quality_report
+from .operations import SCHEMA, refresh_calendar, refresh_details
 from .outcomes import verified_history
 from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
 from .fetchers.tables import read_tables
@@ -141,7 +144,14 @@ def _cmd_local(a):
                 rows = pd.read_csv(a.confirm, dtype=str, keep_default_na=False).to_dict("records")
                 result = {"confirmed": sum(tracking.confirm_subscription(db, row, calendar.now()) for row in rows)}
             else:
-                result = refresh_details(db, subscriptions=True)
+                jobs = plan_jobs(db, calendar.now())
+                keys = {row["issue_id"] for row in jobs
+                        if row["job"] == "subscriptions" and row["status"] in ("due", "overdue")}
+                result = refresh_details(db, subscriptions=True, issue_ids=keys)
+        elif a.cmd == "import-observation-evidence":
+            result = {"inserted": import_evidence(db, json.loads(a.path.read_text()), calendar.now())}
+        elif a.cmd == "observe":
+            result = observe_once(db)
         elif a.cmd == "refresh-outcomes":
             path = a.path or config.DATA / "verified_opens.csv"
             result = tracking.import_outcomes(db, path, a.correct)
@@ -159,6 +169,32 @@ def _cmd_local(a):
         print(json.dumps(result, indent=2, default=str))
         return 0
     except (OSError, ValueError, KeyError, FetchError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+
+
+def _cmd_observation_read(a):
+    db = sqlite3.connect(":memory:")
+    try:
+        if config.DB_PATH.exists():
+            source = sqlite3.connect(config.DB_PATH.resolve().as_uri() + "?mode=ro", uri=True)
+            try:
+                source.backup(db)
+            finally:
+                source.close()
+        db.executescript(SCHEMA)
+        if a.cmd == "export-observation-evidence":
+            with a.path.open("x", encoding="utf-8") as output:
+                json.dump(export_evidence(db), output, indent=2, sort_keys=True)
+                output.write("\n")
+        else:
+            at = calendar.now()
+            plan = plan_jobs(db, at)
+            print(json.dumps(dict(plan=plan, quality=quality_report(db, plan, at)), indent=2))
+        return 0
+    except (OSError, ValueError, sqlite3.Error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
@@ -210,6 +246,16 @@ def main(argv=None) -> int:
     pr.set_defaults(fn=_cmd_probe)
 
     sub.add_parser("app", help="launch the web UI").set_defaults(fn=_cmd_app)
+
+    observations = sub.add_parser("observe", help="run a single local observation cycle")
+    observations.add_argument("--dry-run", action="store_true", help="show due work without writes or network")
+    observations.set_defaults(fn=lambda a: _cmd_observation_read(a) if a.dry_run else _cmd_local(a))
+    evidence_import = sub.add_parser("import-observation-evidence", help="append reviewed source evidence")
+    evidence_import.add_argument("path", type=Path)
+    evidence_import.set_defaults(fn=_cmd_local)
+    evidence_export = sub.add_parser("export-observation-evidence", help="export Phase 2B input JSON")
+    evidence_export.add_argument("path", type=Path)
+    evidence_export.set_defaults(fn=_cmd_observation_read)
 
     schedule = sub.add_parser("refresh-calendar", help="refresh the local mainboard calendar")
     schedule.add_argument("--force", action="store_true")

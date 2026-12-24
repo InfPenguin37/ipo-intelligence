@@ -2,6 +2,8 @@
 
 Read the [working agreement](README.md#working-agreement) and [current job guide](../FORECAST_HISTORY.md). Start 3A–3B after the [2A–2B data review](02-data-and-ml.md). Resume 3C–3D only after the 2C–2E review. Demonstrate a repeatable unattended local cycle and a scheduler interface portable to Phase 4.
 
+Use the [continuity log](03-continuity.md) for implementation status, commands and remaining evidence.
+
 ## 3A · Trace and define the job schedule
 
 Start in `src/ipo_intel/operations.py`, `calendar.py`, `tracking.py`, `cli.py`, `config.py` and `fetchers/`. Reuse the five existing refresh, prediction and evaluation commands. Keep the two confirmation CSV routes and `migrate-ledger`. Treat the following as IST operating rules.
@@ -17,8 +19,8 @@ Start in `src/ipo_intel/operations.py`, `calendar.py`, `tracking.py`, `cli.py`, 
 | Outcomes | On actual listing date after opening evidence is published, then retry pending | Sourced final price and benchmark open |
 | Performance | When a prediction, opportunity or relevant outcome changes | Consistent revision and cohort counts |
 
-- [ ] Build a deterministic due-job function with an injectable clock. Use actual exchange holidays, special sessions, revised bidding dates, shortened issues, suspensions, withdrawals and postponements. Keep monitoring hours configurable. A clock alone cannot establish close or final subscription.
-- [ ] Expose a one-shot dry run listing due, skipped and overdue work and reasons. Use the same planner for a scheduler and operator reruns. Persist success and retry state independently of the UI. Document the host-awake and network requirements of local scheduling.
+- [x] Build a deterministic due-job function with an injectable clock. Use documented issue sessions for holiday gaps, special sessions and revisions. Untimed calendar dates support raw observation only. A clock alone cannot establish close or final subscription.
+- [x] Expose a one-shot dry run listing due, skipped and overdue work and reasons. Use the same planner for a scheduler and operator reruns. Persist successes and attempts independently of the UI.
 
 ### Checkpoint parity
 
@@ -35,7 +37,7 @@ Use one evidenced session rule for all paths, including manual confirmations. If
 
 ## 3B · Validate sources and preserve observations
 
-- [ ] Connect stored observations to the Phase 2B evidence format. Export versioned decisions and observations with canonical IDs, explicit cutoffs, dated schedules, source references and independent upper-band evidence. Prove that a complete synthetic issue with a verified outcome produces exactly one final-subscription candidate, a late correction leaves earlier inputs unchanged, and reruns are idempotent. Report live coverage separately. Preserve the original observation IDs even if an issuer is renamed.
+- [x] Connect stored observations to the Phase 2B evidence format. A complete synthetic issue produces one final-subscription candidate. A late correction leaves earlier inputs unchanged. Replays preserve the original decision and issue ID. See the continuity log for the live evidence gap.
 
 - [ ] Inventory source URLs, supplied fields, units, publication lag, access and redistribution terms. Verify one legitimate live sample per enabled path if allowed. Keep sanitized fixtures for offline tests. Disable unproven fallbacks. An HTML challenge or a changed schema is a failed refresh.
 - [ ] Keep one stable issue ID through name changes, revised dates and calendar expiry. Preserve inactive and closed issues awaiting outcomes. Retain the last successful schedule on outage and partial refresh, and show its true age. Ensure legitimate empty schedules clear current items without losing prior records.

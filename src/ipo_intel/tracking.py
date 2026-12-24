@@ -3,18 +3,17 @@ from __future__ import annotations
 
 import csv
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from statistics import mean, median
 
 from . import calendar
 from .calendar import IST
+from .checkpoints import CHECKPOINTS, documented_times, session_window
+from .collection_evidence import add_record, checkpoint_inputs, freeze_decision, schedule_at
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
 from .operations import issues, log, save_subscription, stamp
 from .outcomes import benchmark, opening_gain, price
-
-CHECKPOINTS = ("pre_open", "day_1_close", "day_2_close", "final_subscription")
-
 
 def migrate_ledger(db, path, origin="legacy"):
     """Preserve original CSV evidence. Imports cannot become official forecasts."""
@@ -107,37 +106,33 @@ def confirm_subscription(db, row, instant):
     item = next((i for i in issues(db) if i["issue_id"] == row["issue_id"]), None)
     if not item or not source or checkpoint not in CHECKPOINTS[1:]:
         raise ValueError("Require a known issue, checkpoint and confirmation source")
-    if not in_window(item, checkpoint, instant):
-        raise ValueError("Outside checkpoint window")
+    schedule = schedule_at(db, item["issue_id"], instant)
+    if not schedule or not in_window(item, checkpoint, instant, schedule):
+        raise ValueError("Outside checkpoint window or missing session evidence")
+    _, close = session_window(dict(schedule, checkpoint=checkpoint), instant, item["listing_date"])
     values = {k: float(row[k]) for k in SUB_COLS if row.get(k) not in ("", None)}
+    evidence = {key: row.get(key) for key in ("published_at", "revision")}
+    evidence.update(issue_id=row["issue_id"], source=source, observed_at=stamp(instant),
+                    basis="confirmed_subscription", checkpoint=checkpoint, session_close=stamp(close))
+    times = documented_times(evidence)
+    if not times or times[0] < close:
+        raise ValueError("Require the confirmed source publication time and revision after session close")
     existing = db.execute("""SELECT data,source FROM subscription_snapshots
         WHERE issue_id=? AND confirmation=?""", (row["issue_id"], checkpoint)).fetchone()
     if existing and (json.loads(existing[0]) != values or existing[1] != source):
         raise ValueError("Conflicting checkpoint evidence requires review")
-    return save_subscription(db, item, values, instant, source, checkpoint)
+    with db:
+        count = save_subscription(db, item, values, instant, source, checkpoint)
+        for field, value in values.items():
+            add_record(db, "observation", dict(evidence, feature=field, value=value), instant)
+    return count
 
 
-def in_window(item, checkpoint, instant):
-    day = instant.astimezone(IST).date()
-    if item.get("source_status") in ("listed", "withdrawn", "postponed"):
+def in_window(item, checkpoint, instant, schedule=None):
+    if (not schedule or not item.get("listing_date")
+            or item.get("source_status") in ("listed", "withdrawn", "postponed", "suspended")):
         return False
-    if not all(item.get(k) for k in ("opening_date", "closing_date", "listing_date")):
-        return False
-    start, end, listing = (date.fromisoformat(item[k]) for k in ("opening_date", "closing_date", "listing_date"))
-    if not start <= end < listing or day >= listing:
-        return False
-    if checkpoint == "pre_open":
-        return day < start
-    if checkpoint == "final_subscription":
-        return end <= day < listing
-    if checkpoint == "day_1_close":
-        return day == start and day < end
-    if checkpoint == "day_2_close":
-        second = start + timedelta(days=1)
-        while second.weekday() >= 5:
-            second += timedelta(days=1)
-        return day == second and day < end
-    return False
+    return session_window(dict(schedule, checkpoint=checkpoint), instant, item["listing_date"])[0]
 
 
 def record_predictions(db, checkpoint, instant=None):
@@ -150,38 +145,31 @@ def record_predictions(db, checkpoint, instant=None):
             continue
         if item.get("listing_date") and item["listing_date"] < at.astimezone(IST).date().isoformat():
             continue
-        if not in_window(item, checkpoint, at):
-            results[key] = "Outside checkpoint window"
+        decision, features, state = checkpoint_inputs(db, item, checkpoint, at)
+        if not decision:
+            results[key] = state
         elif not models:
             results[key] = "Compatible model unavailable"
         elif db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone():
             results[key] = "Already listed"
         else:
-            size = price(item.get("issue_size_cr"))
+            size = price(features.get("issue_size_cr", {}).get("value"))
             if size:
                 tier = "large" if size >= models["cutoff"] else "small"
                 db.execute("INSERT OR IGNORE INTO forecast_opportunities VALUES (?,?,?,?,?)",
                            (key, checkpoint, models["artifact_id"], tier, item["listing_date"]))
-            results[key] = _forecast(db, item, checkpoint, at, models)
+            results[key] = state if state != "ready" else _forecast(db, item, checkpoint, at, models, features)
         with db:
+            if state == "ready":
+                freeze_decision(db, decision)
             log(db, "forecast", at, checkpoint, results[key], results[key] in ("Recorded", "Already recorded"), key)
     return results
 
 
-def _forecast(db, item, checkpoint, at, models):
+def _forecast(db, item, checkpoint, at, models, features):
     key = item["issue_id"]
-    if datetime.fromisoformat(item["observed_at"]) > at:
-        return "Schedule unavailable at checkpoint"
-    values = {k: item.get(k) for k in ("issue_size_cr", "price_band_high", "ofs_share")}
-    sources = {"terms": {"source": "Chittorgarh schedule", "observed_at": item["observed_at"]}}
-    if checkpoint != "pre_open":
-        reading = db.execute("""SELECT data,observed_at,source FROM subscription_snapshots
-            WHERE issue_id=? AND confirmation=? AND observed_at<=?""",
-            (key, checkpoint, stamp(at))).fetchone()
-        if not reading or not in_window(item, checkpoint, datetime.fromisoformat(reading[1])):
-            return "Awaiting confirmed subscription"
-        values.update(json.loads(reading[0]))
-        sources["subscription"] = {"source": reading[2], "observed_at": reading[1]}
+    values = {field: evidence["value"] for field, evidence in features.items()}
+    sources = features
     estimate = predict_one(models, values)
     if not estimate:
         return "Missing inputs or tier unavailable"

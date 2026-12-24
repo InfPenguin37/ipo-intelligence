@@ -472,7 +472,7 @@ class ChittorgarhFetcher(Fetcher):
             href = "https://www.chittorgarh.com" + href
         return self.http.get(href)
 
-    def fetch(self, ipo_name: str, url: str | None = None) -> dict:
+    def fetch(self, ipo_name: str, url: str | None = None, *, include_subscriptions=True) -> dict:
         from ..calendar import detail_url
 
         if url and not detail_url(url):
@@ -483,12 +483,26 @@ class ChittorgarhFetcher(Fetcher):
         out.update(parse_financials(tables))
         out.update(parse_issue_objects(tables))
         out.update(parse_valuation(tables))
-        subscription_url = find_subscription_url(html, ipo_name)
-        subscription_tables = T.read_tables(self.http.get(subscription_url)) if subscription_url else tables
-        out.update(parse_subscription(subscription_tables))
+        if include_subscriptions:
+            subscription_url = find_subscription_url(html, ipo_name)
+            subscription_tables = T.read_tables(self.http.get(subscription_url)) if subscription_url else tables
+            out.update(parse_subscription(subscription_tables))
         if not out:
             raise FetchError("page fetched but no known fields could be parsed; try `ipo probe`")
         return out
+
+    def fetch_financials(self, ipo_name: str, url: str) -> dict:
+        return self.fetch(ipo_name, url, include_subscriptions=False)
+
+    def fetch_subscriptions(self, ipo_name: str, url: str) -> dict:
+        from ..calendar import detail_url
+
+        validated = detail_url(url)
+        if not validated:
+            raise FetchError("Invalid IPO detail URL")
+        html = self.http.get(validated)
+        link = find_subscription_url(html, ipo_name)
+        return parse_subscription(T.read_tables(self.http.get(link) if link else html))
 
     def collect_history(
         self, store, limit: int | None = None, from_year: int = 2004, progress=print
