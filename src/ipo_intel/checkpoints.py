@@ -1,0 +1,57 @@
+"""Shared evidenced bidding-session rules for collection and research."""
+from datetime import datetime, timezone
+
+from .calendar import IST
+
+CHECKPOINTS = ("pre_open", "day_1_close", "day_2_close", "final_subscription")
+
+
+def instant(value):
+    try:
+        stamp = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return stamp.astimezone(timezone.utc) if stamp.utcoffset() is not None else None
+
+
+def documented_times(record):
+    """An evidence reference identifies the document or captured source revision."""
+    if not all(isinstance(record.get(key), str) and record[key].strip() for key in ("source", "revision")):
+        return None
+    published, observed = (instant(record.get(key)) for key in ("published_at", "observed_at"))
+    return (published, observed) if published and observed and published <= observed else None
+
+
+def bidding_sessions(record):
+    bid_open = instant(record.get("bid_open"))
+    raw_closes = record.get("session_closes")
+    closes = [instant(value) for value in raw_closes] if isinstance(raw_closes, list) else []
+    if (not bid_open or not closes or None in closes
+            or not bid_open < closes[0] or closes != sorted(set(closes))
+            or bid_open.astimezone(IST).date() != closes[0].astimezone(IST).date()
+            or len({close.astimezone(IST).date() for close in closes}) != len(closes)):
+        return None
+    return bid_open, closes
+
+
+def session_window(record, cutoff, actual_day):
+    """Use an evidenced issue session list, including holidays and revisions."""
+    times = documented_times(record)
+    sessions = bidding_sessions(record)
+    if not sessions or not times or times[1] > cutoff or record.get("checkpoint") not in CHECKPOINTS:
+        return False, None
+    bid_open, closes = sessions
+    if closes[-1].astimezone(IST).date().isoformat() >= actual_day:
+        return False, None
+    if cutoff.astimezone(IST).date().isoformat() >= actual_day:
+        return False, None
+    checkpoint = record["checkpoint"]
+    if checkpoint == "pre_open":
+        return cutoff < bid_open, None
+    if checkpoint == "final_subscription":
+        return cutoff >= closes[-1], closes[-1]
+    index = {"day_1_close": 0, "day_2_close": 1}[checkpoint]
+    if index >= len(closes) - 1:
+        return False, None
+    close = closes[index]
+    return cutoff >= close and cutoff.astimezone(IST).date() == close.astimezone(IST).date(), close

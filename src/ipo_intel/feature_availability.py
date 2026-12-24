@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from contextlib import closing
-from datetime import datetime, timezone
 import hashlib
 import json
 import math
@@ -16,21 +15,13 @@ from .calendar import IST
 from .history_audit import FEATURES, history_frame, listing_day, table_columns
 from .history_view import build_view
 from .ml.features import SUB_COLS
-from .tracking import CHECKPOINTS
+from .checkpoints import CHECKPOINTS, documented_times, instant, session_window
 
 CORE = {"issue_size_cr", "price_band_high"}
 SUBSCRIPTIONS = set(SUB_COLS)
 BASES = {**dict.fromkeys(SUB_COLS, "confirmed_subscription"),
          "issue_size_cr": "offer_terms", "price_band_high": "published_upper_band",
          "ofs_share": "offer_terms"}
-
-
-def instant(value):
-    try:
-        stamp = datetime.fromisoformat(value)
-    except (TypeError, ValueError):
-        return None
-    return stamp.astimezone(timezone.utc) if stamp.utcoffset() is not None else None
 
 
 def feature_value(field, value):
@@ -44,41 +35,6 @@ def feature_value(field, value):
     return number if math.isfinite(number) and valid else None
 
 
-def documented_times(record):
-    """An evidence reference identifies the document or captured source revision."""
-    if not all(isinstance(record.get(key), str) and record[key].strip() for key in ("source", "revision")):
-        return None
-    published, observed = (instant(record.get(key)) for key in ("published_at", "observed_at"))
-    return (published, observed) if published and observed and published <= observed else None
-
-
-def session_window(record, cutoff, actual_day):
-    """Use an evidenced issue session list, including holidays and revisions."""
-    times = documented_times(record)
-    bid_open = instant(record.get("bid_open"))
-    raw_closes = record.get("session_closes")
-    closes = [instant(value) for value in raw_closes] if isinstance(raw_closes, list) else []
-    if (not times or times[1] > cutoff or not bid_open or not closes or None in closes
-            or not bid_open < closes[0] or closes != sorted(set(closes))
-            or bid_open.astimezone(IST).date() != closes[0].astimezone(IST).date()
-            or len({close.astimezone(IST).date() for close in closes}) != len(closes)):
-        return False, None
-    if closes[-1].astimezone(IST).date().isoformat() >= actual_day:
-        return False, None
-    if cutoff.astimezone(IST).date().isoformat() >= actual_day:
-        return False, None
-    checkpoint = record["checkpoint"]
-    if checkpoint == "pre_open":
-        return cutoff < bid_open, None
-    if checkpoint == "final_subscription":
-        return cutoff >= closes[-1], closes[-1]
-    index = {"day_1_close": 0, "day_2_close": 1}[checkpoint]
-    if index >= len(closes) - 1:
-        return False, None
-    close = closes[index]
-    return cutoff >= close and cutoff.astimezone(IST).date() == close.astimezone(IST).date(), close
-
-
 def select_features(records, checkpoint, cutoff, close):
     candidates = defaultdict(list)
     exclusions = Counter()
@@ -90,7 +46,11 @@ def select_features(records, checkpoint, cutoff, close):
                 exclusions["invalid_or_unsupported_feature_evidence"] += 1
                 continue
             published, observed = times
-            if observed > cutoff:
+            ingested = instant(record.get("ingested_at")) if "ingested_at" in record else observed
+            if not ingested or ingested < observed:
+                exclusions["invalid_or_unsupported_feature_evidence"] += 1
+                continue
+            if ingested > cutoff:
                 exclusions["feature_arrived_after_cutoff"] += 1
                 continue
             if field in SUBSCRIPTIONS and (
@@ -111,6 +71,8 @@ def select_features(records, checkpoint, cutoff, close):
         features[field] = dict(value=value, published_at=published.isoformat(),
                                observed_at=observed.isoformat(), source=record["source"],
                                revision=record["revision"], basis=record["basis"])
+        if "ingested_at" in record:
+            features[field]["ingested_at"] = record["ingested_at"]
     return features, exclusions
 
 
