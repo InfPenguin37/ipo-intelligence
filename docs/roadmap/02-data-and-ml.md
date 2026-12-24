@@ -99,6 +99,15 @@ The Kaggle mapper stores `Offer Price` as `price_band_high` and can reuse it as 
 
 **Resume here.** Review the Phase 2A samples and 2B export contract, approve the 3A–3B observation milestone, and use these fields as its collection requirements. Keep the observed and synthetic results separate when populating the next review.
 
+### Post-merge review
+
+Reviewed the tree merged in [PR #2](https://github.com/InfPenguin37/ipo-intelligence/pull/2) at `4bf30b2`. Reran the suite with 84 passes. Read-only checks reproduced 746 history rows, 745 legacy opening labels, zero verified labels, 141 operational issues, zero subscription snapshots and zero cutoff-ready rows. The implementation covers audit and export. The remaining 2A verification tasks and 2B real-data checks stay open.
+
+1. **Before relying on live checkpoints**, unify scheduling and research eligibility in 3A. A synthetic schedule with Monday, Wednesday and Thursday sessions reproduced four disagreements between `tracking.in_window` and `feature_availability.session_window`. See the [3A acceptance cases](03-automation.md#checkpoint-parity).
+2. **Before accepting a backfill**, enforce one-to-one reviewed identity mapping. A synthetic pair of distinct source IDs with separate symbols mapped to the same history name and listing day. Both received `accepted` for review. Quarantine all collisions, record both source IDs and require a documented resolution. Cover renamed issuers and overlapping history and operational IDs in the export. Continue official checks for disputed NSE opens, BSE-only evidence and issues around the size boundary.
+3. **Before experiments**, demonstrate one complete observed issue from capture through the Phase 2B exporter. Its default input has no decision or observation records. The collector must supply evidence explicitly. Keep unverified opening prices and ambiguous band inputs excluded.
+4. **Before any model replacement**, isolate candidate training. The current `ipo train` reads history directly and writes to the active model path when a tier qualifies. It bypasses the cutoff audit. In 2C use isolated candidates and vetted checkpoint datasets, and in 2E require explicit promotion. Test that both rejected and partial candidates preserve active artifacts.
+
 ## 2C · Lock the experiment before scoring
 
 - [ ] After the 3B review, reconcile any new observations, freeze the dataset and predeclare a dated development/holdout boundary using counts only. By default reserve the latest 20% of distinct listing dates across tiers and checkpoints. Keep all observations of an IPO together. Leave a future holdout untouched if the available window is too small. Record the policy and hashes before reading holdout performance.

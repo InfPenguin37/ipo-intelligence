@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-Start here when handing the repository to a new coding agent. Phase 1 merged in [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) at `8d30ecb`. Development is paused pending milestone authorization. These files describe future work and the evidence needed to accept it. The owner controls each transition.
+Start here when handing the repository to a new coding agent. Phase 1 merged in [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) at `8d30ecb`. Phase 2A–2B audit tooling merged at `4bf30b2`. Read the [review findings](02-data-and-ml.md#post-merge-review) before starting 3A–3B. The owner controls each transition.
 
 ## Schedule and review points
 
@@ -11,7 +11,7 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 | Milestone | Entry requirement | Required owner decision | Target / actual | Decision and evidence |
 | --- | --- | --- | --- | --- |
 | [1 · Local foundation](01-local-foundation.md) | Existing app | Accept local tracking | Merged | [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) |
-| [2A–2B · Data audit and features](02-data-and-ml.md) | 1 merged | Accept evidence inventory and collection gaps | TBD / — | Pending |
+| [2A–2B · Data audit and features](02-data-and-ml.md) | 1 merged | Review outstanding evidence gaps | — / 2026-12-24 | [PR #2 merged](https://github.com/InfPenguin37/ipo-intelligence/pull/2), zero eligible rows |
 | [3A–3B · Observation collection](03-automation.md) | 2A–2B reviewed | Accept observation quality and cutoff rules | TBD / — | Pending |
 | [2C–2E · ML experiments](02-data-and-ml.md) | 3A–3B reviewed | Approve or withhold each output by tier and checkpoint | TBD / — | Pending |
 | [3C–3D · Production automation](03-automation.md) | 2C–2E reviewed, including withheld decisions | Accept reliability and live evidence | TBD / — | Pending |

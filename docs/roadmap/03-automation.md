@@ -20,7 +20,22 @@ Start in `src/ipo_intel/operations.py`, `calendar.py`, `tracking.py`, `cli.py`, 
 - [ ] Build a deterministic due-job function with an injectable clock. Use actual exchange holidays, special sessions, revised bidding dates, shortened issues, suspensions, withdrawals and postponements. Keep monitoring hours configurable. A clock alone cannot establish close or final subscription.
 - [ ] Expose a one-shot dry run listing due, skipped and overdue work and reasons. Use the same planner for a scheduler and operator reruns. Persist success and retry state independently of the UI. Document the host-awake and network requirements of local scheduling.
 
+### Checkpoint parity
+
+First reproduce the [post-merge findings](02-data-and-ml.md#post-merge-review). Use the synthetic schedule in `tests/test_feature_availability.py` with sessions on April 6, 8 and 9, 2026, a 10:00 IST open, 17:00 IST closes and April 10 listing. Require equal decisions in the CLI, scheduled writer and research export.
+
+| IST decision | Current operational / research result | Required behavior |
+| --- | --- | --- |
+| April 6, 08:30 | Reject / allow | Allow pre-open with dated terms |
+| April 6, 10:30 | Allow / reject | Reject day-one close until confirmed after the session |
+| April 8, 17:30 | Reject / allow | Accept day-two close with timely confirmation |
+| April 9, 11:30 | Allow / reject | Reject final subscription before the actual close |
+
+Use one evidenced session rule for all paths, including manual confirmations. If session evidence is missing, continue raw collection and mark the checkpoint unresolved. Retain accurate publication, observation and ingestion times.
+
 ## 3B · Validate sources and preserve observations
+
+- [ ] Connect stored observations to the Phase 2B evidence format. Export versioned decisions and observations with canonical IDs, explicit cutoffs, dated schedules, source references and independent upper-band evidence. Prove that a complete synthetic issue with a verified outcome produces exactly one final-subscription candidate, a late correction leaves earlier inputs unchanged, and reruns are idempotent. Report live coverage separately. Preserve the original observation IDs even if an issuer is renamed.
 
 - [ ] Inventory source URLs, supplied fields, units, publication lag, access and redistribution terms. Verify one legitimate live sample per enabled path if allowed. Keep sanitized fixtures for offline tests. Disable unproven fallbacks. An HTML challenge or a changed schema is a failed refresh.
 - [ ] Keep one stable issue ID through name changes, revised dates and calendar expiry. Preserve inactive and closed issues awaiting outcomes. Retain the last successful schedule on outage and partial refresh, and show its true age. Ensure legitimate empty schedules clear current items without losing prior records.
