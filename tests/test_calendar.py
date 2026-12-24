@@ -33,3 +33,30 @@ def test_invalid_response_is_distinct_from_empty():
     for invalid in ({}, {"reportTableData": [{}]}, {"reportTableData": "invalid"}):
         with pytest.raises(FetchError):
             calendar.parse_feed(invalid)
+
+
+def test_stale_cache_survives_failure_and_valid_empty_replaces_it(monkeypatch):
+    from datetime import timedelta
+    from ipo_intel.operations import refresh_calendar
+    from ipo_intel.store import Store
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    instant = datetime(2026, 12, 24, 5, tzinfo=timezone.utc)
+    db = Store().con
+
+    class Source:
+        def fetch_active_ipo_schedule(self):
+            if self.rows is None:
+                raise FetchError("outage")
+            return self.rows
+
+    source = Source()
+    source.rows = [{"name": "A", "opening_date": "2026-12-28"}]
+    assert refresh_calendar(db, fetcher=source, instant=instant)["state"] == "live"
+    source.rows = None
+    assert refresh_calendar(db, True, source, instant)["state"] == "cached"
+    stale = refresh_calendar(db, True, source, instant + timedelta(hours=1))
+    assert stale["state"] == "stale" and stale["items"][0]["name"] == "A"
+    source.rows = []
+    empty = refresh_calendar(db, True, source, instant + timedelta(hours=2))
+    assert empty["items"] == [] and empty["state"] == "live"

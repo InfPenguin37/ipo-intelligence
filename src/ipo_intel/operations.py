@@ -1,0 +1,170 @@
+"""Local operational storage and refresh jobs. All recorded instants are UTC."""
+from __future__ import annotations
+
+import json
+import math
+from datetime import datetime, timedelta, timezone
+
+from . import calendar, config
+from .calendar import IST
+from .fetchers import ChittorgarhFetcher, FetchError
+from .ml.features import SUB_COLS
+from .schema import FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS ipos (
+    id TEXT PRIMARY KEY, data TEXT NOT NULL, observed_at TEXT NOT NULL, active INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS refresh_log (
+    id INTEGER PRIMARY KEY, job TEXT, issue_id TEXT, attempted_at TEXT, source TEXT,
+    success INTEGER, message TEXT
+);
+CREATE INDEX IF NOT EXISTS refresh_by_job ON refresh_log(job, issue_id, id);
+CREATE TABLE IF NOT EXISTS financial_snapshots (
+    issue_id TEXT REFERENCES ipos(id), observed_at TEXT, source TEXT, data TEXT,
+    PRIMARY KEY(issue_id, observed_at)
+);
+CREATE TABLE IF NOT EXISTS subscription_snapshots (
+    issue_id TEXT REFERENCES ipos(id), window TEXT, observed_at TEXT, source TEXT,
+    data TEXT, confirmation TEXT, PRIMARY KEY(issue_id, window)
+);
+CREATE TABLE IF NOT EXISTS predictions (
+    forecast_id TEXT PRIMARY KEY, issue_id TEXT REFERENCES ipos(id), origin TEXT NOT NULL,
+    forecasted_at TEXT, checkpoint TEXT, model_version TEXT, artifact_id TEXT,
+    tier TEXT, payload TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS official_checkpoint
+    ON predictions(issue_id, checkpoint, artifact_id) WHERE origin='scheduled';
+CREATE TABLE IF NOT EXISTS listing_outcomes (
+    revision INTEGER PRIMARY KEY, issue_id TEXT REFERENCES ipos(id), verified_at TEXT,
+    listing_date TEXT, source TEXT, evidence TEXT, listing_open_exchange TEXT,
+    final_issue_price REAL, listing_open_price REAL, listing_open_gain_rupees REAL,
+    listing_open_gain_pct REAL
+);
+CREATE INDEX IF NOT EXISTS latest_outcome ON listing_outcomes(issue_id, revision);
+"""
+
+
+def stamp(instant):
+    return instant.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def log(db, job, instant, source, message="", success=True, issue_id=""):
+    db.execute("INSERT INTO refresh_log(job,issue_id,attempted_at,source,success,message) VALUES(?,?,?,?,?,?)",
+               (job, issue_id, stamp(instant), source, success, message))
+
+
+def issues(db):
+    return [dict(json.loads(data), issue_id=key, observed_at=observed)
+            for key, data, observed in db.execute("SELECT id,data,observed_at FROM ipos WHERE active=1")]
+
+
+def refresh_calendar(db, force=False, fetcher=None, instant=None):
+    instant = instant or calendar.now()
+    local = instant.astimezone(IST)
+    due = local.replace(hour=7, minute=0, second=0, microsecond=0)
+    if local < due:
+        due -= timedelta(days=1)
+    last = db.execute("""SELECT attempted_at,source FROM refresh_log WHERE job='calendar'
+                         AND success=1 ORDER BY id DESC LIMIT 1""").fetchone()
+    attempt = db.execute("""SELECT attempted_at,success,message FROM refresh_log
+                            WHERE job='calendar' ORDER BY id DESC LIMIT 1""").fetchone()
+    failed = attempt and not attempt[1]
+    retry = not attempt or instant - datetime.fromisoformat(attempt[0]) >= timedelta(minutes=5)
+    state = "cached" if last else "unavailable"
+    error = attempt[2] if failed else ""
+    if failed and last:
+        state = "stale"
+    if not config.scrapers_enabled():
+        state = "disabled"
+    elif retry and (force or failed or not last or datetime.fromisoformat(last[0]) < due):
+        fetcher = fetcher or ChittorgarhFetcher()
+        try:
+            visible = fetcher.fetch_active_ipo_schedule()
+            rows = getattr(fetcher, "calendar_rows", visible)
+            source = getattr(fetcher, "calendar_source", "Chittorgarh JSON")
+            warning = getattr(fetcher, "calendar_warning", None)
+            if warning and last:
+                raise FetchError(warning)
+            with db:
+                db.execute("UPDATE ipos SET active=0")
+                for item in rows:
+                    key = calendar.identity(item)
+                    db.execute("""INSERT INTO ipos VALUES (?,?,?,1)
+                        ON CONFLICT(id) DO UPDATE SET data=excluded.data,
+                        observed_at=excluded.observed_at,active=1""",
+                        (key, json.dumps(item), stamp(instant)))
+                log(db, "calendar", instant, source, warning or "")
+            last = (stamp(instant), source)
+            state, error = "live", warning or ""
+        except FetchError as exc:
+            with db:
+                log(db, "calendar", instant, "Chittorgarh", str(exc), False)
+            state, error = ("stale" if last else "unavailable"), str(exc)
+    return {"state": state, "error": error, "source": last[1] if last else None,
+            "as_of": last[0] if last else None, "items": calendar.active(issues(db), instant)}
+
+
+def save_subscription(db, item, data, instant, source, confirmation=None):
+    values = {k: data[k] for k in SUB_COLS if data.get(k) is not None}
+    if not values or any(not math.isfinite(v) or v < 0 for v in values.values()):
+        raise ValueError("Missing or invalid subscription figures")
+    local = instant.astimezone(IST)
+    window = confirmation or stamp(local.replace(minute=local.minute // 30 * 30, second=0, microsecond=0))
+    with db:
+        return db.execute("INSERT OR IGNORE INTO subscription_snapshots VALUES(?,?,?,?,?,?)",
+                          (item["issue_id"], window, stamp(instant), source,
+                           json.dumps(values), confirmation)).rowcount
+
+
+def refresh_details(db, subscriptions=False, fetcher=None, instant=None):
+    """The caller schedules market-hour jobs. Final snapshots require explicit confirmation."""
+    if not config.scrapers_enabled():
+        raise ValueError("Live collection disabled")
+    fetcher = fetcher or ChittorgarhFetcher()
+    job = "subscriptions" if subscriptions else "financials"
+    results = {}
+    for item in issues(db):
+        at = instant or calendar.now()
+        local = at.astimezone(IST)
+        day = local.date().isoformat()
+        key, url = item["issue_id"], item.get("detail_url")
+        if not url or calendar.status(item, at) in ("withdrawn", "postponed", "listed", "awaiting dates"):
+            continue
+        if (item.get("listing_date") and day >= item["listing_date"]) or (
+            not item.get("listing_date") and calendar.status(item, at) == "closed"
+        ):
+            continue
+        if subscriptions:
+            if calendar.status(item, at) not in ("open", "closing today") or local.weekday() >= 5:
+                continue
+            if not config.MONITOR_FROM <= local.strftime("%H:%M") <= config.MONITOR_UNTIL:
+                continue
+            since = local.replace(minute=local.minute // 30 * 30, second=0, microsecond=0)
+        else:
+            since = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        if db.execute("""SELECT 1 FROM refresh_log WHERE job=? AND issue_id=?
+                         AND success=1 AND attempted_at>=?""", (job, key, stamp(since))).fetchone():
+            continue
+        try:
+            data = fetcher.fetch(item["name"], url)
+            observed = instant or calendar.now()
+            if subscriptions:
+                save_subscription(db, item, data, observed, url)
+            else:
+                values = {k: data[k] for k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS if k in data}
+                if not values:
+                    raise ValueError("No financial fields")
+                encoded = json.dumps(values, sort_keys=True)
+                latest = db.execute("""SELECT data FROM financial_snapshots WHERE issue_id=?
+                    ORDER BY observed_at DESC LIMIT 1""", (key,)).fetchone()
+                if not latest or latest[0] != encoded:
+                    db.execute("INSERT OR IGNORE INTO financial_snapshots VALUES(?,?,?,?)",
+                               (key, stamp(observed), url, encoded))
+            log(db, job, observed, url, issue_id=key)
+            results[key] = "ok"
+        except (FetchError, ValueError) as exc:
+            log(db, job, at, url, str(exc), False, key)
+            results[key] = str(exc)
+        db.commit()
+    return results

@@ -10,6 +10,7 @@ import pandas as pd
 
 from . import config
 from .schema import now_iso
+from .operations import SCHEMA as OPERATIONS_SCHEMA
 
 HISTORY_COLUMNS = [
     "name",
@@ -79,7 +80,8 @@ class Store:
         self.path = Path(path) if path else config.DB_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.con = sqlite3.connect(self.path)
-        self.con.executescript(_SCHEMA)
+        self.con.execute("PRAGMA foreign_keys=ON")
+        self.con.executescript(_SCHEMA + OPERATIONS_SCHEMA)
         self._migrate_history_schema()
 
     def _migrate_history_schema(self) -> None:
