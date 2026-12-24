@@ -33,19 +33,62 @@ def validate_correction(correct, reason):
         raise ValueError("Use --correct with a nonempty --reason")
 
 
+class EvidenceBatchError(ValueError):
+    def __init__(self, rows):
+        self.rows = sorted(rows, key=lambda row: (row.get("section", ""), row["row"]))
+        super().__init__(next(row["reason"] for row in rows if "reason" in row))
+
+    def report(self):
+        counts = {state: sum(row["status"] == state for row in self.rows)
+                  for state in ("accepted", "unchanged", "conflict", "invalid", "rolled_back")}
+        return {**counts, "rows": self.rows}
+
+
+class EvidenceBatch:
+    def __init__(self, db):
+        self.db = db
+        self.rows = []
+        self.conflicts = []
+
+    def apply(self, positions, operation):
+        self.db.execute("SAVEPOINT evidence_row")
+        try:
+            count = operation()
+        except ValueError as exc:
+            self.db.execute("ROLLBACK TO evidence_row")
+            if isinstance(exc, ConfirmationConflict):
+                self.conflicts.append(exc.evidence)
+            status = "conflict" if isinstance(exc, ConfirmationConflict) else "invalid"
+            self.rows.extend(dict(position, status=status, reason=str(exc)) for position in positions)
+            return 0
+        else:
+            if count is None:
+                return 0
+            self.rows.extend(dict(position, status="accepted" if count else "unchanged")
+                             for position in positions)
+            return count
+        finally:
+            self.db.execute("RELEASE evidence_row")
+
+
 @contextmanager
 def evidence_batch(db, at):
+    batch = EvidenceBatch(db)
     db.execute("SAVEPOINT reviewed_evidence")
     try:
-        yield
+        yield batch
+        if any("reason" in row for row in batch.rows):
+            for row in batch.rows:
+                if row["status"] in ("accepted", "unchanged"):
+                    row["status"] = "rolled_back"
+            raise EvidenceBatchError(batch.rows)
     except Exception as exc:
         db.execute("ROLLBACK TO reviewed_evidence")
-        db.execute("RELEASE reviewed_evidence")
-        if isinstance(exc, ConfirmationConflict):
-            with db:
-                add_record(db, "confirmation_review", exc.evidence, at)
+        if isinstance(exc, EvidenceBatchError):
+            for evidence in batch.conflicts:
+                add_record(db, "confirmation_review", evidence, at)
         raise
-    else:
+    finally:
         db.execute("RELEASE reviewed_evidence")
 
 
@@ -113,47 +156,49 @@ def import_evidence(db, bundle, at, *, correct=False, reason=None):
             or bundle["schema_version"] != 1):
         raise ValueError("Expected collection evidence schema version 1")
     written = 0
-    with evidence_batch(db, at):
-        confirmations = defaultdict(dict)
+    confirmations = {}
+    with evidence_batch(db, at) as batch:
+        def ingest(record, kind, position):
+            if not isinstance(record, dict):
+                raise ValueError(f"Invalid {kind} record")
+            times = documented_times(record)
+            if not times or times[1] > at:
+                raise ValueError("Require source, revision and valid publication and observation times")
+            if not db.execute("SELECT 1 FROM ipos WHERE id=?", (record.get("issue_id"),)).fetchone():
+                raise ValueError("Evidence must refer to an existing issue ID")
+            if kind == "observation":
+                feature = record.get("feature")
+                if (feature not in BASES or record.get("basis") != BASES[feature]
+                        or feature_value(feature, record.get("value")) is None):
+                    raise ValueError("Unsupported feature, basis or value")
+                if feature in SUBSCRIPTIONS:
+                    metadata = {k: record[k] for k in ("issue_id", "source", "revision",
+                                "published_at", "observed_at", "checkpoint", "session_close") if k in record}
+                    if not metadata.get("session_close"):
+                        raise ValueError("Confirmation requires a documented session close")
+                    marker = json.dumps(metadata, sort_keys=True)
+                    values, positions = confirmations.setdefault(marker, ({}, []))
+                    if feature in values and values[feature] != record["value"]:
+                        raise ValueError("Conflicting duplicate confirmation fields in batch")
+                    values[feature] = record["value"]
+                    positions.append(position)
+                    return None
+            elif not bidding_sessions(record):
+                raise ValueError("Require an ordered issue-specific bidding schedule")
+            return add_record(db, kind, {k: v for k, v in record.items() if k != "ingested_at"}, at)
+
         for field, kind in (("schedules", "schedule"), ("observations", "observation")):
             entries = bundle.get(field, [])
             if not isinstance(entries, list):
                 raise ValueError(f"{field} must be an array")
-            for record in entries:
-                if not isinstance(record, dict):
-                    raise ValueError(f"Invalid {kind} record")
-                times = documented_times(record)
-                if not times or times[1] > at:
-                    raise ValueError("Require source, revision and valid publication and observation times")
-                if not db.execute("SELECT 1 FROM ipos WHERE id=?", (record.get("issue_id"),)).fetchone():
-                    raise ValueError("Evidence must refer to an existing issue ID")
-                if kind == "observation":
-                    feature = record.get("feature")
-                    if feature not in BASES or record.get("basis") != BASES[feature] or feature_value(feature, record.get("value")) is None:
-                        raise ValueError("Unsupported feature, basis or value")
-                    if feature in SUBSCRIPTIONS:
-                        metadata = {k: record[k] for k in ("issue_id", "source", "revision",
-                                    "published_at", "observed_at", "checkpoint", "session_close") if k in record}
-                        if not metadata.get("session_close"):
-                            raise ValueError("Confirmation requires a documented session close")
-                        group = confirmations[json.dumps(metadata, sort_keys=True)]
-                        if feature in group and group[feature] != record["value"]:
-                            raise ValueError("Conflicting duplicate confirmation fields in batch")
-                        group[feature] = record["value"]
-                        continue
-                elif not bidding_sessions(record):
-                    raise ValueError("Require an ordered issue-specific bidding schedule")
-                written += add_record(db, kind, {k: v for k, v in record.items() if k != "ingested_at"}, at)
-        if correct and not confirmations:
+            for index, record in enumerate(entries, 1):
+                position = dict(section=field, row=index)
+                written += batch.apply([position], lambda: ingest(record, kind, position))
+        if correct and not confirmations and not any("reason" in row for row in batch.rows):
             raise ValueError("Correction requires confirmed subscription evidence")
-        for index, (metadata, values) in enumerate(confirmations.items(), 1):
-            try:
-                written += accept_confirmation(db, json.loads(metadata), values, at,
-                                               correct=correct, reason=reason)
-            except ConfirmationConflict:
-                raise
-            except ValueError as exc:
-                raise ValueError(f"Confirmation group {index}: {exc}") from exc
+        for metadata, (values, positions) in confirmations.items():
+            written += batch.apply(positions, lambda: accept_confirmation(
+                db, json.loads(metadata), values, at, correct=correct, reason=reason))
     return written
 
 

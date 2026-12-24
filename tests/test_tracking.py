@@ -643,3 +643,21 @@ def test_unverified_forecast_is_preserved_outside_accuracy(db):
     assert report["records"] == report["summary"] == []
     assert report["exclusions"] == {"missing_decision_digest": 1}
     assert db.execute("SELECT forecast_id FROM predictions").fetchall() == [("old",)]
+
+
+def test_confirmation_batch_reports_all_errors_and_rolls_back(db):
+    from ipo_intel.collection_evidence import EvidenceBatchError
+
+    row = dict(issue_id=KEY, checkpoint="final_subscription", source="exchange",
+               sub_retail=1, **CONFIRMATION)
+    tracking.confirm_subscription(db, row, AT)
+    at = AT + timedelta(minutes=5)
+    rows = [dict(row, sub_nii=2), dict(row, sub_retail=9), dict(row, sub_retail=-1),
+            dict(row, sub_retail=8)]
+    for _ in range(2):
+        with pytest.raises(EvidenceBatchError) as error:
+            tracking.confirm_subscriptions(db, rows, at)
+        assert [row["status"] for row in error.value.rows] == [
+            "rolled_back", "conflict", "invalid", "conflict"]
+    assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='confirmation_review'").fetchone()[0] == 2
+    assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='observation'").fetchone()[0] == 3

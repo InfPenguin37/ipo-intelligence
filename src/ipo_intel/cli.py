@@ -13,7 +13,7 @@ from datetime import date
 import pandas as pd
 
 from . import calendar, config, pipeline, report, tracking
-from .collection_evidence import export_evidence, import_evidence, validate_correction
+from .collection_evidence import EvidenceBatchError, export_evidence, import_evidence, validate_correction
 from .checkpoints import instant
 from .observation_jobs import coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report, reconcile_expectations
 from .operations import identity_review, resolve_identity, SCHEMA, refresh_calendar, refresh_details
@@ -184,6 +184,9 @@ def _cmd_local(a):
             }
         print(json.dumps(result, indent=2, default=str))
         return 0
+    except EvidenceBatchError as exc:
+        print(json.dumps(exc.report(), indent=2))
+        return 1
     except (OSError, ValueError, KeyError, FetchError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

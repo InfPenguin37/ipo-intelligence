@@ -109,12 +109,13 @@ def import_outcomes(db, path, correct=False, instant=None):
 
 def confirm_subscriptions(db, rows, at, *, correct=False, reason=None):
     results = []
-    with evidence_batch(db, at):
+    with evidence_batch(db, at) as batch:
         for index, row in enumerate(rows, 1):
             record = {key: row.get(key) for key in ("issue_id", "checkpoint", "published_at", "revision", "source")}
             record["observed_at"] = stamp(at)
             values = {key: row[key] for key in SUB_COLS if row.get(key) not in ("", None)}
-            count = accept_confirmation(db, record, values, at, correct=correct, reason=reason)
+            count = batch.apply([dict(row=index, issue_id=record["issue_id"])], lambda: accept_confirmation(
+                db, record, values, at, correct=correct, reason=reason))
             results.append(dict(row=index, issue_id=record["issue_id"], accepted=bool(count)))
     return results
 
