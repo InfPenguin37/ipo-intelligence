@@ -3,17 +3,17 @@ from __future__ import annotations
 
 import csv
 import json
-import math
 from datetime import date, datetime
 from statistics import mean, median
 
 from . import calendar
 from .calendar import IST
-from .checkpoints import CHECKPOINTS, documented_times, instant as parse_instant, session_window
-from .collection_evidence import add_record, applicable_decision, checkpoint_inputs, freeze_decision, records, schedule_at
+from .checkpoints import CHECKPOINTS, instant as parse_instant, session_window
+from .collection_evidence import (accept_confirmation, applicable_decision, checkpoint_inputs,
+                                  evidence_batch, freeze_decision, schedule_at)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import issue_aliases, log, save_subscription, stamp, tracked_issue, tracked_issues
+from .operations import log, stamp, tracked_issue, tracked_issues
 from .outcomes import benchmark, opening_gain, price
 
 def migrate_ledger(db, path, origin="legacy"):
@@ -102,40 +102,21 @@ def import_outcomes(db, path, correct=False, instant=None):
     return results
 
 
-def confirm_subscription(db, row, instant):
-    """A sourced bid-day close is required. Never infer a final reading from the clock."""
-    checkpoint = row["checkpoint"]
-    source = row.get("source", "").strip()
-    item = tracked_issue(db, row["issue_id"])
-    if not item or not source or checkpoint not in CHECKPOINTS[1:]:
-        raise ValueError("Require a known issue, checkpoint and confirmation source")
-    schedule = schedule_at(db, item["issue_id"], instant)
-    if not schedule or not in_window(item, checkpoint, instant, schedule):
-        raise ValueError("Outside checkpoint window or missing session evidence")
-    _, close = session_window(dict(schedule, checkpoint=checkpoint), instant, item["listing_date"])
-    values = {k: float(row[k]) for k in SUB_COLS if row.get(k) not in ("", None)}
-    if not values or any(not math.isfinite(value) or value < 0 for value in values.values()):
-        raise ValueError("Missing or invalid subscription figures")
-    evidence = {key: row.get(key) for key in ("published_at", "revision")}
-    evidence.update(issue_id=item["issue_id"], source=source, observed_at=stamp(instant),
-                    basis="confirmed_subscription", checkpoint=checkpoint, session_close=stamp(close))
-    times = documented_times(evidence)
-    if not times or times[0] < close:
-        raise ValueError("Require the confirmed source publication time and revision after session close")
-    prior = [entry for entry in records(db, row["issue_id"], "observation")
-             if entry.get("checkpoint") == checkpoint and parse_instant(entry.get("session_close")) == close]
-    existing = ((json.dumps({r["feature"]: r["value"] for r in prior}), prior[-1]["source"])
-                if prior else None)
-    if existing and (json.loads(existing[0]) != values or existing[1] != source):
-        with db:
-            add_record(db, "confirmation_review", dict(evidence, values=values), instant)
-        raise ValueError("Conflicting checkpoint evidence requires review")
-    with db:
-        count = save_subscription(db, item, values, instant, source, checkpoint)
-        for field, value in values.items():
-            added = add_record(db, "observation", dict(evidence, feature=field, value=value), instant)
-            count = max(count, added)
-    return count
+def confirm_subscriptions(db, rows, at, *, correct=False, reason=None):
+    results = []
+    with evidence_batch(db, at):
+        for index, row in enumerate(rows, 1):
+            record = {key: row.get(key) for key in ("issue_id", "checkpoint", "published_at", "revision", "source")}
+            record["observed_at"] = stamp(at)
+            values = {key: row[key] for key in SUB_COLS if row.get(key) not in ("", None)}
+            count = accept_confirmation(db, record, values, at, correct=correct, reason=reason)
+            results.append(dict(row=index, issue_id=record["issue_id"], accepted=bool(count)))
+    return results
+
+
+def confirm_subscription(db, row, instant, *, correct=False, reason=None):
+    """Record one sourced confirmation using the same transaction as a CSV batch."""
+    return int(confirm_subscriptions(db, [row], instant, correct=correct, reason=reason)[0]["accepted"])
 
 
 def in_window(item, checkpoint, instant, schedule=None):

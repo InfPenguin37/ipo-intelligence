@@ -480,3 +480,29 @@ def test_final_opportunity_and_activity_use_close_and_actual_dates(db, monkeypat
     activity = coverage_report(db, later, later.date(), later.date(), date_basis="activity")
     assert any(row["job"] == "decision" for row in activity["activity"])
     assert not coverage_report(db, later, later.date(), later.date())["opportunities"]
+
+
+@pytest.mark.parametrize("first_json", [False, True])
+def test_subscription_conflict_policy_agrees_between_csv_and_json(db, first_json):
+    from ipo_intel.collection_evidence import checkpoint_inputs
+
+    cp = "final_subscription"
+    base = dict(issue_id=KEY, checkpoint=cp, source="exchange", revision="original",
+                published_at=AT.isoformat())
+
+    def write(use_json, value, at, revision, **flags):
+        row = dict(base, revision=revision, published_at=at.isoformat())
+        if use_json:
+            evidence = dict(row, feature="sub_retail", value=value, basis="confirmed_subscription",
+                            session_close=AT.isoformat(), observed_at=at.isoformat())
+            return import_evidence(db, dict(schema_version=1, observations=[evidence]), at, **flags)
+        return tracking.confirm_subscription(db, dict(row, sub_retail=value), at, **flags)
+
+    write(first_json, 1, AT, "original")
+    later = AT + timedelta(minutes=2)
+    with pytest.raises(ValueError, match="Conflicting"):
+        write(not first_json, 9, later, "correction")
+    assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='confirmation_review'").fetchone()[0] == 1
+    assert checkpoint_inputs(db, dict(ITEM, issue_id=KEY), cp, later)[1]["sub_retail"]["value"] == 1
+    write(not first_json, 9, later, "correction", correct=True, reason="Revised exchange notice")
+    assert checkpoint_inputs(db, dict(ITEM, issue_id=KEY), cp, later)[1]["sub_retail"]["value"] == 9

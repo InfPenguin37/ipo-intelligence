@@ -1,10 +1,11 @@
 """Append-only, operator-reviewed evidence for live and research checkpoints."""
 from collections import defaultdict
+from contextlib import contextmanager
 import json
 
 from .checkpoints import available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
 from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features
-from .operations import canonical_issue, issue_aliases, stamp
+from .operations import canonical_issue, issue_aliases, save_subscription, stamp, tracked_issue
 
 
 def add_record(db, kind, record, at):
@@ -20,12 +21,99 @@ def records(db, issue_id, kind, as_of=None):
     )]
 
 
-def import_evidence(db, bundle, at):
+class ConfirmationConflict(ValueError):
+    def __init__(self, evidence):
+        super().__init__("Conflicting checkpoint evidence requires review")
+        self.evidence = evidence
+
+
+def validate_correction(correct, reason):
+    if bool(correct) != bool(reason and reason.strip()):
+        raise ValueError("Use --correct with a nonempty --reason")
+
+
+@contextmanager
+def evidence_batch(db, at):
+    db.execute("SAVEPOINT reviewed_evidence")
+    try:
+        yield
+    except Exception as exc:
+        db.execute("ROLLBACK TO reviewed_evidence")
+        db.execute("RELEASE reviewed_evidence")
+        if isinstance(exc, ConfirmationConflict):
+            with db:
+                add_record(db, "confirmation_review", exc.evidence, at)
+        raise
+    else:
+        db.execute("RELEASE reviewed_evidence")
+
+
+def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
+    """Append an accepted confirmation inside the caller's evidence transaction."""
+    validate_correction(correct, reason)
+    item = tracked_issue(db, record.get("issue_id"))
+    times = documented_times(record)
+    checkpoint = record.get("checkpoint")
+    if not item or not times or times[1] > at or not item.get("listing_date"):
+        raise ValueError("Confirmation requires a known issue and sourced publication and observation times")
+    schedule = schedule_at(db, item["issue_id"], at)
+    if not schedule or item.get("source_status") in ("listed", "withdrawn", "postponed", "suspended"):
+        raise ValueError("Outside checkpoint window or missing session evidence")
+    valid, close = session_window(dict(schedule, checkpoint=checkpoint), times[1], item["listing_date"])
+    if not valid or not close or (record.get("session_close") and instant(record["session_close"]) != close):
+        raise ValueError("Outside checkpoint window or confirmation does not match a documented close")
+    if times[0] < close:
+        raise ValueError("Require the confirmed source publication time and revision after session close")
+
+    normalized = {}
+    for field, value in values.items():
+        normalized[field] = feature_value(field, value)
+        if field not in SUBSCRIPTIONS or normalized[field] is None:
+            raise ValueError("Missing or invalid subscription figures")
+    if not normalized:
+        raise ValueError("Missing or invalid subscription figures")
+    record = dict(record, issue_id=item["issue_id"], session_close=stamp(close), basis="confirmed_subscription")
+    prior = [entry for entry in records(db, item["issue_id"], "observation")
+             if entry.get("checkpoint") == checkpoint and instant(entry.get("session_close")) == close
+             and available_times(entry, at)]
+    latest = max(prior, key=lambda entry: (instant(entry["published_at"]), instant(entry["ingested_at"])),
+                 default=None)
+    same_revision = latest and (latest["source"], latest["revision"]) == (record["source"], record["revision"])
+    current = {}
+    for entry in sorted(prior, key=lambda row: (instant(row["published_at"]), instant(row["ingested_at"]))):
+        current[entry["feature"]] = entry["value"]
+    changed = {field: value for field, value in normalized.items()
+               if field in current and value != current[field]}
+    if same_revision and not changed and normalized.keys() <= current.keys():
+        return 0
+    if correct and not latest:
+        raise ValueError("Correction requires an existing accepted confirmation")
+    if correct and same_revision and changed:
+        raise ValueError("Correction requires a new documented revision")
+    if latest and (changed or not same_revision):
+        if not correct or times[0] <= instant(latest["published_at"]):
+            conflict = dict(record, values=normalized, prior_revision=latest["revision"],
+                            prior_source=latest["source"], prior_values=current)
+            conflict.pop("observed_at", None)
+            raise ConfirmationConflict(conflict)
+        add_record(db, "confirmation_correction", dict(record, values=normalized,
+                   prior_revision=latest["revision"], prior_source=latest["source"],
+                   prior_values=current, reason=reason.strip()), at)
+
+    written = sum(add_record(db, "observation", dict(record, feature=field, value=value), at)
+                  for field, value in normalized.items() if not same_revision or field not in current)
+    save_subscription(db, item, normalized, at, record["source"], checkpoint)
+    return written
+
+
+def import_evidence(db, bundle, at, *, correct=False, reason=None):
+    validate_correction(correct, reason)
     if (not isinstance(bundle, dict) or type(bundle.get("schema_version")) is not int
             or bundle["schema_version"] != 1):
         raise ValueError("Expected collection evidence schema version 1")
     written = 0
-    with db:
+    with evidence_batch(db, at):
+        confirmations = defaultdict(dict)
         for field, kind in (("schedules", "schedule"), ("observations", "observation")):
             entries = bundle.get(field, [])
             if not isinstance(entries, list):
@@ -43,18 +131,28 @@ def import_evidence(db, bundle, at):
                     if feature not in BASES or record.get("basis") != BASES[feature] or feature_value(feature, record.get("value")) is None:
                         raise ValueError("Unsupported feature, basis or value")
                     if feature in SUBSCRIPTIONS:
-                        schedule = schedule_at(db, record["issue_id"], at)
-                        item = json.loads(db.execute("SELECT data FROM ipos WHERE id=?",
-                                                     (record["issue_id"],)).fetchone()[0])
-                        if not schedule or not item.get("listing_date"):
-                            raise ValueError("Confirmation requires documented sessions and listing date")
-                        _, close = session_window(dict(schedule, checkpoint=record.get("checkpoint")),
-                                                  times[1], item["listing_date"])
-                        if not close or instant(record.get("session_close")) != close or times[0] < close:
-                            raise ValueError("Confirmation does not match a documented close")
+                        metadata = {k: record[k] for k in ("issue_id", "source", "revision",
+                                    "published_at", "observed_at", "checkpoint", "session_close") if k in record}
+                        if not metadata.get("session_close"):
+                            raise ValueError("Confirmation requires a documented session close")
+                        group = confirmations[json.dumps(metadata, sort_keys=True)]
+                        if feature in group and group[feature] != record["value"]:
+                            raise ValueError("Conflicting duplicate confirmation fields in batch")
+                        group[feature] = record["value"]
+                        continue
                 elif not bidding_sessions(record):
                     raise ValueError("Require an ordered issue-specific bidding schedule")
                 written += add_record(db, kind, {k: v for k, v in record.items() if k != "ingested_at"}, at)
+        if correct and not confirmations:
+            raise ValueError("Correction requires confirmed subscription evidence")
+        for index, (metadata, values) in enumerate(confirmations.items(), 1):
+            try:
+                written += accept_confirmation(db, json.loads(metadata), values, at,
+                                               correct=correct, reason=reason)
+            except ConfirmationConflict:
+                raise
+            except ValueError as exc:
+                raise ValueError(f"Confirmation group {index}: {exc}") from exc
     return written
 
 

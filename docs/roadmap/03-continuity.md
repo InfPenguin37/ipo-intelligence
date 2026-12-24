@@ -16,6 +16,8 @@ Joy reserved implementation for GPT-6.2 Sol. Planning and review through 3B.9 ar
 
 - 3B.14 — Dec 24 close was missing before the fix. Date and historical cutoff regression passes. Next 3B.15, reproduce conflicting JSON and CSV confirmations.
 
+- 3B.15 — Opposite-direction conflicts reproduced before fix. Both routes now quarantine conflict and accept an explicit reasoned revision. Full suite 108 passed. Next 3B.16, count entirely missed windows per field.
+
 ## Historical pass 1
 
 | Section | Progress | Commit and evidence |

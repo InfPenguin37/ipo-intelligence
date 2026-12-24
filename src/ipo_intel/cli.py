@@ -13,7 +13,7 @@ from datetime import date
 import pandas as pd
 
 from . import calendar, config, pipeline, report, tracking
-from .collection_evidence import export_evidence, import_evidence
+from .collection_evidence import export_evidence, import_evidence, validate_correction
 from .checkpoints import instant
 from .observation_jobs import coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report, reconcile_expectations
 from .operations import identity_review, resolve_identity, SCHEMA, refresh_calendar, refresh_details
@@ -142,9 +142,13 @@ def _cmd_local(a):
             if result["state"] in ("live", "cached", "partial") and not a.skip_details:
                 result["financials"] = refresh_details(db, force=a.force)
         elif a.cmd == "refresh-subscriptions":
+            validate_correction(a.correct, a.reason)
+            if a.correct and not a.confirm:
+                raise ValueError("--correct requires --confirm")
             if a.confirm:
                 rows = pd.read_csv(a.confirm, dtype=str, keep_default_na=False).to_dict("records")
-                result = {"confirmed": sum(tracking.confirm_subscription(db, row, calendar.now()) for row in rows)}
+                results = tracking.confirm_subscriptions(db, rows, calendar.now(), correct=a.correct, reason=a.reason)
+                result = {"confirmed": sum(row["accepted"] for row in results), "rows": results}
             else:
                 jobs = plan_jobs(db, calendar.now())
                 keys = {row["issue_id"] for row in jobs
@@ -152,7 +156,7 @@ def _cmd_local(a):
                 result = refresh_details(db, subscriptions=True, issue_ids=keys)
         elif a.cmd == "import-observation-evidence":
             at = calendar.now()
-            result = {"inserted": import_evidence(db, json.loads(a.path.read_text()), at)}
+            result = {"inserted": import_evidence(db, json.loads(a.path.read_text()), at, correct=a.correct, reason=a.reason)}
             with db:
                 reconcile_expectations(db, at)
         elif a.cmd == "resolve-identity":
@@ -290,6 +294,8 @@ def main(argv=None) -> int:
     quality.set_defaults(fn=_cmd_observation_read)
     evidence_import = sub.add_parser("import-observation-evidence", help="append reviewed source evidence")
     evidence_import.add_argument("path", type=Path)
+    evidence_import.add_argument("--correct", action="store_true")
+    evidence_import.add_argument("--reason")
     evidence_import.set_defaults(fn=_cmd_local)
     evidence_export = sub.add_parser("export-observation-evidence", help="export Phase 2B input JSON")
     evidence_export.add_argument("path", type=Path)
@@ -299,6 +305,8 @@ def main(argv=None) -> int:
     schedule.add_argument("--force", action="store_true")
     schedule.add_argument("--skip-details", action="store_true")
     subscriptions = sub.add_parser("refresh-subscriptions", help="record a bidding snapshot")
+    subscriptions.add_argument("--correct", action="store_true")
+    subscriptions.add_argument("--reason")
     subscriptions.add_argument("--confirm", type=Path, help="CSV of sourced checkpoint confirmations")
     outcomes = sub.add_parser("refresh-outcomes", help="ingest verified opening prices")
     outcomes.add_argument("path", type=Path, nargs="?")
