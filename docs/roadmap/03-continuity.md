@@ -6,6 +6,8 @@ Joy reserved implementation for GPT-6.2 Sol. Planning and review through 3B.9 ar
 
 **First unfinished action for Sol.** Read [pass 2](03B-corrections-2.md) and [review findings](03B-review-2.md). Start 3B.10 with a failing incremental versus clean reconciliation test. The target is four subscription slots and one final checkpoint in both copies. Follow the shared isolation commands and record each section, changed files, commit, tests, failures and exact next action here. Stop for independent review after 3B.18.
 
+- 3B.10 — Reproduced inconsistent counts before the fix. Both replays now return four slots and one final. Full suite 102 passed. Next 3B.11, reproduce coverage that reuses an invalidated decision.
+
 ## Historical pass 1
 
 | Section | Progress | Commit and evidence |

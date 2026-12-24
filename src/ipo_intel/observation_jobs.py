@@ -5,7 +5,7 @@ import json
 
 from . import calendar, config
 from .checkpoints import CHECKPOINTS, bidding_sessions, decision_digest, instant
-from .collection_evidence import checkpoint_inputs, freeze_decision, records, schedule_at
+from .collection_evidence import checkpoint_inputs, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import (CORE_FINANCIALS, financial_refresh_window, refresh_calendar,
@@ -163,64 +163,94 @@ def checkpoint_windows(schedule, listing_date):
     yield "final_subscription", closes[-1], listing
 
 
-def reconcile_expectations(db, at):
-    """Record documented opportunities from evidence available in each revision interval."""
-    for item in tracked_issues(db):
-        key = item["issue_id"]
-        raw = db.execute("SELECT data,observed_at FROM calendar_observations WHERE issue_id=?",
-                         (key,)).fetchall()
-        revisions = sorted((instant(observed), payload) for payload, observed in raw)
-        first = revisions[0][0] if revisions else instant(item["observed_at"])
-        schedule_dates = {instant(r["ingested_at"]) for r in records(db, key, "schedule")}
-        boundaries = sorted(value for value in {first, *schedule_dates, *(when for when, _ in revisions)}
-                            if value is not None and first <= value <= at)
-        inactive = {"withdrawn", "postponed", "suspended", "listed"}
-        segments = []
-        for begin in boundaries:
-            schedule = schedule_at(db, key, begin)
-            snapshot = next((json.loads(payload) for when, payload in reversed(revisions)
-                             if when <= begin), item)
-            state = (schedule, snapshot.get("listing_date"), snapshot.get("source_status") in inactive)
-            if not segments or state != segments[-1][1]:
-                segments.append((begin, state))
-        for index, (begin, (schedule, listing_date, blocked)) in enumerate(segments):
-            end = segments[index + 1][0] if index + 1 < len(segments) else None
-            if not schedule or blocked:
+def derive_expectations(item, revisions, schedules, at):
+    """Derive the applicable intervals using only dated evidence."""
+    first = revisions[0][0] if revisions else instant(item["observed_at"])
+    schedule_dates = {instant(row["ingested_at"]) for row in schedules}
+    boundaries = sorted(value for value in {first, *schedule_dates, *(when for when, _ in revisions)}
+                        if value is not None and first <= value <= at)
+    inactive = {"withdrawn", "postponed", "suspended", "listed"}
+    segments = []
+    for begin in boundaries:
+        schedule = select_schedule(schedules, begin)
+        snapshot = next((payload for when, payload in reversed(revisions) if when <= begin), item)
+        state = (schedule, snapshot.get("listing_date"), snapshot.get("source_status") in inactive)
+        if not segments or state != segments[-1][1]:
+            segments.append((begin, state))
+
+    grouped = defaultdict(list)
+    for index, (begin, (schedule, listing_date, blocked)) in enumerate(segments):
+        end = segments[index + 1][0] if index + 1 < len(segments) else None
+        if schedule is None or blocked:
+            continue
+        windows = [("subscriptions", slot, start, stop, "verified" if valid else "inferred")
+                   for slot, start, stop, valid in subscription_windows(schedule)]
+        if listing_date:
+            windows.extend((cp, start or stop, start or first, stop, "verified")
+                           for cp, start, stop in checkpoint_windows(schedule, listing_date))
+        for job, event, start, stop, basis in windows:
+            if end and job != "subscriptions" and end < stop:
                 continue
-            schedule_key = decision_digest(dict(schedule, effective_from=stamp(begin), listing_date=listing_date))
-            windows = [("subscriptions", slot, start, stop, "verified" if valid else "inferred")
-                       for slot, start, stop, valid in subscription_windows(schedule)]
-            if listing_date:
-                windows.extend((cp, stop, start or first, stop, "verified")
-                               for cp, start, stop in checkpoint_windows(schedule, listing_date))
-            for job, window_key, start, stop, basis in windows:
-                if stop <= begin or (end and start >= end):
-                    continue
-                signature = (key, job, stamp(window_key), schedule_key)
+            left = max(start, begin)
+            right = min(stop, end) if end else stop
+            if left < right:
+                grouped[job, event].append((left, right, basis, schedule))
+
+    for (job, event), parts in sorted(grouped.items()):
+        start, stop = parts[0][0], parts[-1][1]
+        basis = "verified" if all(part[2] == "verified" for part in parts) else "inferred"
+        intervals = [(stamp(left), stamp(right)) for left, right, _, _ in parts]
+        revision = decision_digest(dict(intervals=intervals, basis=basis))
+        yield job, event, start, stop, basis, revision, parts
+
+
+def issue_expectations(db, item, at):
+    key = item["issue_id"]
+    revisions = sorted(((instant(observed), json.loads(payload)) for payload, observed in db.execute(
+        "SELECT data,observed_at FROM calendar_observations WHERE issue_id=? ORDER BY observed_at,data",
+        (key,))), key=lambda entry: entry[0])
+    return derive_expectations(item, revisions, records(db, key, "schedule"), at)
+
+
+def reconcile_expectations(db, at):
+    """Persist derived revisions and retire every obsolete projection atomically."""
+    db.execute("SAVEPOINT reconcile_observations")
+    try:
+        applicable = set()
+        for item in tracked_issues(db):
+            for job, event, start, stop, basis, revision, _ in issue_expectations(db, item, at):
+                signature = (item["issue_id"], job, stamp(event), revision)
+                applicable.add(signature)
                 db.execute("""INSERT OR IGNORE INTO observation_expectations VALUES (?,?,?,?,?,?,?,?,?)""",
-                           (*signature, stamp(start), stamp(stop), stamp(begin), stamp(at), basis))
-                if end and end < stop:
-                    db.execute("INSERT OR IGNORE INTO expectation_supersessions VALUES (?,?,?,?,?)",
-                               (*signature, stamp(end)))
+                           (*signature, stamp(start), stamp(stop), stamp(start), stamp(at), basis))
+        for row in db.execute("""SELECT issue_id,job,window_key,schedule_key,created_at
+                              FROM observation_expectations""").fetchall():
+            if row[:4] not in applicable and instant(row[4]) <= at:
+                db.execute("INSERT OR IGNORE INTO expectation_supersessions VALUES (?,?,?,?,?)",
+                           (*row[:4], stamp(at)))
+    except Exception:
+        db.execute("ROLLBACK TO reconcile_observations")
+        raise
+    finally:
+        db.execute("RELEASE reconcile_observations")
 
 
 def coverage_report(db, at, start=None, end=None):
     values = []
     counts = defaultdict(Counter)
-    for key, job, window_key, begin, stop, known, basis, ended in db.execute("""
-        SELECT e.issue_id,e.job,e.window_key,e.window_start,e.window_end,e.first_known_at,e.basis,s.ended_at
-        FROM observation_expectations e LEFT JOIN expectation_supersessions s
-        USING(issue_id, job, window_key, schedule_key)
-        ORDER BY e.window_start,e.issue_id,e.job,e.schedule_key"""):
-        first = max(instant(begin), instant(known))
-        last = instant(stop)
+    opportunities = ((item["issue_id"], *row) for item in tracked_issues(db)
+                     for row in issue_expectations(db, item, at))
+    for key, job, event, first, last, basis, revision, parts in opportunities:
+        begin, stop = stamp(first), stamp(last)
         day = (first if job == "subscriptions" else last - timedelta(microseconds=1)).astimezone(calendar.IST).date()
-        if ended or first > at or (start and day < start) or (end and day > end):
+        if first > at or (start and day < start) or (end and day > end):
             continue
         if job == "subscriptions":
-            reading = db.execute("""SELECT 1 FROM subscription_snapshots WHERE issue_id=?
-                AND julianday(window)=julianday(?) AND confirmation IS NULL""", (key, window_key)).fetchone()
-            reason = "received" if reading else "missed_window" if last <= at else "pending"
+            readings = db.execute("""SELECT observed_at FROM subscription_snapshots WHERE issue_id=?
+                AND julianday(window)=julianday(?) AND confirmation IS NULL""", (key, stamp(event)))
+            received = any(instant(when) <= at and any(left <= instant(when) < right
+                           for left, right, _, _ in parts) for when, in readings)
+            reason = "received" if received else "missed_window" if last <= at else "pending"
         else:
             frozen = db.execute("SELECT 1 FROM collection_decisions WHERE issue_id=? AND checkpoint=?",
                                 (key, job)).fetchone()

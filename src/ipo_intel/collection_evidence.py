@@ -57,8 +57,12 @@ def import_evidence(db, bundle, at):
 
 
 def schedule_at(db, issue_id, at):
+    return select_schedule(records(db, issue_id, "schedule"), at)
+
+
+def select_schedule(schedules, at):
     available = []
-    for row in records(db, issue_id, "schedule"):
+    for row in schedules:
         times = available_times(row, at)
         if times:
             available.append((times[0], row))

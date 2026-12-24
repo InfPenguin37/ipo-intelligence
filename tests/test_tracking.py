@@ -364,3 +364,31 @@ def test_forecast_references_frozen_decision_and_requires_model_at_cutoff(db, mo
     assert json.loads(payload)["decision_digest"] == decision["decision_digest"]
     assert json.loads(payload)["provenance"] == decision["features"]
     assert datetime.fromisoformat(at) == later
+
+
+def test_shortened_schedule_replays_identically(db):
+    import sqlite3
+
+    from ipo_intel.collection_evidence import schedule_at
+    from ipo_intel.observation_jobs import coverage_report, reconcile_expectations
+
+    def amend(connection, minutes, hours):
+        at = AT + timedelta(minutes=minutes)
+        schedule = schedule_at(connection, KEY, AT)
+        schedule.update(revision=f"amendment-{minutes}", published_at=at.isoformat(),
+                        observed_at=at.isoformat())
+        schedule["session_closes"][-1] = (AT + timedelta(hours=hours)).isoformat()
+        import_evidence(connection, dict(schema_version=1, schedules=[schedule]), at)
+
+    amend(db, 1, 4)
+    with sqlite3.connect(":memory:") as clean:
+        db.backup(clean)
+        reconcile_expectations(db, AT + timedelta(minutes=2))
+        as_of = AT + timedelta(hours=5)
+        for connection in (db, clean):
+            amend(connection, 10, 2)
+            reconcile_expectations(connection, as_of)
+        actual = coverage_report(db, as_of)
+        assert actual == coverage_report(clean, as_of)
+        assert actual["opportunity_counts"]["subscriptions"]["eligible"] == 4
+        assert actual["opportunity_counts"]["final_subscription"]["eligible"] == 1
