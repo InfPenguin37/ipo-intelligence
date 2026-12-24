@@ -218,11 +218,42 @@ def derive_expectations(item, revisions, schedules, at):
         yield job, event, start, stop, basis, revision, parts
 
 
-def issue_expectations(db, item, at):
+def expectation_evidence(db, item, at):
     key = item["issue_id"]
-    revisions = sorted((row for alias in issue_aliases(db, key, at)
-                        for row in calendar_history(db, alias, at)), key=lambda row: row[0])
-    return derive_expectations(item, revisions, records(db, key, "schedule", at), at)
+    revisions = defaultdict(dict)
+    for alias in issue_aliases(db, key, at):
+        for when, payload in calendar_history(db, alias, at):
+            revisions[when][json.dumps(payload, sort_keys=True)] = payload
+    return ([(when, next(iter(rows.values())) if len(rows) == 1 else
+              {"source_status": "historical_unresolved"})
+             for when, rows in sorted(revisions.items())], records(db, key, "schedule", at))
+
+
+def issue_expectations(db, item, at):
+    revisions, schedules = expectation_evidence(db, item, at)
+    return derive_expectations(item, revisions, schedules, at)
+
+
+def opportunity_transitions(item, revisions, schedules, at):
+    """Reconstruct projection changes even if no runner executed at the time."""
+    boundaries = {when for when, _ in revisions}
+    boundaries.update(instant(schedule["ingested_at"]) for schedule in schedules)
+    previous = {}
+    seen = set()
+    for when in sorted(boundary for boundary in boundaries if boundary and boundary <= at):
+        current = {(job, event): revision for job, event, _, _, _, revision, _
+                   in derive_expectations(item, revisions, schedules, when)}
+        for (job, event), prior in sorted(previous.items()):
+            replacement = current.get((job, event))
+            if prior != replacement:
+                yield (stamp(when), job, stamp(event), prior, replacement,
+                       "interval_revised" if replacement else "projection_removed")
+        for (job, event), revision in sorted(current.items()):
+            signature = (job, event, revision)
+            if signature in seen and previous.get((job, event)) != revision:
+                yield stamp(when), job, stamp(event), revision, revision, "reinstated"
+            seen.add(signature)
+        previous = current
 
 
 def applicable_subscription_intervals(db, item, at):
@@ -241,7 +272,11 @@ def reconcile_expectations(db, at):
     try:
         applicable = set()
         for item in tracked_issues(db, at):
-            for job, event, start, stop, basis, revision, _ in issue_expectations(db, item, at):
+            revisions, schedules = expectation_evidence(db, item, at)
+            db.executemany("INSERT OR IGNORE INTO opportunity_transitions VALUES (?,?,?,?,?,?,?,?)",
+                           ((item["issue_id"], *event, stamp(at))
+                            for event in opportunity_transitions(item, revisions, schedules, at)))
+            for job, event, start, stop, basis, revision, _ in derive_expectations(item, revisions, schedules, at):
                 signature = (item["issue_id"], job, stamp(event), revision)
                 applicable.add(signature)
                 db.execute("""INSERT OR IGNORE INTO observation_expectations VALUES (?,?,?,?,?,?,?,?,?)""",

@@ -417,6 +417,12 @@ def test_shortened_schedule_replays_identically(db):
         assert actual == coverage_report(clean, as_of)
         assert actual["opportunity_counts"]["subscriptions"]["eligible"] == 4
         assert actual["opportunity_counts"]["final_subscription"]["eligible"] == 1
+        transitions = """SELECT issue_id,effective_at,job,event_at,prior_revision,replacement_revision,reason
+                         FROM opportunity_transitions ORDER BY 1,2,3,4,5,7"""
+        expected = clean.execute(transitions).fetchall()
+        assert expected
+        assert db.execute(transitions).fetchall() == expected
+
 
 
 def test_extended_final_cannot_reuse_original_decision(db, monkeypatch):
