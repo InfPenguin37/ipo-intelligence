@@ -274,42 +274,89 @@ def coverage_report(db, at, start=None, end=None):
                     coverage=evaluation_verified / evaluation_total if evaluation_total else None))
 
 
+def daily_source_quality(db, opportunities, start=None, end=None):
+    groups = {}
+    anomalies = []
+
+    def in_range(day):
+        return (not start or day >= start) and (not end or day <= end)
+
+    def bucket(day, issue_id, job, provider):
+        key = (day.isoformat(), issue_id, job, provider)
+        return groups.setdefault(key, dict(date_ist=key[0], issue_id=issue_id, job=job,
+                                          provider=provider, attempts=0, failures=0, partial=0,
+                                          expected=0, received=0, missing_windows=0,
+                                          fields={}, last_attempt=None, last_success=None))
+
+    for row in opportunities:
+        if row["job"] != "subscriptions" or row["basis"] != "verified":
+            continue
+        day = date.fromisoformat(row["date_ist"])
+        result = bucket(day, row["issue_id"], "subscriptions", "Chittorgarh")
+        result["expected"] += 1
+        result["missing_windows"] += row["reason"] == "missed_window"
+    for job, key, attempted, source, success, message in db.execute("""
+            SELECT job,issue_id,attempted_at,source,success,message FROM refresh_log
+            WHERE job IN ('calendar','financials','subscriptions','outcomes') ORDER BY id"""):
+        when = instant(attempted)
+        if not when or not in_range(day := when.astimezone(calendar.IST).date()):
+            continue
+        provider = "Operator" if job == "outcomes" else "Chittorgarh"
+        result = bucket(day, key, job, provider)
+        result["attempts"] += 1
+        result["failures"] += not success
+        partial = bool(success and job == "calendar" and message)
+        result["partial"] += partial
+        result["last_attempt"] = max(result["last_attempt"] or stamp(when), stamp(when))
+        if success and not partial:
+            result["last_success"] = max(result["last_success"] or stamp(when), stamp(when))
+            if job != "subscriptions":
+                result["received"] += 1
+    previous = {}
+    rows = db.execute("""SELECT issue_id,window,observed_at,data FROM subscription_snapshots
+                         WHERE confirmation IS NULL ORDER BY issue_id,julianday(observed_at),window""")
+    for key, window, observed, payload in rows:
+        day = instant(observed).astimezone(calendar.IST).date()
+        values = json.loads(payload)
+        before = previous.get(key, {})
+        previous[key] = values
+        if not in_range(day):
+            continue
+        result = bucket(day, key, "subscriptions", "Chittorgarh")
+        result["received"] += 1
+        for field in SUB_COLS:
+            field_count = result["fields"].setdefault(field, dict(received=0, missing=0))
+            field_count["received" if field in values else "missing"] += 1
+            if field in before and (field not in values or values[field] < before[field]):
+                anomalies.append(dict(date_ist=day.isoformat(), issue_id=key, window=window, field=field,
+                                      reason="possible_retraction" if field not in values else "decrease"))
+    identity = [row[0] for row in db.execute("SELECT issue_id FROM issue_identity_review ORDER BY issue_id")]
+    conflicts = [dict(issue_id=key, ingested_at=when) for key, when in db.execute(
+        "SELECT issue_id,ingested_at FROM collection_evidence WHERE kind='confirmation_review' ORDER BY id")
+        if in_range(instant(when).astimezone(calendar.IST).date())]
+    return dict(sources=[groups[key] for key in sorted(groups)], subscription_anomalies=anomalies,
+                identity_review=identity, confirmation_review=conflicts)
+
+
 def quality_report(db, jobs, at):
-    date = at.astimezone(calendar.IST).date().isoformat()
-    sources = {}
-    decreases = []
+    day = at.astimezone(calendar.IST).date()
+    coverage = coverage_report(db, at, day, day)
+    daily = daily_source_quality(db, coverage["opportunities"], day, day)
     fields = Counter()
     count = 0
-    for issue_id, raw in db.execute("SELECT id,data FROM ipos ORDER BY id"):
-        detail = json.loads(raw).get("detail_url")
-        if detail is None:
-            continue
-        for job in ("subscriptions", "financials"):
-            attempt = latest_attempt(db, job, issue_id)
-            if attempt:
-                last_success = db.execute("""SELECT MAX(attempted_at) FROM refresh_log
-                    WHERE issue_id=? AND job=? AND success=1""", (issue_id, job)).fetchone()[0]
-                sources.setdefault(attempt[3], {}).setdefault(issue_id, {})[job] = dict(
-                    last_attempt=attempt[0], last_success=last_success, success=bool(attempt[1]))
-        snapshots = [(window, json.loads(data)) for window, data, observed in db.execute(
-            """SELECT window,data,observed_at FROM subscription_snapshots
-               WHERE issue_id=? AND confirmation IS NULL ORDER BY observed_at,window""", (issue_id,)
-        ) if instant(observed).astimezone(calendar.IST).date().isoformat() == date]
-        for window, values in snapshots:
-            fields.update({field: int(field in values) for field in SUB_COLS})
-        count += len(snapshots)
-        for (_, before), (window, after) in zip(snapshots, snapshots[1:]):
-            for field in before.keys() & after.keys():
-                if after[field] < before[field]:
-                    decreases.append(dict(issue_id=issue_id, window=window, field=field))
+    for row in daily["sources"]:
+        if row["job"] == "subscriptions":
+            count += row["received"]
+            fields.update({field: values["received"] for field, values in row["fields"].items()})
     expected = Counter(row["job"] for row in jobs if row["status"] in ("due", "overdue", "done"))
     eligible = Counter(row["job"] for row in jobs if row["eligible_checkpoint"])
-    return dict(date_ist=date, expected_current_window=dict(expected), latest_attempt_by_source=sources,
+    return dict(date_ist=day.isoformat(), expected_current_window=dict(expected),
                 eligible_checkpoints=dict(eligible), subscription_snapshots_today=count,
                 received_subscription_fields=dict(fields),
                 missing_subscription_fields={field: count - fields[field] for field in SUB_COLS},
                 stale_or_pending=[row for row in jobs if row["status"] in ("overdue", "pending")],
-                decrease_review=decreases)
+                decrease_review=[row for row in daily["subscription_anomalies"] if row["reason"] == "decrease"],
+                **daily)
 
 
 def observe_once(db, at=None, fetcher=None):

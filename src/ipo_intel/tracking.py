@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 from datetime import date, datetime
 from statistics import mean, median
 
@@ -111,6 +112,8 @@ def confirm_subscription(db, row, instant):
         raise ValueError("Outside checkpoint window or missing session evidence")
     _, close = session_window(dict(schedule, checkpoint=checkpoint), instant, item["listing_date"])
     values = {k: float(row[k]) for k in SUB_COLS if row.get(k) not in ("", None)}
+    if not values or any(not math.isfinite(value) or value < 0 for value in values.values()):
+        raise ValueError("Missing or invalid subscription figures")
     evidence = {key: row.get(key) for key in ("published_at", "revision")}
     evidence.update(issue_id=row["issue_id"], source=source, observed_at=stamp(instant),
                     basis="confirmed_subscription", checkpoint=checkpoint, session_close=stamp(close))
@@ -120,6 +123,8 @@ def confirm_subscription(db, row, instant):
     existing = db.execute("""SELECT data,source FROM subscription_snapshots
         WHERE issue_id=? AND confirmation=?""", (row["issue_id"], checkpoint)).fetchone()
     if existing and (json.loads(existing[0]) != values or existing[1] != source):
+        with db:
+            add_record(db, "confirmation_review", dict(evidence, values=values), instant)
         raise ValueError("Conflicting checkpoint evidence requires review")
     with db:
         count = save_subscription(db, item, values, instant, source, checkpoint)

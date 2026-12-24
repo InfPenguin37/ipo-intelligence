@@ -328,3 +328,18 @@ def test_reconciliation_counts_missed_windows_and_no_model(db, monkeypatch):
     }
     assert report["opportunity_counts"]["final_subscription"]["coverage"] == 0
     assert len(report["opportunities"]) == 11
+
+
+def test_source_report_distinguishes_decreases_missing_and_zero(db):
+    from ipo_intel.observation_jobs import daily_source_quality
+
+    item = dict(ITEM, issue_id=KEY)
+    operations.save_subscription(db, item, {"sub_retail": 5.2, "sub_qib": 0}, AT, "fixture")
+    operations.save_subscription(db, item, {"sub_retail": 4.9, "sub_nii": 0},
+                                 AT + timedelta(days=1), "fixture")
+    report = daily_source_quality(db, [], (AT + timedelta(days=1)).date())
+    assert {(e["field"], e["reason"]) for e in report["subscription_anomalies"]} == {
+        ("sub_retail", "decrease"), ("sub_qib", "possible_retraction"),
+    }
+    assert report["sources"][0]["fields"]["sub_nii"] == {"received": 1, "missing": 0}
+    assert report == daily_source_quality(db, [], (AT + timedelta(days=1)).date())

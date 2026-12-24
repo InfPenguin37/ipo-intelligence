@@ -14,7 +14,7 @@ import pandas as pd
 
 from . import calendar, config, pipeline, report, tracking
 from .collection_evidence import export_evidence, import_evidence
-from .observation_jobs import coverage_report, observe_once, plan_jobs, quality_report, reconcile_expectations
+from .observation_jobs import coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report, reconcile_expectations
 from .operations import SCHEMA, refresh_calendar, refresh_details
 from .outcomes import verified_history
 from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
@@ -198,7 +198,9 @@ def _cmd_observation_read(a):
                 raise ValueError("--start must be on or before --end")
             at = calendar.now()
             reconcile_expectations(db, at)
-            print(json.dumps(coverage_report(db, at, a.start, a.end), indent=2, sort_keys=True))
+            report = coverage_report(db, at, a.start, a.end)
+            report["quality"] = daily_source_quality(db, report["opportunities"], a.start, a.end)
+            print(json.dumps(report, indent=2, sort_keys=True))
         else:
             at = calendar.now()
             plan = plan_jobs(db, at)
