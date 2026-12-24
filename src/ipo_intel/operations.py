@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS predictions (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS official_checkpoint
     ON predictions(issue_id, checkpoint, artifact_id) WHERE origin='scheduled';
+CREATE TABLE IF NOT EXISTS forecast_opportunities (
+    issue_id TEXT, checkpoint TEXT, artifact_id TEXT, tier TEXT, listing_date TEXT,
+    PRIMARY KEY(issue_id, checkpoint, artifact_id)
+);
 CREATE TABLE IF NOT EXISTS listing_outcomes (
     revision INTEGER PRIMARY KEY, issue_id TEXT REFERENCES ipos(id), verified_at TEXT,
     listing_date TEXT, source TEXT, evidence TEXT, listing_open_exchange TEXT,

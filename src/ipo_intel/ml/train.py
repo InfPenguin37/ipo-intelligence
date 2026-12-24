@@ -1,6 +1,9 @@
 """Train and load the current listing-open models."""
 from __future__ import annotations
 
+import hashlib
+from io import BytesIO
+
 import joblib
 import numpy as np
 import pandas as pd
@@ -86,11 +89,14 @@ def load_models() -> dict | None:
     if not path.is_file():
         return None
     try:
-        models = joblib.load(path)
+        raw = path.read_bytes()
+        models = joblib.load(BytesIO(raw))
     except Exception:
         # Broken or incompatible local artifacts leave forecasting unavailable.
         return None
-    return models if _compatible(models) else None
+    if not _compatible(models):
+        return None
+    return dict(models, artifact_id=hashlib.sha256(raw).hexdigest())
 
 
 def predict_one(models: dict | None, values: dict) -> dict | None:
@@ -108,6 +114,8 @@ def predict_one(models: dict | None, values: dict) -> dict | None:
         return None
     return {
         "tier": tier,
+        "artifact_id": models.get("artifact_id"),
+        "model_version": models["feature_contract"],
         "n_train": model.n_train,
-        **{key: round(float(value), 1) for key, value in quantiles.items()},
+        **{key: float(value) for key, value in quantiles.items()},
     }
