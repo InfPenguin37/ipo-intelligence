@@ -89,3 +89,23 @@ def test_history_view_uses_latest_operational_revision_and_quarantines_dispute()
         result = build_view(db)
         assert result["rows"] == []
         assert [row["reason"] for row in result["exclusions"]] == ["ambiguous_or_disputed_overlap"] * 2
+
+
+def test_reviewed_identity_handles_renames_and_blocks_date_or_symbol_reuse():
+    with sqlite3.connect(":memory:") as db:
+        db.execute("CREATE TABLE history (name, listing_date)")
+        db.execute("INSERT INTO history VALUES ('Former Issuer', '2024-01-01')")
+        history = history_frame(db)
+    candidate = dict(issue_id="abc", company_name="Renamed Issuer", board_type="Main Board",
+                     listing_date="2024-01-01", issue_price_inr=98, venue="NSE + BSE",
+                     price_exchange="NSE", listing_open_inr=120, nse_symbol="EXAMPLE")
+    identity = dict(issue_id="abc", listing_date="2024-01-01", history_name="Former Issuer",
+                    identity_kind="nse_symbol", identity_value="EXAMPLE", evidence="Exchange listing bulletin")
+    reviewed = reconcile(history, [candidate], [identity])[0]
+    assert reviewed["matched_history_name"] == "Former Issuer"
+    assert reviewed["reason"] == "reviewed_identity_requires_outcome_evidence"
+    assert reviewed["identity_evidence"] == "Exchange listing bulletin"
+    stale = dict(identity, listing_date="2023-01-01")
+    assert reconcile(history, [candidate], [stale])[0]["reason"] == "crosswalk_mismatch"
+    reused = dict(candidate, nse_symbol="OTHER")
+    assert reconcile(history, [reused], [identity])[0]["reason"] == "crosswalk_mismatch"
