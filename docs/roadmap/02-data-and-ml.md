@@ -64,7 +64,40 @@ On a consistent database copy, a synthetic trigger aborted the issue update afte
 
 ## Stop after 2B
 
-Run `python -m pytest -q tests/test_outcomes.py tests/test_ml.py tests/test_tracking.py` and the shared checks. Reconcile input counts, reproduce dataset hashes and prove the original database is intact. Provide the feature inventory, data audit, missing observations by checkpoint and a sample of accepted and rejected matches. Complete a separate review below. Stop for owner review before [3A–3B](03-automation.md).
+Run `python -m pytest -q tests/test_feature_availability.py tests/test_outcomes.py tests/test_ml.py tests/test_tracking.py` and the shared checks. Reconcile input counts, reproduce dataset hashes and prove the original database is intact. Provide the feature inventory, data audit, missing observations by checkpoint and a sample of accepted and rejected matches. Complete a separate review below. Stop for owner review before [3A–3B](03-automation.md).
+
+### Phase 2B review and restart notes
+
+**2026-12-24 · Tooling ready for review. Real candidate dataset blocked on evidence.** Run the commands below in the existing `ipo-intel` environment. The module opens SQLite read-only and writes to a new file. Evidence and exports can contain row-level data. Keep both out of Git.
+
+```bash
+phase2b_output=$(mktemp -d)
+PYTHONPATH=src python -m ipo_intel.feature_availability --output "$phase2b_output/audit.json"
+PYTHONPATH=src python -m ipo_intel.feature_availability --evidence path/to/reviewed-evidence.json --output "$phase2b_output/candidates.json"
+```
+
+Omit the evidence argument to inventory the database. The optional JSON has `schema_version: 1` and arrays `decisions` and `observations`. Use the canonical `issue_id` from the verified label export. Each decision supplies one `checkpoint` and explicit `cutoff_at` per issue, a `bid_open` timestamp and ordered `session_closes` from the relevant published bidding schedule. Attach `source`, `revision`, `published_at` and `observed_at` to the schedule decision and to each observation. Each observation supplies `feature`, `value` and `basis`. For size and OFS use `offer_terms`. For the independently sourced upper band use `published_upper_band`. For category or total subscription multiples use `confirmed_subscription` and include the matching `checkpoint` and `session_close`. All times need a UTC offset. The exporter checks temporal and structural consistency. The operator still verifies actual source contents and schedule revisions before preparing evidence.
+
+The decision instant is the time the forecast would have been made using available evidence. Pre-open is before actual bidding starts. Day 1 and Day 2 are the same IST day as their respective documented nonfinal session close. Final subscription is after the last documented close, upon confirmation, and before the actual listing date in IST. The current `tracking.in_window` uses date checks and skips weekends for Day 2. It can admit a same-day observation before bidding closes and cannot represent holidays, special sessions or revised sessions on its own. The exporter requires an evidenced session list and excludes publication or collection after the decision. Reconcile operational rules in 3A–3B before using simulations to evaluate prospective accuracy.
+
+The Kaggle mapper stores `Offer Price` as `price_band_high` and can reuse it as a historical final price. The InvestorGain mapper stores its generic `Price` in the same field. Preserve those values in the retrospective inventory. Independently documented upper-band values are the only eligible band input here. Tests use a ₹98 final price, a ₹100 documented upper band and a ₹120 open. They also exercise a zero subscription, missing categories, a later correction, a midweek session gap, and exclusion of manual forecasts from prospective counts.
+
+| Feature group | Source and units to capture | Availability and current gap |
+| --- | --- | --- |
+| Size, band, fresh issue and OFS | Dated offer terms, price-band notice or prospectus. Crore, ₹/share, and OFS as a fraction. [SEBI public issues](https://www.sebi.gov.in/filings/public-issues.html) | Capture the exact terms revision and availability. Size, positive band placeholder and OFS fraction have exporter support. Legacy size and price lack provenance. Fresh issue has no cutoff-safe series. |
+| Overall, QIB, NII and retail subscriptions | Confirmed exchange or collected source close, in multiples | Preserve timestamped category snapshots. Current database has zero snapshots. Legacy totals and categories lack observation time. |
+| Bidding momentum | Change in multiples between separately confirmed sessions | Require both checkpoints for the same issue and stable category definitions. No observed pairs are available. |
+| Revenue growth, profitability, margins and debt | Issuer prospectus and financial filing, crore or percent as appropriate | Preserve period, release time, consolidated basis and revisions. A later restatement is ineligible at an earlier cutoff. No audited vintage coverage. |
+| P/E, P/B and peer comparisons | Dated issuer financials, offer terms and contemporaneous peer prices. Ratios in multiples. | Require point-in-time comparables and defined denominators. No admissible panel. |
+| Sector, industry and market conditions | Prior published Nifty, sector and volatility index levels. Compute returns or volatility in percent from dated observations. [Nifty historical data](https://www.niftyindices.com/reports/historical-data) | Use only released levels as of the decision. No joined index vintage or availability history. |
+| Anchor interest | Dated issuer allocation notice. Capital in crore or share of offer with stated denominator. | Capture publication and collection before the decision. No reviewed archive in the database. |
+| Concurrent offers and recent opening gains | Versioned calendar counts and verified earlier listing outcomes in percentage points | Require the schedule as known at decision and the outcome's verification time. No historical calendar vintages or verified labels. |
+
+**Measured coverage.** The database contained 141 operational issues, zero confirmed subscription snapshots, zero verified labels and zero scheduled prospective forecasts. The retrospective data had 699 small and 47 large rows by reported size. Overall subscription was present in 697 small and 47 large rows. Each category was present in 606 small and 42 large rows. OFS was present in neither tier. The JSON gives retrospective values by year/tier, verified feature availability by listing date/tier/checkpoint, prospective counts and rejection reasons. The end-to-end dataset is empty for all four checkpoints and both tiers. This is a measured gap across the inventory, with no basis to assign tier or forecast availability to an individual future issue. The two exports matched byte-for-byte. SHA-256 `ca563348acc3f6510bb4579c65c2a914e0474a66c4d4adb970c99a0a5256e346`. The source database digest was unchanged.
+
+**Recommended owner decision.** Accept the audit and tooling with the evidence gap recorded. Keep public forecasts withheld. Before 2C–2E, collect official verified labels, dated size and upper-band evidence, actual bidding sessions, publication and observation timestamps, stable issue IDs, revisions, and final confirmed subscription values. Record eligible opportunities even if there is no model. The current shortfall is all 60 small or 25 large fitting observations and all 50 independent holdout issues per proposed displayed tier/checkpoint. Actual collection needs are higher under the chronological-window and split rules. Focus first on final subscription. Continue the unresolved 2A exchange-evidence and identity review in parallel with authorized collection. No model was trained and no database backfill was performed.
+
+**Resume here.** Review the Phase 2A samples and 2B export contract, approve the 3A–3B observation milestone, and use these fields as its collection requirements. Keep the observed and synthetic results separate when populating the next review.
 
 ## 2C · Lock the experiment before scoring
 
