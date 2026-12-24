@@ -3,6 +3,8 @@ import sqlite3
 
 from ipo_intel.history_audit import audit, history_frame, listing_day, main
 from ipo_intel.history_reconciliation import reconcile
+from ipo_intel.history_view import build_view
+from ipo_intel.operations import SCHEMA
 
 
 def test_read_only_audit_handles_empty_and_legacy(tmp_path, capsys):
@@ -56,3 +58,34 @@ def test_reconciliation_recomputes_gain_and_rejects_ambiguous_matches():
     assert rows[2]["reason"] == "ambiguous_issuer_date"
     assert rows[3]["reason"] == "wrong_opening_exchange"
     assert all(row["status"] == "duplicate" for row in reconcile(history, [base, base]))
+
+
+def test_history_view_uses_latest_operational_revision_and_quarantines_dispute():
+    with sqlite3.connect(":memory:") as db:
+        db.executescript(SCHEMA)
+        db.execute("""CREATE TABLE history (name, listing_date, exchanges, listing_open_exchange,
+                    final_issue_price, listing_open_price, outcome_source, outcome_verified_at,
+                    price_band_high)""")
+        db.execute("INSERT INTO history VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   ("Example Limited", "2024-01-02", "NSE,BSE", "NSE", 98, 120, "notice",
+                    "2024-01-02T12:00:00Z", 101))
+        db.execute("INSERT INTO ipos VALUES (?, ?, ?, ?)", ("source:1",
+                   json.dumps({"name": "Example", "exchanges": "NSE,BSE"}), "2024-01-01", 0))
+        for revision, opening in ((1, 110), (2, 120)):
+            db.execute("""INSERT INTO listing_outcomes VALUES
+                       (?, 'source:1', '2024-01-02T13:00:00Z', '2024-01-02', 'exchange',
+                        '{}', 'NSE', 98, ?, NULL, NULL)""", (revision, opening))
+        result = build_view(db)
+        assert len(result["rows"]) == 1
+        row = result["rows"][0]
+        assert row["issue_id"] == "source:1"
+        assert row["outcome_revision"] == 2
+        assert row["listing_open_gain_pct"] == 22 / 98 * 100
+        assert row["legacy_features"]["price_band_high"] == 101
+        assert row["feature_availability_status"] == "unverified"
+        assert len(row["matched_issue_ids"]) == 2
+        assert db.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] == 0
+        db.execute("UPDATE history SET listing_open_price = 119")
+        result = build_view(db)
+        assert result["rows"] == []
+        assert [row["reason"] for row in result["exclusions"]] == ["ambiguous_or_disputed_overlap"] * 2
