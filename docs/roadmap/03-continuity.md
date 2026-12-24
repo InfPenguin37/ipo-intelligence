@@ -10,6 +10,8 @@ Joy reserved implementation for GPT-6.2 Sol. Planning and review through 3B.9 ar
 
 - 3B.11 — Extension failed the planner regression before the fix. Replacement decision preserves original forecast and coverage excludes it. Next 3B.12, verify immediate model timing and schema rejection.
 
+- 3B.12 — Immediate future artifact regression failed before fix. Strict version validation added. Next 3B.13, exercise fallback and provider transitions.
+
 ## Historical pass 1
 
 | Section | Progress | Commit and evidence |

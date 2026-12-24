@@ -53,7 +53,7 @@ def test_batches_are_repeatable_and_retain_zero(db):
 
 
 def test_checkpoint_and_corrected_outcome(db, monkeypatch):
-    monkeypatch.setattr(tracking, "load_models", lambda: dict(artifact_id="a", cutoff=5000,
+    monkeypatch.setattr(tracking, "load_models", lambda: dict(available_at=AT.isoformat(), artifact_id="a", cutoff=5000,
                                                              feature_contract="test"))
     monkeypatch.setattr(tracking, "predict_one", lambda models, values:
                         dict(q10=-10, q50=20, q90=30, tier="small", n_train=70))
@@ -125,11 +125,13 @@ def test_bse_only_import_and_repeated_jobs(db, tmp_path):
     assert tracking.import_outcomes(db, path, instant=day)[KEY] == "Unchanged"
 
 
-def test_model_integration_and_no_backdating(db):
+def test_model_integration_and_no_backdating(db, monkeypatch):
     from conftest import make_history
     from ipo_intel.ml import train_all
 
     train_all(make_history(60, 0))
+    model = tracking.load_models()
+    monkeypatch.setattr(tracking, "load_models", lambda: dict(model, available_at=AT.isoformat()))
     assert tracking.record_predictions(db, "pre_open", AT)[KEY] == "Outside checkpoint window"
     row = dict(issue_id=KEY, checkpoint="final_subscription", sub_retail=1.3, source="test", **CONFIRMATION)
     tracking.confirm_subscription(db, row, AT)
@@ -422,3 +424,19 @@ def test_extended_final_cannot_reuse_original_decision(db, monkeypatch):
     assert db.execute("SELECT payload FROM predictions").fetchone()[0] == original
     assert len(export_evidence(db)["decisions"]) == 1
     assert len(export_evidence(db)["historical_decisions"]) == 1
+
+
+def test_immediate_forecast_rejects_future_model_and_unknown_decision(db, monkeypatch):
+    cp = "final_subscription"
+    tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint=cp, source="exchange",
+                                           sub_retail=1, **CONFIRMATION), AT)
+    monkeypatch.setattr(tracking, "load_models", lambda: dict(
+        available_at=(AT + timedelta(days=2)).isoformat(),
+        artifact_id="future", cutoff=5000, feature_contract="fixture"))
+    monkeypatch.setattr(tracking, "predict_one", lambda *args: dict(tier="small", q50=1))
+    assert tracking.record_predictions(db, cp, AT)[KEY] == "Model availability at cutoff unproven"
+    evidence = export_evidence(db)
+    evidence["decisions"][0].update(decision_schema_version=99, decision_digest="invalid")
+    tracking.record_outcome(db, dict(issue_id=KEY, listing_date="2026-12-30", outcome_source="exchange",
+                                     final_issue_price=98, nse_open=120), AT + timedelta(days=6))
+    assert not build_dataset(db, evidence, "fixture")["timestamp_verified_historical"]["rows"]

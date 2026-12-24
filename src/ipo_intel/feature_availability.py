@@ -93,7 +93,17 @@ def historical_candidates(labels, evidence):
             continue
         observations[record["issue_id"]][field].append(record)
     decisions = defaultdict(list)
+    envelope = evidence.get("schema_version", 1)
     for record in evidence.get("decisions", []):
+        version = record.get("decision_schema_version")
+        legacy = (envelope == 1 and "decision_schema_version" not in record
+                  and not {"decision_digest", "decision_id", "features"} & record.keys())
+        modern = (envelope == 2 and type(version) is int and version == 2
+                  and isinstance(record.get("decision_id"), str) and bool(record["decision_id"])
+                  and isinstance(record.get("features"), dict))
+        if not (legacy or modern):
+            reasons["invalid_decision_contract"] += 1
+            continue
         key = (record.get("issue_id"), record.get("checkpoint"))
         if key[0] not in label_by_id or key[1] not in CHECKPOINTS:
             reasons["unmapped_decision"] += 1
@@ -187,7 +197,8 @@ def prospective_inventory(db, labels):
 
 
 def build_dataset(db, evidence, evidence_digest):
-    if not isinstance(evidence, dict) or evidence.get("schema_version") not in (1, 2):
+    if (not isinstance(evidence, dict) or type(evidence.get("schema_version")) is not int
+            or evidence["schema_version"] not in (1, 2)):
         raise ValueError("Expected evidence schema version 1 or 2")
     for key in ("decisions", "observations"):
         records = evidence.get(key, [])

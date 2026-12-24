@@ -179,7 +179,7 @@ def record_predictions(db, checkpoint, instant=None):
             elif db.execute("SELECT 1 FROM predictions WHERE forecast_id=?",
                             (f"{key}/{checkpoint}/{models['artifact_id']}",)).fetchone():
                 results[key] = "Already recorded"
-            elif cutoff != at and (not available or available > cutoff):
+            elif not available or not cutoff or not available <= cutoff <= at:
                 results[key] = "Model availability at cutoff unproven"
             elif any(json.loads(payload).get("decision_digest") != decision["decision_digest"]
                      for payload, in db.execute("""SELECT payload FROM predictions WHERE issue_id=?

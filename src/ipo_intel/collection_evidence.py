@@ -20,7 +20,8 @@ def records(db, issue_id, kind):
 
 
 def import_evidence(db, bundle, at):
-    if not isinstance(bundle, dict) or bundle.get("schema_version") != 1:
+    if (not isinstance(bundle, dict) or type(bundle.get("schema_version")) is not int
+            or bundle["schema_version"] != 1):
         raise ValueError("Expected collection evidence schema version 1")
     written = 0
     with db:
@@ -118,6 +119,8 @@ def decision_applies(decision, schedule, listing_date, at):
         return False
     return (checkpoint_event(decision, cp) == checkpoint_event(schedule, cp)
             and session_window(decision, cutoff, listing_date)[0]
+            and type(decision.get("decision_schema_version")) is int
+            and decision["decision_schema_version"] == 2
             and bool(decision.get("features"))
             and decision.get("decision_digest") == decision_digest(decision))
 
