@@ -24,3 +24,38 @@ def test_training_excludes_ambiguous_prices_and_venues():
     rows.loc[3, "outcome_source"] = None
     rows.loc[4, ["final_issue_price", "listing_open_price"]] = [98, 120]
     assert verified_history(rows).listing_open_gain_pct.tolist() == pytest.approx([22 / 98 * 100])
+
+
+def test_history_import_recomputes_from_verified_prices():
+    from ipo_intel.store import Store
+
+    store = Store()
+    rows = make_history(1, 0)
+    rows.loc[0, ["price_band_high", "final_issue_price", "listing_open_price"]] = [100, 98, 120]
+    store.upsert_history(rows)
+    assert store.load_history().listing_open_gain_pct.iloc[0] == pytest.approx(22 / 98 * 100)
+
+
+def test_unverified_history_cannot_replace_saved_model():
+    from ipo_intel import config
+    from ipo_intel.ml.train import train_all, MODEL_FILENAME
+
+    config.ensure_dirs()
+    path = config.MODELS_DIR / MODEL_FILENAME
+    path.write_bytes(b"original")
+    report = train_all(make_history(70, 30).drop(columns="listing_open_exchange"))
+    assert report["unverified_rows"] == 100 and report["saved"] is False
+    assert path.read_bytes() == b"original"
+
+
+def test_incomplete_import_cannot_borrow_verification():
+    from ipo_intel.store import Store
+
+    store = Store()
+    rows = make_history(1, 0)
+    store.upsert_history(rows.drop(columns="listing_open_price"))
+    store.upsert_history(rows[["name", "listing_open_price"]])
+    assert verified_history(store.load_history()).empty
+    store.upsert_history(rows)
+    store.upsert_history(rows[["name"]].assign(listing_open_price=999))
+    assert verified_history(store.load_history()).listing_open_price.iloc[0] == rows.listing_open_price.iloc[0]

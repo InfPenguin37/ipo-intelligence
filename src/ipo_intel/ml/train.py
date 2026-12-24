@@ -17,6 +17,7 @@ from .targets import TRAINING_TARGET
 
 MODEL_FILENAME = "models_gmp_free.joblib"
 MIN_LARGE_TRAIN = 25
+OUTCOME_CONTRACT = "verified-nse-or-bse-only-open-final-issue-v1"
 
 
 def train_all(history: pd.DataFrame, cutoff: float | None = None) -> dict:
@@ -31,6 +32,7 @@ def train_all(history: pd.DataFrame, cutoff: float | None = None) -> dict:
     ].reset_index(drop=True)
     models = {
         "feature_contract": FEATURE_CONTRACT,
+        "outcome_contract": OUTCOME_CONTRACT,
         "features": tuple(FEATURES),
         "training_target": TRAINING_TARGET,
         "cutoff": cutoff,
@@ -72,6 +74,7 @@ def _compatible(models: object) -> bool:
     return (
         isinstance(models, dict)
         and models.get("feature_contract") == FEATURE_CONTRACT
+        and models.get("outcome_contract") == OUTCOME_CONTRACT
         and models.get("features") == tuple(FEATURES)
         and models.get("training_target") == TRAINING_TARGET
         and isinstance(models.get("cutoff"), (int, float))

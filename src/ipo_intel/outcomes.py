@@ -30,12 +30,14 @@ def opening_gain(final_issue_price, listing_open_price):
     return gain, gain / issue * 100
 
 
+EVIDENCE = ["exchanges", "listing_open_exchange", "final_issue_price",
+            "listing_open_price", "outcome_source", "outcome_verified_at"]
+
+
 def verified_history(history):
     """Recompute training labels from attributable opening and final prices."""
     rows = history.copy()
-    required = ["exchanges", "listing_open_exchange", "final_issue_price",
-                "listing_open_price", "outcome_source", "outcome_verified_at"]
-    evidence = rows.reindex(columns=required)
+    evidence = rows.reindex(columns=EVIDENCE)
     venue = evidence.exchanges.map(benchmark)
     valid = (
         venue.notna() & venue.eq(evidence.listing_open_exchange.astype(str).str.upper())
