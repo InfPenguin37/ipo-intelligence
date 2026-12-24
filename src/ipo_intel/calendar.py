@@ -22,7 +22,7 @@ def now():
 def status(issue, instant):
     day = instant.astimezone(IST).date().isoformat()
     state = issue.get("source_status", "")
-    if state in ("withdrawn", "postponed", "listed"):
+    if state in ("withdrawn", "postponed", "suspended", "listed"):
         return state
     start, end = issue.get("opening_date"), issue.get("closing_date")
     if start and start > day:

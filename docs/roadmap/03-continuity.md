@@ -12,8 +12,9 @@
 | Section | Progress | Commit and tests | First remaining action |
 | --- | --- | --- | --- |
 | 3B.1 | Frozen selection implemented | 7657c2b · 15 focused tests passed | Enforce strict schedule chronology and legacy classification |
-| 3B.2 | Schedule and feature chronology and v2 export | 89 tests passed | Separate tracking from visibility |
-| 3B.3–3B.8 | Pending | Pending | Start 3B.3 |
+| 3B.2 | Schedule and feature chronology and v2 export | c9d1ca0 · 89 tests passed | Separate tracking from visibility |
+| 3B.3 | Tracking survives calendar expiry | 90 tests passed | Calculate applicable windows |
+| 3B.4–3B.8 | Pending | Pending | Start 3B.4 |
 
 ## Historical PR #3 implementation before corrections
 

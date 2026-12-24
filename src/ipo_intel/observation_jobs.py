@@ -8,7 +8,7 @@ from .checkpoints import CHECKPOINTS, bidding_sessions, instant
 from .collection_evidence import checkpoint_inputs, freeze_decision, schedule_at
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import issues, refresh_calendar, refresh_details, stamp
+from .operations import tracked_issues, refresh_calendar, refresh_details, stamp
 
 
 def latest_attempt(db, job, key=""):
@@ -45,22 +45,21 @@ def plan_jobs(db, at):
     state, reason = job_state(latest_attempt(db, "calendar"), calendar_window, at)
     add("calendar", "", state, reason, calendar_window)
     add("market", "", "skipped", "No approved timestamped market source configured")
-    active = {item["issue_id"]: item for item in issues(db)}
-    for key, raw in db.execute("SELECT id,data FROM ipos ORDER BY id"):
-        item = dict(json.loads(raw), issue_id=key)
+    for item in tracked_issues(db):
+        key = item["issue_id"]
         status = calendar.status(item, at)
         listing = item.get("listing_date")
         settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone()
         if not settled and listing and day >= listing and status not in ("withdrawn", "postponed", "suspended"):
             add("outcome", key, "pending", "Awaiting verified exchange open and final issue price")
-        if (key not in active or status in ("withdrawn", "postponed", "suspended", "listed", "awaiting dates")
+        if (settled or status in ("withdrawn", "postponed", "suspended", "listed", "awaiting dates")
                 or (listing and day >= listing) or (not listing and status == "closed")):
             continue
-        if item.get("detail_url"):
+        schedule = schedule_at(db, key, at)
+        if item.get("detail_url") and (item["visible"] or schedule):
             state, reason = job_state(latest_attempt(db, "financials", key), day_start, at)
             add("financials", key, state, reason, day_start)
-        schedule = schedule_at(db, key, at)
-        if status in ("open", "closing today") and item.get("detail_url"):
+        if status in ("open", "closing today") and item.get("detail_url") and (item["visible"] or schedule):
             known = bidding_sessions(schedule) if schedule else None
             in_session = local.weekday() < 5
             if known:
@@ -143,7 +142,7 @@ def observe_once(db, at=None, fetcher=None):
                                                at if injected_clock else None, issue_ids=keys)
         at = at if injected_clock else calendar.now()
         with db:
-            for item in issues(db):
+            for item in tracked_issues(db):
                 for checkpoint in CHECKPOINTS:
                     decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
                     if state == "ready":

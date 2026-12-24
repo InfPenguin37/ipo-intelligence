@@ -280,3 +280,21 @@ def test_schedule_ingestion_after_cutoff_rejected(db):
     assert session_window(decision, AT, ITEM["listing_date"])[0]
     decision["ingested_at"] = (AT + timedelta(microseconds=1)).isoformat()
     assert not session_window(decision, AT, ITEM["listing_date"])[0]
+
+
+def test_calendar_expiry_preserves_final_confirmation_and_settlement(db):
+    class Empty:
+        def fetch_active_ipo_schedule(self):
+            return []
+
+    response = operations.refresh_calendar(db, fetcher=Empty(), instant=AT)
+    assert response["state"] == "live" and response["items"] == []
+    cp = "final_subscription"
+    row = dict(issue_id=KEY, checkpoint=cp, source="exchange", sub_retail=0, **CONFIRMATION)
+    assert tracking.confirm_subscription(db, row, AT) == 1
+    assert any(r["job"] == cp and r["eligible_checkpoint"] for r in plan_jobs(db, AT))
+    listing = AT + timedelta(days=6)
+    assert any(r["job"] == "outcome" for r in plan_jobs(db, listing))
+    result = tracking.record_outcome(db, dict(issue_id=KEY, listing_date="2026-12-30",
+                                     final_issue_price=98, nse_open=120, outcome_source="exchange"), listing)
+    assert result["listing_open_gain_rupees"] == 22

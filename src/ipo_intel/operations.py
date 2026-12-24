@@ -63,6 +63,10 @@ CREATE TABLE IF NOT EXISTS collection_decisions (
     payload TEXT NOT NULL,
     PRIMARY KEY(issue_id, checkpoint)
 );
+CREATE TABLE IF NOT EXISTS issue_identity_review (
+    issue_id TEXT PRIMARY KEY REFERENCES ipos(id),
+    candidates TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS calendar_observations (
     issue_id TEXT NOT NULL REFERENCES ipos(id),
     observed_at TEXT NOT NULL,
@@ -85,6 +89,18 @@ def log(db, job, instant, source, message="", success=True, issue_id=""):
 def issues(db):
     return [dict(json.loads(data), issue_id=key, observed_at=observed)
             for key, data, observed in db.execute("SELECT id,data,observed_at FROM ipos WHERE active=1")]
+
+
+def tracked_issues(db):
+    return [dict(json.loads(data), issue_id=key, observed_at=observed, visible=bool(active))
+            for key, data, observed, active in db.execute(
+                """SELECT id,data,observed_at,active FROM ipos
+                   WHERE NOT EXISTS (SELECT 1 FROM issue_identity_review r WHERE r.issue_id=ipos.id)
+                   ORDER BY id""")]
+
+
+def tracked_issue(db, issue_id):
+    return next((item for item in tracked_issues(db) if item["issue_id"] == issue_id), None)
 
 
 def refresh_calendar(db, force=False, fetcher=None, instant=None):
@@ -121,6 +137,27 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                     db.execute("UPDATE ipos SET active=0")
                 for item in rows:
                     key = calendar.identity(item)
+                    existing = db.execute("SELECT id,data FROM ipos WHERE id<>?", (key,)).fetchall()
+                    candidates = []
+                    url = item.get("detail_url")
+                    for other, raw in existing:
+                        previous = json.loads(raw)
+                        if url and calendar.detail_url(url) == calendar.detail_url(previous.get("detail_url") or ""):
+                            candidates.append(other)
+                        elif (not item.get("source_id") or not previous.get("source_id")) and (
+                                item["name"].casefold().strip() == previous["name"].casefold().strip()):
+                            candidates.append(other)
+                    if url and len(candidates) == 1:
+                        other = candidates[0]
+                        prior = json.loads(db.execute("SELECT data FROM ipos WHERE id=?", (other,)).fetchone()[0])
+                        if calendar.detail_url(url) == calendar.detail_url(prior.get("detail_url") or ""):
+                            key, candidates = other, []
+                    observation = json.dumps(item, sort_keys=True)
+                    settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone()
+                    if settled:
+                        db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
+                                   (key, stamp(instant), source, observation))
+                        continue
                     if warning and db.execute("SELECT 1 FROM ipos WHERE id=?", (key,)).fetchone():
                         db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
                                    (key, stamp(instant), source, json.dumps(item, sort_keys=True)))
@@ -131,6 +168,9 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                         (key, json.dumps(item), stamp(instant)))
                     db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
                                (key, stamp(instant), source, json.dumps(item, sort_keys=True)))
+                    if candidates and not item.get("source_id"):
+                        db.execute("INSERT OR IGNORE INTO issue_identity_review VALUES (?,?)",
+                                   (key, json.dumps(sorted(candidates))))
                 log(db, "calendar", instant, source, warning or "")
             if not warning:
                 last = (stamp(instant), source)
@@ -161,14 +201,14 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
     fetcher = fetcher or ChittorgarhFetcher()
     job = "subscriptions" if subscriptions else "financials"
     results = {}
-    for item in issues(db):
+    for item in tracked_issues(db) if issue_ids is not None else issues(db):
         at = instant or calendar.now()
         local = at.astimezone(IST)
         day = local.date().isoformat()
         key, url = item["issue_id"], item.get("detail_url")
         if issue_ids is not None and key not in issue_ids:
             continue
-        if not url or calendar.status(item, at) in ("withdrawn", "postponed", "listed", "awaiting dates"):
+        if not url or calendar.status(item, at) in ("withdrawn", "postponed", "suspended", "listed", "awaiting dates"):
             continue
         if (item.get("listing_date") and day >= item["listing_date"]) or (
             not item.get("listing_date") and calendar.status(item, at) == "closed"

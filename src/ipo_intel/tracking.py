@@ -12,7 +12,7 @@ from .checkpoints import CHECKPOINTS, documented_times, instant as parse_instant
 from .collection_evidence import add_record, checkpoint_inputs, freeze_decision, schedule_at
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import issues, log, save_subscription, stamp
+from .operations import log, save_subscription, stamp, tracked_issue, tracked_issues
 from .outcomes import benchmark, opening_gain, price
 
 def migrate_ledger(db, path, origin="legacy"):
@@ -103,7 +103,7 @@ def confirm_subscription(db, row, instant):
     """A sourced bid-day close is required. Never infer a final reading from the clock."""
     checkpoint = row["checkpoint"]
     source = row.get("source", "").strip()
-    item = next((i for i in issues(db) if i["issue_id"] == row["issue_id"]), None)
+    item = tracked_issue(db, row["issue_id"])
     if not item or not source or checkpoint not in CHECKPOINTS[1:]:
         raise ValueError("Require a known issue, checkpoint and confirmation source")
     schedule = schedule_at(db, item["issue_id"], instant)
@@ -138,7 +138,7 @@ def in_window(item, checkpoint, instant, schedule=None):
 def record_predictions(db, checkpoint, instant=None):
     models = load_models()
     results = {}
-    for item in issues(db):
+    for item in tracked_issues(db):
         at = instant or calendar.now()
         key = item["issue_id"]
         if item.get("source_status") in ("listed", "withdrawn", "postponed"):
