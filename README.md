@@ -31,6 +31,8 @@ Live values take precedence over seed values. Saved manual overrides supersede b
 
 Run `ipo refresh-calendar` daily and `ipo refresh-subscriptions` every 30 minutes during bidding. Streamlit shows the schedule source and freshness and keeps a manual search option during outages. These commands use local SQLite. No scheduler or cloud service is provisioned.
 
+Use `ipo observation-quality` for local collection coverage and `ipo identity-review` for unresolved calendar matches. The [operating guide](docs/FORECAST_HISTORY.md) covers dated reports, reviewed corrections and backup.
+
 Listing gain per share equals the NSE listing open minus the final issue price. Use BSE only for BSE-only listings. Percentage gain divides the difference by the final issue price and multiplies by 100. The upper bid price is a forecast input only. See [forecast history](docs/FORECAST_HISTORY.md) for checkpoint confirmation, verified outcomes and evaluation.
 
 ## Train a local listing-open model

@@ -1,26 +1,22 @@
 # Phase 3 continuity
 
-## Active handoff · corrective pass 2 · 2026-12-25
+## Active handoff · independent review of corrective pass 2
 
-Joy reserved implementation for GPT-6.2 Sol. Planning and review through 3B.9 are complete. Last verified PR #3 head was `d9dece9`, main `4bf30b2`. Local `review/phase-2-handoff` tracks `origin/phase-3a-3b-observations`. Recheck upstream before implementation. The pre-pass suite passed 101 tests in 6.02 seconds. [ML](02-ml-deferred.md) and Phase 3C remain paused.
+Joy authorized GPT-6.2 Sol to implement corrective pass 2. The local branch `review/phase-2-handoff` tracks `origin/phase-3a-3b-observations`. The last verified remote PR #3 head is `d9dece9` and main is `4bf30b2`. [ML](02-ml-deferred.md) remains deferred.
 
-**First unfinished action for Sol.** Read [pass 2](03B-corrections-2.md) and [review findings](03B-review-2.md). Start 3B.10 with a failing incremental versus clean reconciliation test. The target is four subscription slots and one final checkpoint in both copies. Follow the shared isolation commands and record each section, changed files, commit, tests, failures and exact next action here. Stop for independent review after 3B.18.
+| Section | Local commit and evidence |
+| --- | --- |
+| 3B.10 | `469c90e`. Incremental and clean replay agree on four slots and one final. |
+| 3B.11 | `7f6386c`. A prior forecast is preserved after an extension and cannot fulfill the replacement. |
+| 3B.12 | `418a7ff`. Immediate future-artifact regression and strict version validation. |
+| 3B.13 | `8427d1a`. Fallback-to-provider review and alias resolution preserve both source observations. |
+| 3B.14 | `2c28f65`. Dec 24 event and later decision activity use their respective IST dates. |
+| 3B.15 | `5ffe207`. Both confirmation routes reject conflicts and accept an explicit reasoned correction. |
+| 3B.16 | `715df43`. Field-level missing counts include fully missed slots. |
+| 3B.17 | `5694514`. April lifecycle, stale projections, atomic rollback, revised-slot readings, WAL read-only checks and disposable upgrades. |
+| 3B.18 | Review handoff and operating docs in the current local commit. |
 
-- 3B.10 — Reproduced inconsistent counts before the fix. Both replays now return four slots and one final. Full suite 102 passed. Next 3B.11, reproduce coverage that reuses an invalidated decision.
-
-- 3B.11 — Extension failed the planner regression before the fix. Replacement decision preserves original forecast and coverage excludes it. Next 3B.12, verify immediate model timing and schema rejection.
-
-- 3B.12 — Immediate future artifact regression failed before fix. Strict version validation added. Next 3B.13, exercise fallback and provider transitions.
-
-- 3B.13 — Fallback then provider ID now queues review with one operational issue. Resolution preserves old observations. Next 3B.14, check date attribution and as-of cutoffs.
-
-- 3B.14 — Dec 24 close was missing before the fix. Date and historical cutoff regression passes. Next 3B.15, reproduce conflicting JSON and CSV confirmations.
-
-- 3B.15 — Opposite-direction conflicts reproduced before fix. Both routes now quarantine conflict and accept an explicit reasoned revision. Full suite 108 passed. Next 3B.16, count entirely missed windows per field.
-
-- 3B.16 — Missing-window field regression failed before fix. Full suite 109 passed. Next 3B.17, run replay and migration rehearsals.
-
-- 3B.17 — Tested April lifecycle, stale projections, atomic rollback, revised-slot readings, historical CLI, WAL read-only checks, and ten synthetic database variants. Four historical schemas upgraded twice. Next 3B.18, record review evidence and gaps.
+**Next action is independent review.** Review `git diff d9dece9..HEAD` and use the [acceptance record](03B-review-2.md) to distinguish verified cases and remaining gaps. The focused suite passed 74 tests. The full Conda suite passed 115 tests in 5.84 seconds. For recovery, run `python -m pytest -q tests/test_tracking.py tests/test_observation_rehearsal.py --tb=short` with the shared environment exports. Phase 3C awaits acceptance and separate authorization.
 
 ## Historical pass 1
 

@@ -12,3 +12,5 @@ This inventory records collection and verification limits. Public redistribution
 | Market indicators | No approved data feed | Skipped | Keep disabled until source, timestamps and rights are verified. |
 
 Requests use the existing source controls and rate limits. A previously successful probe establishes access and parsing at that time. Full lifecycle validation, current rights and exact publication lag are still open.
+
+The quality report separates completed verified slots from current pending slots and inferred sessions. For supported subscription categories it counts valid, missing and invalid fields. A fully missed slot contributes to every expected category. Last successful readings and the latest completed slot determine freshness. Source grouping uses recorded provenance when available. Historical revisions require dated local evidence. See the [review limitations](roadmap/03B-review-2.md).

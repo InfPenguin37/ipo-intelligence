@@ -1,6 +1,6 @@
 # Phase 3B corrective pass 2 · Sol implementation guide
 
-**Planning handoff, 25 December 2026.** Start code work at 3B.10. Baseline [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) at `d9dece9` on `review/phase-2-handoff`, upstream `origin/phase-3a-3b-observations`, main `4bf30b2`. See the [review findings and acceptance record](03B-review-2.md).
+**Implementation and review handoff.** The [acceptance record](03B-review-2.md) lists the tested corrections and open cases. The checklists below retain the original implementation criteria. Baseline [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) at `d9dece9` on `review/phase-2-handoff`, upstream `origin/phase-3a-3b-observations`, main `4bf30b2`. See the [review findings and acceptance record](03B-review-2.md).
 
 ## 3B.9 · Handoff and operating rules
 
@@ -13,6 +13,8 @@ Read [master order and isolation commands](README.md), [active continuity](03-co
 
 ## 3B.10 · Deterministic schedule reconciliation · P1
 
+The reproduced four-slot case, rollback and later eligible reading passed. The persisted supersession provenance and disputed-window cases remain open.
+
 Start with `reconcile_expectations`, `coverage_report`, the two window generators and `schedule_at`. Earlier projections can survive because the latest reconstruction never visits a future slot already removed by amendment.
 
 - [ ] Build a pure generator taking issue identity, dated calendar and schedule revisions, applicable lifecycle events and an injected as-of instant. Return expected opportunities and unresolved reasons. No database writes, clock reads or network in this generator. Use parsed UTC instants, IST dates, stable tie-breaking, and half-open intervals. Never invent availability before discovery or ingestion.
@@ -24,6 +26,8 @@ Start with `reconcile_expectations`, `coverage_report`, the two window generator
 
 ## 3B.11 · Decision and forecast applicability · P1
 
+The extended final checkpoint regression passed. Independent review should check the full matrix of amended sessions and existing aliases.
+
 - [ ] Share an applicability resolver across planner, freezing, recording, research export, quality reporting and evaluation. Return status, reason, opportunity and revision IDs, decision ID and digest, applicability and review flag. Use pending, ready, frozen, superseded, review-required, expired and unavailable states consistently. Replace existence-only SQL checks for issue and checkpoint.
 - [ ] Add versioned, append-only decision storage alongside the original one-row-per-issue/checkpoint table. Capture original and canonical IDs, checkpoint, logical opportunity and revision, applicable fingerprint, original cutoff, selected features, schedule, digest and creation time. Track supersession and review events separately. Read legacy payloads through a conservative adapter. Preserve original foreign keys, predictions and payload hashes.
 - [ ] A change in one session should affect only dependent decisions. Check equivalent schedules and revised listing deadlines against the actual cutoff. Retain an invalidated decision historically. Require fresh applicable confirmation before freezing a replacement. Use a unique constraint and atomic insert/read-back to make retries idempotent.
@@ -32,12 +36,16 @@ Start with `reconcile_expectations`, `coverage_report`, the two window generator
 
 ## 3B.12 · Model timing and evidence versions · P1
 
+Immediate future model and unknown contract regressions passed. Missing availability is withheld for official forecasts.
+
 - [ ] Apply trusted artifact availability at every new official prediction, including immediate creation. Enforce availability ≤ decision cutoff ≤ actual forecast time < listing-day start, with forecast inside its evidenced window. Skip missing, invalid, naive, incompatible or later availability. Preserve existing immutable forecasts on replay. Never derive availability from filesystem dates, Git, filenames or current execution time. Current artifacts lacking trusted metadata remain withheld. Update synthetic successful fixtures with an explicit, eligible timestamp.
 - [ ] Use separate validators for reviewed v1 imports, historical v1 evidence and strict v2 exports. Accept exact supported integer versions only. Reject unknown envelopes and unsupported or missing modern decision versions. A v1 envelope accepts only a recognized legacy shape. Reject modern fields disguised as legacy. Keep new linkage additive where compatible. If a new contract is necessary, introduce an explicit supported envelope/decision pair and retain old validators.
 - [ ] Validate ID, issue and opportunity mapping, checkpoint, schedule, chronology, cutoff, complete selected features, applicable close, allowed basis, finite numeric values, digest and evidence parity. Reject duplicates for the same applicable opportunity. Distinguish multiple legitimate historical revisions. Emit reason counts. Export legacy records separately with their classifications. Reconstruct only recognized, unique legacy evidence with complete timely provenance. Keep ambiguous, damaged and unverified rows outside verified candidates.
 - [ ] Stub tests must cover immediate and delayed attempts, future by two days, missing, naive, exactly-at-cutoff, eligible earlier, expired, already recorded and no model. Verify valid round-trip, corrupt digest, corrupt digest plus unsupported version, missing/boolean/string versions, envelope mismatch, late feature or schedule, invalid identity and genuine legacy compatibility.
 
 ## 3B.13 · Provider and fallback identities
+
+Fallback-to-provider regression passed. The wider identity matrix remains an independent review focus.
 
 - [ ] Keep existing canonical operational IDs. Add unique provider/alias mappings with evidence, basis and recorded time. Preserve review events with original observation, candidate IDs, reason, status and resolution timestamp. Resolve known canonical IDs, approved aliases, exact provider IDs and unique validated canonical detail URLs in order. Conflicting strong evidence goes to review. Never auto-merge on names, dates or issue size.
 - [ ] Handle fallback → provider and provider → fallback. Preserve unresolved incoming observations and show an unresolved state while suppressing duplicate official opportunities. Distinct authoritative IDs with similar names remain independent absent contradictory identity evidence. Resolve historical joins through aliases without rewriting original references.
@@ -46,12 +54,16 @@ Start with `reconcile_expectations`, `coverage_report`, the two window generator
 
 ## 3B.14 · IST event attribution and historical reports
 
+Opportunity and activity date regression and offset-aware CLI checks passed. Missing calendar vintages remain a limit.
+
 - [ ] Preserve `ipo observation-quality --start YYYY-MM-DD --end YYYY-MM-DD`. Add `--date-basis opportunity|activity` (default opportunity) and `--as-of` (offset-aware instant, default current UTC). Reject reversed dates and invalid or naive timestamps. Apply inclusive IST business dates. Return evaluation time, opportunity date, eligibility bounds, actual observation, decision, forecast, listing and verification times where relevant.
 - [ ] Calendar and financial activity use actual retrieval. Subscription opportunities use slot date. Pre-open uses the evidenced opening date. Bid-day and final opportunities use their applicable session dates. Outcomes use actual listing date. Activity reports group observations, decisions, forecasts, confirmations, verification and corrections by actual event date. A multi-day opportunity counts once.
 - [ ] Filter input history before deriving state. Ignore later discoveries, schedules, supersessions, snapshots, decisions, confirmations, forecasts, settlements, corrections and identity resolutions. Use dated evidence for lifecycle fields. Missing history yields a reported limitation. Keep the date filter distinct from the as-of cutoff. Preserve read-only execution.
 - [ ] Final close Dec 24 at 17:00, decision 17:15, listing Dec 30. Expect one Dec 24 opportunity and decision activity, none newly attributed Dec 25 or 29, one due outcome Dec 30. At 17:05 pending, at 17:20 recorded. Test later confirmation, prior-day pre-open activity, midnight, timezone offsets, year boundary, inclusive filters and evidence immediately before/after amendments, identity review and corrections.
 
 ## 3B.15 · One confirmation policy for CSV and JSON
+
+Opposite-direction conflicts and explicit correction passed. Failed batches report the first conflict.
 
 - [ ] Route both entry points through one normalization and acceptance service. Validate canonical issue, checkpoint, applicable close, source, revision, published/observed/ingested chronology, finite nonnegative multiples and at least one category. Distinguish missing from zero. Preserve raw polling separately. Retain superseded-session evidence for review.
 - [ ] Accept first valid confirmation, identical retry and nonconflicting additions from the same source, revision and session. Omission never erases a value. Conflicting values or evidence enter review and stay out of feature selection pending explicit resolution.
@@ -62,6 +74,8 @@ Start with `reconcile_expectations`, `coverage_report`, the two window generator
 
 ## 3B.16 · Field-level quality
 
+Fully missed subscription windows and category totals passed. The broader quality gaps are documented in the acceptance record.
+
 - [ ] Share one calculation across runner, dry run and read-only reports. Group by IST date, provider from stored provenance, canonical issue, job, category, checkpoint and basis. Label unknown, legacy, operator and synthetic sources explicitly. Expose detailed rows and stable aggregates.
 - [ ] For each expected field in completed verified windows count exactly one received, missing or invalid result. Include wholly missed windows. Count pending and unresolved separately. Stale is independent. Report last observed and successful times. Include complete, partial, failed and invalid requests, rejected matches, confirmation conflicts, decreases, retractions, pending outcomes and ambiguous schedules. Persist sanitized failure evidence when field attribution is known. Avoid inventing invalid fields from generic failures.
 - [ ] Calendar freshness follows its daily full refresh deadline. Raw subscriptions use the latest completed applicable slot. Holidays and overnight gaps introduce no new misses. Financials use incomplete core fields or material revisions before listing. Flag disputed confirmations and due unresolved outcomes. Retain dated last good values.
@@ -69,6 +83,8 @@ Start with `reconcile_expectations`, `coverage_report`, the two window generator
 - [ ] Test ten expected slots with eight snapshots and received counts 8/7/6/8 for total/QIB/NII/retail. Expect missing counts 2/3/4/2 with no invalid values. Repeat 6/10, pending slot, inferred hours, invalid field, zero, stale cache, holidays, multiple providers, partial refresh and daily/aggregate parity.
 
 ## 3B.17 · Integrated validation
+
+Ten database variants, four historical schemas, WAL and the April simulation passed. The complete replay matrix remains open.
 
 - [ ] Reuse the April 6, 8, 9 synthetic sessions and April 10 listing. Exercise pre-open, repeated and missed slots, outage/retry, holiday, confirmed closes, premature rejection, calendar expiry, ₹100 frozen band then ₹103 correction, ₹98 final price, NSE ₹120 and BSE ₹122. Expect NSE gain ₹22 or approximately 22.45%. Append a settlement correction, restart and verify immutable history. Run observation-only and stub variants.
 - [ ] Replay shortened and extended schedules, identity transitions, opposite-direction CSV/JSON conflicts, unsupported contracts and historical views. Compare canonical IDs, active/superseded logical opportunities, frozen evidence, unresolved counts, coverage and outcomes under final-only, per-event, hourly, daily, restart, duplicate import, backup restore, failed-transaction retry and read-only replay. Ignore execution-specific metadata only.
@@ -86,9 +102,11 @@ git log -12 --oneline
 
 ## 3B.18 · Review handoff
 
+Local documentation handoff is complete. Independent recommendation and owner decision are pending.
+
 - [ ] Update the master order, continuity, both pass-2 documents, Phase 3 plan, source matrix, operating guide and root README. Document actual CLI contracts, migration and rollback, command examples, limitations and outstanding authorization. Keep historical evidence intact.
 - [ ] Complete the implementation evidence in the review record. Leave independent recommendation and owner decision open. Stop before merge and 3C. Worker leases, production backoff and activation belong to 3C. Real lifecycle and production recovery belong to 3D. Hosting, website, research-only release and parked extensions retain their separate gates.
 
 ## Sol continuation prompt
 
-> Continue Phase 3B corrective pass 2 from the first unfinished section in continuity. The planning handoff is complete. Start with the failed replay regression in 3B.10. Use separate commits, record focused evidence after each section, follow the ML pause and finish with the independent review handoff.
+> Start with the current [continuity record](03-continuity.md) and [review evidence](03B-review-2.md). Keep ML deferred and stop before Phase 3C.

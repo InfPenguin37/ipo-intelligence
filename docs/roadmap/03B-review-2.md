@@ -28,3 +28,33 @@
 - [ ] A29. Joy records acceptance and any separate merge authorization.
 
 **Outstanding decisions.** Corrective pass 2 implementation, independent recommendation and owner acceptance are pending. Keep the real lifecycle for 3D and ML for a dedicated joint session.
+
+## Local implementation handoff
+
+Code through `5694514` was tested using the existing `ipo-intel` Conda environment. The documentation commit records the independent review boundary. See [continuity](03-continuity.md) for each local commit. The reviewed remote head still points to `d9dece9`.
+
+| Finding | Implementation | Main regression evidence |
+| --- | --- | --- |
+| Replay disagrees | `469c90e`, `5694514` | `test_shortened_schedule_replays_identically`, `test_expectation_insert_and_supersession_roll_back_together`, revised-slot reading and stale projection tests |
+| Revised checkpoint reuses old forecast | `7f6386c` | `test_extended_final_cannot_reuse_original_decision` checks planner, coverage and preserved forecast bytes |
+| Future model or unsupported contract accepted | `418a7ff`, `5694514` | `test_immediate_forecast_rejects_future_model_and_unknown_decision` and frozen provenance test |
+| Fallback identity duplicates | `8427d1a` | `test_fallback_to_provider_identity_is_reviewed_and_resolved` |
+| Final opportunity lands on wrong date | `2c28f65` | `test_final_opportunity_and_activity_use_close_and_actual_dates` |
+| CSV and JSON conflict policy differs | `5ffe207` | Parameterized `test_subscription_conflict_policy_agrees_between_csv_and_json` |
+| Missing slots omitted per field | `715df43` | `test_quality_counts_field_missing_even_in_absent_windows` |
+
+### Verification
+
+- The focused calendar, parser, tracking, feature-availability, outcome and rehearsal suite passed **74 tests**. The full suite passed **115 tests in 5.84 seconds**. `git diff --check` passed.
+- Ten temporary database variants exercised two opens, additive schema checks, preserved payload hashes, integrity, foreign keys and restore. A separate rehearsal ran original SQL from `8d30ecb`, `4bf30b2`, `6d2f6cd` and `d9dece9` and opened each twice with the new store.
+- The April synthetic lifecycle retained four evidence checkpoints and verified the ₹22 NSE opening gain. A later outcome correction appended a second revision. Stub prediction scenarios exercised frozen provenance and late artifact rejection. The WAL fixture checked the dry run, date filters, historical activity, identity review and evidence export including overwrite refusal.
+- The incremental and clean examples agree on four subscription slots and one final checkpoint. A forced database constraint error rolls back the opportunity update. A reading outside a revised interval does not satisfy the slot and a later eligible zero reading remains valid.
+
+### Open acceptance items
+
+- The semantic report reconstructs opportunities as of the requested time. The persisted supersession table still records reconciliation time and lacks an explicit reason and replacement link. Retrospective disputes over an already completed window lack a dedicated dispute state. The hourly, daily and duplicate-import replay matrix and amendment-after-restore combinations were not exhaustively exercised.
+- The identity mechanism preserves record IDs and supports reviewed mappings. Alias chains and ambiguous preexisting decisions or outcomes require independent review. Legacy records without a dated calendar vintage can remain unresolved. Verify historical output around same-time revisions, conflicting raw calendar changes and manual identity resolution before relying on those edge cases.
+- Subscription category metrics are implemented. The broader per-field stale and unresolved metrics for financials and superseded confirmations remain partial. Generic source errors cannot identify which individual fields were invalid. Batch failures retain review evidence for the first conflict and roll back the batch. The CLI does not enumerate every rejected row in a failed batch.
+- Full live lifecycle, current redistribution rights, automatic exchange verification and approved market indicators remain outstanding. Model training and promotion stay deferred.
+
+**Independent recommendation and owner decision are pending.** Review the local commits before any PR update or merge. Phase 3C stays pending.

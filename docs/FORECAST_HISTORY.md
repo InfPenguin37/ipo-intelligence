@@ -17,11 +17,17 @@ Run `ipo refresh-subscriptions` every 30 minutes during the applicable bidding s
 ```bash
 ipo observe --dry-run
 ipo observation-quality --start 2026-04-06 --end 2026-04-10
+ipo observation-quality --date-basis activity --as-of 2026-04-10T18:00:00+05:30
+ipo identity-review
 ```
 
-Dates are inclusive in IST. The report reads a temporary in-memory copy. It reconciles opportunities from the calendar and documented schedules, reports received and missed windows, separates inferred timing from verified denominators, and includes pending outcomes and source quality. It preserves the database checksum. Discovery coverage is unavailable without an independent issue universe. Confirmations and settlement remain operator-assisted. See [source coverage](SOURCE_COVERAGE.md).
+Dates are inclusive in IST. The opportunity view uses the session event date. Activity uses the actual time of the decision, retrieval, import or verification. Historical reports depend on available local calendar evidence. The report reads a temporary in-memory copy. It reconciles opportunities from the calendar and documented schedules, reports received and missed windows, separates inferred timing from verified denominators, and includes pending outcomes and source quality. It preserves the database checksum. Discovery coverage is unavailable without an independent issue universe. Confirmations and settlement remain operator-assisted. See [source coverage](SOURCE_COVERAGE.md).
 
-The evidence import format remains v1. `ipo export-observation-evidence output.json` writes a new v2 file with frozen feature provenance. Evidence must satisfy publication, observation, ingestion and cutoff chronology. Old research rows lacking ingestion proof stay separately labeled. Back up SQLite before upgrading. New observation and identity-review tables are additive.
+Review suspected duplicate IPOs with `ipo identity-review`. Resolve a reviewed candidate with `ipo resolve-identity --candidate ID --canonical ID --source TEXT --reason TEXT`, or use `--distinct` for a separate IPO. Prior records keep their original IDs.
+
+A conflicting subscription confirmation requires operator review. Use `--correct --reason TEXT` with either `ipo refresh-subscriptions --confirm confirmed.csv` or `ipo import-observation-evidence reviewed.json`. Supply a new documented revision. An unresolved conflict exits with an error and preserves a review record while rolling back accepted writes in that batch.
+
+The evidence import format remains v1. `ipo export-observation-evidence output.json` writes a new v2 file with frozen feature provenance. Evidence must satisfy publication, observation, ingestion and cutoff chronology. The export keeps superseded decision history in `historical_decisions`. Old research rows lacking ingestion proof stay separately labeled. Back up SQLite before upgrading using a consistent SQLite backup, including committed WAL data. The new tables are additive. Roll back by restoring a verified pre-upgrade backup to a fresh data root with the matching older checkout. Preserve the updated database as an archive of any later observations.
 
 ## Record a forecast
 
