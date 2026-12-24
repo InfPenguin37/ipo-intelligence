@@ -108,7 +108,7 @@ def plan_jobs(db, at):
         key = item["issue_id"]
         status = calendar.status(item, at)
         listing = item.get("listing_date")
-        settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone()
+        settled = outcome_as_of(db, key, at)
         if not settled and listing and day >= listing and status not in ("withdrawn", "postponed", "suspended"):
             add("outcome", key, "pending", "Awaiting verified exchange open and final issue price")
         if (settled or status in ("withdrawn", "postponed", "suspended", "listed", "awaiting dates")

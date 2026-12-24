@@ -595,3 +595,32 @@ def test_later_eligible_reading_can_follow_a_reading_outside_the_window(db):
     assert next(row for row in report["opportunities"] if row["job"] == "subscriptions")["observed_fields"] == {
         "sub_overall": 0,
     }
+
+
+def test_alternating_provider_and_fallback_identity(db):
+    class Feed:
+        def fetch_active_ipo_schedule(self):
+            return [self.row]
+
+    feed = Feed()
+    fallback = dict(ITEM, name="Alternating IPO", source_id=None, detail_url=None)
+    provider = dict(fallback, source_id="567",
+                    detail_url="https://www.chittorgarh.com/ipo/alternating-ipo/567/")
+    key = operations.calendar.identity(fallback)
+    for n in range(10):
+        feed.row = provider if n % 2 else fallback
+        at = AT + timedelta(minutes=10 * n)
+        operations.refresh_calendar(db, force=True, fetcher=feed, instant=at)
+        assert {item["issue_id"] for item in operations.tracked_issues(db, at)} == {KEY, key}
+    assert [row["issue_id"] for row in operations.identity_review(db)] == ["chittorgarh:567"]
+
+
+def test_conflicting_provider_identifiers_require_review(db):
+    class Feed:
+        def fetch_active_ipo_schedule(self):
+            return [dict(ITEM, source_id="567")]
+
+    operations.refresh_calendar(db, force=True, fetcher=Feed(), instant=AT)
+    assert operations.canonical_issue(db, "chittorgarh:567") == "chittorgarh:567"
+    assert operations.identity_review(db)[0]["candidate_issue_ids"] == [KEY]
+    assert operations.tracked_issue(db, KEY)

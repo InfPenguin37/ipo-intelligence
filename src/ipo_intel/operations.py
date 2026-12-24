@@ -307,25 +307,30 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                 for item in rows:
                     source_key = calendar.identity(item)
                     key = canonical_issue(db, source_key)
-                    existing = db.execute("SELECT id,data FROM ipos WHERE id<>?", (key,)).fetchall()
+                    known = db.execute("SELECT 1 FROM ipos WHERE id=?", (source_key,)).fetchone()
+                    reviewed = db.execute("SELECT 1 FROM issue_identity_review WHERE issue_id=?",
+                                          (source_key,)).fetchone()
                     candidates = []
-                    url = item.get("detail_url")
-                    for other, raw in existing:
-                        previous = json.loads(raw)
-                        if (url and calendar.detail_url(url)
-                                and calendar.detail_url(url) == calendar.detail_url(previous.get("detail_url") or "")):
-                            candidates.append(other)
-                        elif (not item.get("source_id") or not previous.get("source_id")) and (
-                                item["name"].casefold().strip() == previous["name"].casefold().strip()):
-                            candidates.append(other)
-                    if key == source_key and url and len(candidates) == 1:
-                        other = candidates[0]
-                        prior = json.loads(db.execute("SELECT data FROM ipos WHERE id=?", (other,)).fetchone()[0])
-                        if calendar.detail_url(url) == calendar.detail_url(prior.get("detail_url") or ""):
-                            key, candidates = canonical_issue(db, other), []
-                            if key != source_key:
-                                db.execute("INSERT OR IGNORE INTO identity_resolutions VALUES (?,?,?,?,?)",
-                                           (source_key, key, stamp(instant), source, "Exact validated detail URL"))
+                    url = calendar.detail_url(item.get("detail_url") or "")
+                    provider = str(item["source_id"]) if item.get("source_id") else None
+                    url_conflict = bool(url and provider and url.rstrip("/").rsplit("/", 1)[-1] != provider)
+                    if key == source_key and not known and not reviewed:
+                        matches = []
+                        for other, raw in db.execute("SELECT id,data FROM ipos ORDER BY id"):
+                            prior = json.loads(raw)
+                            same_url = url and url == calendar.detail_url(prior.get("detail_url") or "")
+                            same_name = item["name"].casefold().strip() == prior["name"].casefold().strip()
+                            other_id = str(prior["source_id"]) if prior.get("source_id") else None
+                            if same_url or ((not provider or not other_id) and same_name):
+                                canonical = canonical_issue(db, other)
+                                candidates.append(canonical)
+                                if same_url and not (provider and other_id and provider != other_id):
+                                    matches.append(canonical)
+                        candidates = sorted(set(candidates))
+                        if not warning and not url_conflict and len(candidates) == 1 and matches:
+                            key, candidates = candidates[0], []
+                            db.execute("INSERT OR IGNORE INTO identity_resolutions VALUES (?,?,?,?,?)",
+                                       (source_key, key, stamp(instant), source, "Exact validated detail URL"))
                     observation = json.dumps(item, sort_keys=True)
                     settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone()
                     existing_issue = db.execute("SELECT 1 FROM ipos WHERE id=?", (key,)).fetchone()
@@ -338,7 +343,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                     save_calendar_observation(db, key, instant, source, observation, classification)
                     if settled or warning:
                         continue
-                    if candidates and key == source_key:
+                    if (candidates or (url_conflict and not known)) and key == source_key:
                         db.execute("INSERT OR IGNORE INTO issue_identity_review VALUES (?,?)",
                                    (key, json.dumps(sorted(candidates))))
                         db.execute("INSERT OR IGNORE INTO identity_review_timestamps VALUES (?,?)",
