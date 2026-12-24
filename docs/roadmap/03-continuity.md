@@ -1,8 +1,8 @@
 # Phase 3 continuity
 
-## Active handoff · corrective pass 3
+## Active handoff · independent review of corrective pass 3
 
-Sol is working from `ee2c24e` on `review/phase-2-handoff`. The tracked remote remains at `d9dece9`. Follow the [pass 3 checklist](03B-corrections-3.md) and [review record](03B-review-3.md).
+Sol started from `ee2c24e` on `review/phase-2-handoff`. The tracked remote remains at `d9dece9`. Follow the [pass 3 checklist](03B-corrections-3.md) and [review record](03B-review-3.md).
 
 - 3B.19. Recorded 115 passing baseline tests in 6.09 seconds and independent reproductions. Next section is 3B.20.
 - 3B.20. Shared accepted calendar history preserves the last complete listing date and checkpoint across a partial refresh. All 116 tests passed. Next is 3B.21.
@@ -12,6 +12,7 @@ Sol is working from `ee2c24e` on `review/phase-2-handoff`. The tracked remote re
 - 3B.24. Historical anomaly inputs now respect the cutoff, provider attribution follows stored evidence, and resolved identities leave the pending queue. Broader financial freshness and disputed-window metrics remain open. Next is 3B.25.
 - 3B.25. Both import routes collect row-level validation failures and roll back accepted changes with deduplicated review evidence. The full suite passed 120 tests. Next is 3B.26.
 - 3B.26. Shortened schedules matched across incremental, hourly, duplicate-import and restored runs. The WAL fixture now exercises read-only evaluation. The upgrade fixture removes the new authority and transition tables to test additive initialization. A legacy automatic merge between different provider IDs now requires review. Full suite passed 124 tests. Next is 3B.27. The full cross-product replay matrix remains open.
+- 3B.27. Operating guidance and the review record are updated. The next milestone is independent review of the four fixes and remaining acceptance items. The branch is local.
 - Environment. Run `PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 /Users/joy/miniconda3/envs/ipo-intel/bin/python -m pytest -q --tb=short`.
 - ML and Phase 3C remain deferred. Use disposable data.
 

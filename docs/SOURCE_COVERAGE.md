@@ -14,3 +14,5 @@ This inventory records collection and verification limits. Public redistribution
 Requests use the existing source controls and rate limits. A previously successful probe establishes access and parsing at that time. Full lifecycle validation, current rights and exact publication lag are still open.
 
 The quality report separates completed verified slots from current pending slots and inferred sessions. For supported subscription categories it counts valid, missing and invalid fields. A fully missed slot contributes to every expected category. Last successful readings and the latest completed slot determine freshness. Source grouping uses recorded provenance when available. Historical revisions require dated local evidence. See the [review limitations](roadmap/03B-review-2.md).
+
+A partial calendar response is retained as raw evidence. Historical opportunity reporting uses accepted calendar revisions and keeps a previously accepted listing date through partial refreshes. Proven provider ID contradictions require identity review. Some older observations lack enough metadata to reconstruct accepted calendar history.

@@ -58,3 +58,5 @@ Code through `5694514` was tested using the existing `ipo-intel` Conda environme
 - Full live lifecycle, current redistribution rights, automatic exchange verification and approved market indicators remain outstanding. Model training and promotion stay deferred.
 
 **Independent recommendation and owner decision are pending.** Review the local commits before any PR update or merge. Phase 3C stays pending.
+
+**Independent review update.** The review at `ee2c24e` requested changes. The four reproduced findings and current disposition are recorded in the [corrective pass 3 review](03B-review-3.md).

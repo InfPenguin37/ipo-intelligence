@@ -1,6 +1,6 @@
 # Phase 3 · Automated collection and outcome tracking
 
-Follow the [master order](README.md#schedule-and-review-points). [Corrective pass 2](03B-corrections-2.md) is ready for independent review of its [evidence and open cases](03B-review-2.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
+Follow the [master order](README.md#schedule-and-review-points). [Corrective pass 3](03B-corrections-3.md) is ready for independent review of its [evidence and open cases](03B-review-3.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
 
 Use the [continuity log](03-continuity.md) for implementation status, commands and remaining evidence.
 

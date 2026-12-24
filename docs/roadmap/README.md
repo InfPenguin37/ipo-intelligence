@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Active milestone is [Phase 3B corrective pass 3](03B-corrections-3.md).** See [continuity](03-continuity.md) and [review evidence](03B-review-3.md).
+**Next is independent review of the local [Phase 3B corrective pass 3](03B-corrections-3.md) changes and open acceptance items.** See [continuity](03-continuity.md) and [review evidence](03B-review-3.md).
 
 **[ML development is deferred by Joy](02-ml-deferred.md).** Keep forecasts withheld. No historical cleaning, EDA, feature engineering, training, tuning, replacement or publication. Only Joy can restart this work in a dedicated joint session. The approved order allows observation-only automation, hosting and website work with separate approval at every milestone.
 
@@ -16,8 +16,8 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 | [2A–2B · Data audit and features](02-data-and-ml.md) | 1 merged | Review outstanding evidence gaps | — / 2026-12-24 | [PR #2 merged](https://github.com/InfPenguin37/ipo-intelligence/pull/2), zero eligible rows |
 | [3A–3B · Initial collection](03-automation.md) | 2A–2B reviewed | Resolve review findings | In review | [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3), changes requested |
 | [3B corrections, pass 1](03B-corrections.md) | Initial review | Revise | Reviewed 2026-12-25 | [First pass](03B-review.md), PR head `d9dece9` |
-| [3B corrections, pass 2](03B-corrections-2.md) | First pass reviewed | Independent review of tested fixes and remaining limits | Local review handoff | [Acceptance record](03B-review-2.md) |
-| [3B corrections, pass 3](03B-corrections-3.md) | Pass 2 review requested changes | Independent review of fixes | In progress | [Review evidence](03B-review-3.md) |
+| [3B corrections, pass 2](03B-corrections-2.md) | First pass reviewed | Independent review requested changes | Reviewed locally | [Acceptance record](03B-review-2.md) |
+| [3B corrections, pass 3](03B-corrections-3.md) | Pass 2 review requested changes | Independent review of fixes and open criteria | Local review handoff | [Review evidence](03B-review-3.md) |
 | 3B acceptance | Pass 3 evidence ready | Independent review, then owner approval to merge PR #3 | Pending | Stop before 3C |
 | [3C · Observation reliability](03-automation.md#3c--make-retries-safe) | Corrected 3B accepted and merged, approval to start | Accept retries, recovery and controls | Pending | No activation implied |
 | [3D · Operational rehearsal](03-automation.md#3d--acceptance-rehearsal) | 3C accepted and approval to start | Accept live lifecycle and simulated evidence separately | Pending | Forecast rehearsal deferred |

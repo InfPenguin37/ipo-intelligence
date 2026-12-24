@@ -70,3 +70,9 @@ Evaluation groups scheduled forecasts by model hash and tier. Optional filters i
 Streamlit analyses with estimates use the personal CSV ledger and a separate SQLite archive. Download and update the CSV in Prediction history. Include `final_issue_price`, `exchanges`, `listing_open_exchange`, `actual_listing_open_price`, source and timestamp. Keep the original file to retain retired fields.
 
 Run `ipo migrate-ledger` once to archive the default `research/forecast_ledger.csv`, or pass another CSV path. Repeated imports skip known forecast IDs. Set `IPO_FORECAST_LEDGER_PATH` to move the working ledger. Personal and migrated rows never enter scheduled performance. Hosted local storage may reset, so keep backups.
+
+## Eligibility and upgrades
+
+Official evaluation uses scheduled forecasts with applicable frozen decision IDs and digests, documented artifact availability, and valid prediction timing. Older forecasts remain stored and appear in exclusion totals when provenance is incomplete. An empty eligible cohort has no accuracy summary. Artifact issuance coverage stays undefined when the eligible denominator cannot be proven.
+
+The evaluation command reads an in-memory copy. An operational application upgrade adds SQLite tables for accepted calendar history, dated opportunity transitions and reviewed identity corrections. Back up the SQLite database with the SQLite backup API before upgrading so the backup includes committed WAL data. To roll back, stop the application, preserve the upgraded database for audit, restore the backup to a separate path, and point the corresponding earlier application revision at that restored copy. Inspect pending mappings with `ipo identity-review`.

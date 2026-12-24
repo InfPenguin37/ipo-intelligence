@@ -56,3 +56,5 @@ When at least one tier qualifies, training saves `data/models/models_gmp_free.jo
 GMP collection, overrides, forecast features and the old heuristic and backtest were retired. Old local model files are ignored and the bundled model was removed. Existing SQLite tables and values, snapshots, cached responses and manual files remain on disk. Retired fields are ignored during collection and training. Existing forecast rows and their original data remain in local ledgers. New forecasts and active CSV exports use the current fields.
 
 See [deployment notes](docs/DEPLOYMENT.md) for hosting and [the ML plan](docs/ML_PLAN.md) for future evaluation work.
+
+For the current rollout order, review gates and evidence limitations, see the [project roadmap](docs/roadmap/README.md). The [forecast history guide](docs/FORECAST_HISTORY.md) describes official evaluation eligibility and SQLite rollback.
