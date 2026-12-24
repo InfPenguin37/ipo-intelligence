@@ -14,6 +14,7 @@ import pandas as pd
 
 from . import calendar, config, pipeline, report, tracking
 from .collection_evidence import export_evidence, import_evidence
+from .checkpoints import instant
 from .observation_jobs import coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report, reconcile_expectations
 from .operations import identity_review, resolve_identity, SCHEMA, refresh_calendar, refresh_details
 from .outcomes import verified_history
@@ -205,10 +206,11 @@ def _cmd_observation_read(a):
         elif a.cmd == "observation-quality":
             if a.start and a.end and a.start > a.end:
                 raise ValueError("--start must be on or before --end")
-            at = calendar.now()
-            reconcile_expectations(db, at)
-            report = coverage_report(db, at, a.start, a.end)
-            report["quality"] = daily_source_quality(db, report["opportunities"], a.start, a.end)
+            at = instant(a.as_of) if a.as_of else calendar.now()
+            if at is None:
+                raise ValueError("--as-of requires an offset-aware timestamp")
+            report = coverage_report(db, at, a.start, a.end, date_basis=a.date_basis)
+            report["quality"] = daily_source_quality(db, report.get("opportunities", []), a.start, a.end, at=at)
             print(json.dumps(report, indent=2, sort_keys=True))
         else:
             at = calendar.now()
@@ -283,6 +285,8 @@ def main(argv=None) -> int:
     quality = sub.add_parser("observation-quality", help="report historical observation coverage without writes")
     quality.add_argument("--start", type=date.fromisoformat)
     quality.add_argument("--end", type=date.fromisoformat)
+    quality.add_argument("--date-basis", choices=["opportunity", "activity"], default="opportunity")
+    quality.add_argument("--as-of")
     quality.set_defaults(fn=_cmd_observation_read)
     evidence_import = sub.add_parser("import-observation-evidence", help="append reviewed source evidence")
     evidence_import.add_argument("path", type=Path)

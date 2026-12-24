@@ -14,6 +14,8 @@ Joy reserved implementation for GPT-6.2 Sol. Planning and review through 3B.9 ar
 
 - 3B.13 — Fallback then provider ID now queues review with one operational issue. Resolution preserves old observations. Next 3B.14, check date attribution and as-of cutoffs.
 
+- 3B.14 — Dec 24 close was missing before the fix. Date and historical cutoff regression passes. Next 3B.15, reproduce conflicting JSON and CSV confirmations.
+
 ## Historical pass 1
 
 | Section | Progress | Commit and evidence |

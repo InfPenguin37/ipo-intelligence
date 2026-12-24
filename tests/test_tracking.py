@@ -462,3 +462,21 @@ def test_fallback_to_provider_identity_is_reviewed_and_resolved(db):
     assert db.execute("SELECT COUNT(*) FROM calendar_observations").fetchone()[0] == 2
     assert len([row for row in plan_jobs(db, AT + timedelta(days=6))
                 if row["job"] == "outcome" and row["issue_id"] in (fallback, "chittorgarh:567")]) == 1
+
+
+def test_final_opportunity_and_activity_use_close_and_actual_dates(db, monkeypatch):
+    from ipo_intel.observation_jobs import coverage_report
+
+    cp = "final_subscription"
+    later = AT + timedelta(days=1)
+    monkeypatch.setattr(tracking, "load_models", lambda: None)
+    tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint=cp, source="exchange",
+                                           sub_retail=1, **CONFIRMATION), later)
+    tracking.record_predictions(db, cp, later)
+    before = coverage_report(db, AT, AT.date(), AT.date())
+    assert before["opportunity_counts"][cp]["ready"] == 0
+    after = coverage_report(db, later, AT.date(), AT.date())
+    assert after["opportunity_counts"][cp]["ready"] == 1
+    activity = coverage_report(db, later, later.date(), later.date(), date_basis="activity")
+    assert any(row["job"] == "decision" for row in activity["activity"])
+    assert not coverage_report(db, later, later.date(), later.date())["opportunities"]

@@ -197,14 +197,21 @@ def tracked_issues(db, at=None):
         canonical = canonical_issue(db, key, at)
         if key in pending:
             continue
-        if at and datetime.fromisoformat(item["observed_at"]) > at:
+        if at:
             previous = next(((when, payload) for when, payload in db.execute(
-                "SELECT observed_at,data FROM calendar_observations WHERE issue_id=? ORDER BY julianday(observed_at) DESC",
+                """SELECT observed_at,data FROM calendar_observations WHERE issue_id=?
+                   ORDER BY julianday(observed_at) DESC,observed_at DESC,data DESC""",
                 (key,)) if datetime.fromisoformat(when) <= at), None)
-            if not previous:
+            if previous:
+                when, payload = previous
+                item = dict(json.loads(payload), issue_id=key, observed_at=when, visible=False)
+            elif datetime.fromisoformat(item["observed_at"]) > at:
                 continue
-            when, payload = previous
-            item = dict(json.loads(payload), issue_id=key, observed_at=when, visible=False)
+            elif item.get("source_status") == "listed" and any(
+                datetime.fromisoformat(when) > at for when, in db.execute(
+                    "SELECT verified_at FROM listing_outcomes WHERE issue_id=? AND verified_at IS NOT NULL", (key,))
+            ):
+                item.update(source_status="historical_unresolved", listing_date=None)
         previous = tracked.get(canonical)
         if previous is None or datetime.fromisoformat(item["observed_at"]) > datetime.fromisoformat(previous["observed_at"]):
             tracked[canonical] = dict(item, issue_id=canonical)

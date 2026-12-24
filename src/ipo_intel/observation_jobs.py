@@ -8,7 +8,7 @@ from .checkpoints import CHECKPOINTS, bidding_sessions, decision_digest, instant
 from .collection_evidence import applicable_decision, checkpoint_inputs, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, financial_refresh_window, issue_aliases, refresh_calendar,
+from .operations import (CORE_FINANCIALS, canonical_issue, financial_refresh_window, issue_aliases, refresh_calendar,
                          refresh_details, stamp, tracked_issues)
 
 
@@ -236,16 +236,52 @@ def reconcile_expectations(db, at):
         db.execute("RELEASE reconcile_observations")
 
 
-def coverage_report(db, at, start=None, end=None):
+def activity_report(db, at, start=None, end=None):
+    events = []
+    sources = (
+        ("calendar_observation", "SELECT issue_id,observed_at,source FROM calendar_observations"),
+        ("financials", "SELECT issue_id,observed_at,source FROM financial_snapshots"),
+        ("subscriptions", "SELECT issue_id,observed_at,source FROM subscription_snapshots WHERE confirmation IS NULL"),
+        ("forecast", "SELECT issue_id,forecasted_at,artifact_id FROM predictions WHERE origin='scheduled'"),
+        ("identity_resolution", "SELECT alias,recorded_at,source FROM identity_resolutions"),
+        ("outcome_verification", "SELECT issue_id,verified_at,source FROM listing_outcomes"),
+        ("decision", """SELECT issue_id,json_extract(payload,'$.cutoff_at'),checkpoint FROM collection_decisions
+            UNION SELECT issue_id,json_extract(payload,'$.cutoff_at'),checkpoint FROM checkpoint_decision_revisions"""),
+        ("evidence", "SELECT issue_id,ingested_at,kind FROM collection_evidence"),
+    )
+    for job, query in sources:
+        for key, when, source in db.execute(query):
+            event = instant(when)
+            if not event or event > at:
+                continue
+            day = event.astimezone(calendar.IST).date()
+            if (start and day < start) or (end and day > end):
+                continue
+            events.append(dict(issue_id=canonical_issue(db, key, at), job=job, date_ist=day.isoformat(),
+                               activity_at=stamp(event), source=source))
+    return sorted(events, key=lambda row: (row["activity_at"], row["issue_id"], row["job"], row["source"] or ""))
+
+
+def outcome_as_of(db, key, at):
+    keys = issue_aliases(db, key, at)
+    revisions = (row for alias in keys for row in db.execute(
+        "SELECT verified_at,listing_date,revision FROM listing_outcomes WHERE issue_id=?", (alias,)))
+    return max((row for row in revisions if instant(row[0]) and instant(row[0]) <= at),
+               key=lambda row: (instant(row[0]), row[2]), default=None)
+
+
+def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
     values = []
     counts = defaultdict(Counter)
-    opportunities = ((item["issue_id"], *row) for item in tracked_issues(db)
+    items = {item["issue_id"]: item for item in tracked_issues(db, at)}
+    opportunities = ((item["issue_id"], *row) for item in items.values()
                      for row in issue_expectations(db, item, at))
     for key, job, event, first, last, basis, revision, parts in opportunities:
         begin, stop = stamp(first), stamp(last)
-        day = (first if job == "subscriptions" else last - timedelta(microseconds=1)).astimezone(calendar.IST).date()
+        day = event.astimezone(calendar.IST).date()
         if first > at or (start and day < start) or (end and day > end):
             continue
+        frozen = forecast_at = None
         if job == "subscriptions":
             readings = (row for alias in issue_aliases(db, key, at) for row in db.execute(
                 """SELECT observed_at FROM subscription_snapshots WHERE issue_id=?
@@ -257,14 +293,17 @@ def coverage_report(db, at, start=None, end=None):
             schedule = parts[-1][3]
             listing = (last.astimezone(calendar.IST).date().isoformat()
                        if job == "final_subscription"
-                       else json.loads(db.execute("SELECT data FROM ipos WHERE id=?", (key,)).fetchone()[0])
-                       .get("listing_date"))
+                       else items[key].get("listing_date"))
             frozen = applicable_decision(db, key, job, schedule, listing, at)
-            forecast = frozen and any(
-                instant(forecast_at) <= at and
-                json.loads(payload).get("decision_digest") == frozen["decision_digest"]
-                for forecast_at, payload in db.execute("""SELECT forecasted_at,payload FROM predictions
-                    WHERE issue_id=? AND checkpoint=? AND origin='scheduled'""", (key, job)))
+            if frozen:
+                forecast_at = next((forecast_at for alias in issue_aliases(db, key, at)
+                                    for forecast_at, payload in db.execute("""SELECT forecasted_at,payload
+                                    FROM predictions WHERE issue_id=? AND checkpoint=? AND origin='scheduled'
+                                    ORDER BY forecasted_at""", (alias, job))
+                                    if instant(forecast_at) and instant(frozen["cutoff_at"]) <= instant(forecast_at) <= at
+                                    and first <= instant(forecast_at) < last
+                                    and json.loads(payload).get("decision_digest") == frozen["decision_digest"]), None)
+            forecast = forecast_at is not None
             reason = ("forecast_recorded" if forecast else "model_withheld" if frozen else
                       "missing_timely_evidence" if last <= at else "pending")
             counts[job]["ready"] += bool(frozen)
@@ -274,7 +313,10 @@ def coverage_report(db, at, start=None, end=None):
             counts[job]["received"] += reason == "received"
             counts[job]["missed"] += reason == "missed_window"
         values.append(dict(issue_id=key, job=job, window_start=begin, window_end=stop,
-                           date_ist=day.isoformat(), basis=basis, reason=reason))
+                           date_ist=day.isoformat(), opportunity_date_ist=day.isoformat(), basis=basis, reason=reason,
+                           decision_at=frozen["cutoff_at"] if frozen else None, forecasted_at=forecast_at,
+                           opportunity_id=decision_digest(dict(issue_id=key, job=job, event=stamp(event))),
+                           opportunity_revision_id=revision))
     summary = {}
     for job, bucket in sorted(counts.items()):
         total = bucket["eligible"]
@@ -282,39 +324,34 @@ def coverage_report(db, at, start=None, end=None):
         summary[job] = dict(bucket, eligible=total, coverage=numerator / total if total else None)
     outcomes = []
     unresolved = []
-    for item in tracked_issues(db):
-        key = item["issue_id"]
+    for key, item in items.items():
         lifecycle = calendar.status(item, at)
         if lifecycle in ("suspended", "withdrawn", "postponed"):
             unresolved.append(dict(issue_id=key, reason=f"issue_{lifecycle}"))
+        elif item.get("source_status") == "historical_unresolved":
+            unresolved.append(dict(issue_id=key, reason="missing_calendar_vintage"))
         elif lifecycle != "listed" and not schedule_at(db, key, at):
-            reason = "ambiguous_schedule" if records(db, key, "schedule") else "missing_schedule"
+            reason = "ambiguous_schedule" if any(instant(r["ingested_at"]) <= at for r in
+                                                 records(db, key, "schedule", at)) else "missing_schedule"
             unresolved.append(dict(issue_id=key, reason=reason))
-        listing = item.get("listing_date")
-        if not listing or item.get("source_status") in ("withdrawn", "postponed", "suspended"):
+        settled = outcome_as_of(db, key, at)
+        listing = settled[1] if settled else item.get("listing_date")
+        if not listing or (not settled and lifecycle in ("suspended", "withdrawn", "postponed")):
             continue
         day = date.fromisoformat(listing)
         if day > at.astimezone(calendar.IST).date() or (start and day < start) or (end and day > end):
             continue
-        settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (item["issue_id"],)).fetchone()
-        outcomes.append(dict(issue_id=item["issue_id"], listing_date=listing,
+        outcomes.append(dict(issue_id=key, listing_date=listing, verified_at=settled[0] if settled else None,
+                             revision=settled[2] if settled else None,
                              status="verified" if settled else "outcome_pending"))
     verified = sum(row["status"] == "verified" for row in outcomes)
-    forecasts = db.execute("""SELECT DISTINCT p.issue_id,p.checkpoint,p.artifact_id,
-                  COALESCE(o.listing_date,json_extract(p.payload,'$.listing_date')),o.revision
-           FROM predictions p LEFT JOIN listing_outcomes o ON o.revision=(
-               SELECT MAX(revision) FROM listing_outcomes WHERE issue_id=p.issue_id)
-           WHERE p.origin='scheduled'""")
-    evaluation_total = evaluation_verified = 0
-    for _, _, _, listing, revision in forecasts:
-        if not listing:
-            continue
-        day = date.fromisoformat(listing)
-        if (start and day < start) or (end and day > end):
-            continue
-        evaluation_total += 1
-        evaluation_verified += revision is not None
-    return dict(discovery_coverage=None, opportunity_counts=summary, opportunities=values, unresolved=unresolved,
+    applicable_forecasts = [row for row in values if row["forecasted_at"]]
+    evaluation_total = len(applicable_forecasts)
+    evaluation_verified = sum(outcome_as_of(db, row["issue_id"], at) is not None
+                              for row in applicable_forecasts)
+    if date_basis == "activity":
+        return dict(as_of=stamp(at), date_basis=date_basis, activity=activity_report(db, at, start, end))
+    return dict(as_of=stamp(at), date_basis=date_basis, discovery_coverage=None, opportunity_counts=summary, opportunities=values, unresolved=unresolved,
                 outcome_counts=dict(due=len(outcomes), verified=verified,
                                     coverage=verified / len(outcomes) if outcomes else None),
                 outcomes=outcomes, evaluation_counts=dict(forecasts=evaluation_total,
@@ -322,7 +359,7 @@ def coverage_report(db, at, start=None, end=None):
                     coverage=evaluation_verified / evaluation_total if evaluation_total else None))
 
 
-def daily_source_quality(db, opportunities, start=None, end=None):
+def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
     groups = {}
     anomalies = []
 
@@ -347,7 +384,7 @@ def daily_source_quality(db, opportunities, start=None, end=None):
             SELECT job,issue_id,attempted_at,success,message FROM refresh_log
             WHERE job IN ('calendar','financials','subscriptions','outcomes') ORDER BY id"""):
         when = instant(attempted)
-        if not when or not in_range(day := when.astimezone(calendar.IST).date()):
+        if not when or (at and when > at) or not in_range(day := when.astimezone(calendar.IST).date()):
             continue
         provider = "Operator" if job == "outcomes" else "Chittorgarh"
         result = bucket(day, key, job, provider)
@@ -363,7 +400,7 @@ def daily_source_quality(db, opportunities, start=None, end=None):
     for key, observed, payload in db.execute("""SELECT issue_id,observed_at,data FROM financial_snapshots
                                                ORDER BY issue_id,julianday(observed_at)"""):
         day = instant(observed).astimezone(calendar.IST).date()
-        if not in_range(day):
+        if (at and instant(observed) > at) or not in_range(day):
             continue
         result = bucket(day, key, "financials", "Chittorgarh")
         values = json.loads(payload)
@@ -378,7 +415,7 @@ def daily_source_quality(db, opportunities, start=None, end=None):
         values = json.loads(payload)
         before = previous.get(key, {})
         previous[key] = values
-        if not in_range(day):
+        if (at and instant(observed) > at) or not in_range(day):
             continue
         result = bucket(day, key, "subscriptions", "Chittorgarh")
         result["received"] += 1
@@ -391,7 +428,7 @@ def daily_source_quality(db, opportunities, start=None, end=None):
     identity = [row[0] for row in db.execute("SELECT issue_id FROM issue_identity_review ORDER BY issue_id")]
     conflicts = [dict(issue_id=key, ingested_at=when) for key, when in db.execute(
         "SELECT issue_id,ingested_at FROM collection_evidence WHERE kind='confirmation_review' ORDER BY id")
-        if in_range(instant(when).astimezone(calendar.IST).date())]
+        if (at is None or instant(when) <= at) and in_range(instant(when).astimezone(calendar.IST).date())]
     return dict(sources=[groups[key] for key in sorted(groups)], subscription_anomalies=anomalies,
                 identity_review=identity, confirmation_review=conflicts)
 

@@ -75,6 +75,9 @@ def record_outcome(db, row, instant, correct=False):
              listing_open_price,listing_open_gain_rupees,listing_open_gain_pct)
             VALUES(?,?,?,?,?,?,?,?,?,?)""",
             (key, stamp(instant), listing.isoformat(), source, evidence, venue, issue, opening, gain, pct))
+        db.execute("""INSERT OR IGNORE INTO calendar_observations
+            SELECT id,observed_at,'Stored calendar',data FROM ipos WHERE id=?
+            AND NOT EXISTS (SELECT 1 FROM calendar_observations WHERE issue_id=?)""", (key, key))
         item.update(source_status="listed", listing_date=listing.isoformat())
         db.execute("UPDATE ipos SET data=? WHERE id=?", (json.dumps(item), key))
     return {"exchange": venue, "listing_open_gain_rupees": gain, "listing_open_gain_pct": pct}
