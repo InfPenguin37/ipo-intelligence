@@ -7,9 +7,10 @@ import pandas as pd
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
-from ipo_intel import pipeline
+from ipo_intel import pipeline, tracking
+from ipo_intel.store import Store
+from ipo_intel.operations import refresh_calendar
 from ipo_intel.config import scrapers_enabled
-from ipo_intel.fetchers import ChittorgarhFetcher, FetchError
 from ipo_intel.forecast_ledger import (
     DISPLAY_COLUMNS,
     append_forecast,
@@ -24,6 +25,8 @@ st.set_page_config(page_title="IPO Intelligence", page_icon="📈", layout="wide
 _MARKET_LABELS = {
     "issue_size_cr": "Issue size",
     "price_band_high": "Upper price band",
+    "price_band_low": "Lower price band",
+    "final_issue_price": "Final issue price",
     "structure": "Issue structure",
     "ofs_share": "Offer-for-sale share",
     "sub_overall": "Overall subscription",
@@ -42,7 +45,7 @@ def _format_market_value(field: str, value: object) -> str:
             return f"{value * 100:.1f}%"
         if field.startswith("sub_"):
             return f"{value:g}×"
-        if field == "price_band_high":
+        if field in {"price_band_high", "price_band_low", "final_issue_price"}:
             return f"₹{value:,.2f}"
     return str(value)
 
@@ -67,20 +70,6 @@ def _live_fetch_enabled() -> bool:
     except StreamlitSecretNotFoundError:
         return True
     return setting is None or str(setting).strip() == "1"
-
-
-@st.cache_data(ttl=300, show_spinner=False)
-def _active_ipo_schedules() -> tuple[tuple[str, str | None, str | None, str | None], ...]:
-    schedules = ChittorgarhFetcher().fetch_active_ipo_schedule()
-    return tuple(
-        (
-            item["name"],
-            item["opening_date"],
-            item["closing_date"],
-            item["listing_date"],
-        )
-        for item in schedules
-    )
 
 
 st.markdown(
@@ -178,37 +167,43 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-ipo_schedules: tuple[tuple[str, str | None, str | None, str | None], ...] = ()
-suggestion_error: str | None = None
+db = Store().con
+selected_issue = None
+ipo_names = []
 if live_fetch_enabled:
-    try:
-        ipo_schedules = _active_ipo_schedules()
-    except FetchError as error:
-        suggestion_error = str(error)
-
-if suggestion_error:
-    st.error(f"Could not load IPO suggestions from Chittorgarh: {suggestion_error}")
-elif not live_fetch_enabled:
-    st.info("IPO suggestions require live scraping, which is disabled; enter a name manually.")
-
-if ipo_schedules:
-    ipo_names = tuple(schedule[0] for schedule in ipo_schedules)
-    schedule_by_name = {
-        name: (opening, closing, listing)
-        for name, opening, closing, listing in ipo_schedules
-    }
-    name = st.selectbox(
-        "IPO name",
-        options=ipo_names,
-        index=None,
-        placeholder="Search active and upcoming mainboard IPOs",
-    )
+    refresh = st.button("Refresh calendar", help="At most once every five minutes.")
+    schedule = refresh_calendar(db, force=refresh)
+    items = schedule["items"]
+    if schedule["state"] == "unavailable":
+        st.error("Mainboard calendar unavailable. Enter an IPO name manually.")
+    elif schedule["state"] == "stale":
+        st.warning("Calendar refresh failed. Showing the last saved schedule.")
+    elif not items:
+        st.info("No open or upcoming mainboard IPOs in the latest schedule.")
+    if schedule["error"]:
+        st.caption(schedule["error"])
+    if schedule["as_of"]:
+        st.caption(f"{schedule['state'].title()} · {schedule['source']} · Last refreshed {schedule['as_of']} UTC")
+    if items:
+        options = {item["name"]: item for item in items}
+        ipo_names = list(options)
+        choice = st.selectbox("IPO name", options=ipo_names, index=None,
+                              placeholder="Search active and upcoming mainboard IPOs")
+        selected_issue = options.get(choice)
+        st.dataframe(pd.DataFrame([{"Mainboard IPO": i["name"], "Status": i["status"].title(),
+                                    "Opens": i.get("opening_date"), "Closes": i.get("closing_date"),
+                                    "Listing": i.get("listing_date")} for i in items]),
+                     hide_index=True, use_container_width=True)
 else:
-    ipo_names = ()
-    name = st.text_input("IPO name", placeholder="Enter an IPO name")
+    st.info("Live collection is disabled. Enter an IPO name manually.")
 
-if name and name in ipo_names:
-    opening_date, closing_date, listing_date = schedule_by_name[name]
+manual_name = st.text_input("Enter another IPO" if ipo_names else "IPO name", placeholder="Enter an IPO name")
+if manual_name.strip():
+    selected_issue = None
+name = selected_issue["name"] if selected_issue else manual_name.strip()
+if selected_issue:
+    opening_date, closing_date, listing_date = (selected_issue.get(field) for field in
+                                               ("opening_date", "closing_date", "listing_date"))
     st.subheader("IPO schedule")
     date_columns = st.columns(3)
     for column, label, value in zip(
@@ -235,7 +230,7 @@ if submitted:
     if not name or not name.strip():
         st.error(
             "Select an IPO name to run an analysis."
-            if ipo_schedules
+            if ipo_names
             else "Enter an IPO name to run an analysis."
         )
         st.stop()
@@ -250,14 +245,22 @@ if submitted:
             name.strip(),
             scrape=live and live_fetch_enabled,
             overrides=overrides,
+            issue=selected_issue,
         )
 
     if rep.get("headline_gain") is not None:
         try:
-            append_forecast(rep)
+            record = append_forecast(rep)
+            tracking.archive(db, [record])
         except (OSError, ValueError) as error:
             st.error(f"Could not save this forecast to the prediction history: {error}")
 
+    st.session_state["last_report"] = rep
+
+if "last_report" in st.session_state:
+    rep = st.session_state["last_report"]
+    if name and rep["name"] != name:
+        st.caption("Showing your previous analysis until you run the new selection.")
     for warning in rep["warnings"]:
         st.warning(warning)
 
@@ -423,11 +426,29 @@ else:
         st.write("Choose a company in the Research desk, then run an analysis to review listing signals and fundamentals.")
         st.caption("A compatible local model is used automatically when available. You can fetch live data or enter values manually.")
 
+st.subheader("Listing-open performance")
+st.caption("Scheduled final-subscription forecasts · NSE opening price, or BSE for BSE-only listings.")
+performance = tracking.evaluate(db)
+if not performance["records"]:
+    st.info("No scheduled final-subscription forecasts yet.")
+for result in performance["summary"]:
+    if result["n"]:
+        st.write(f"{result['tier'].title()} · {result['artifact'][:12]} · "
+                 f"{result['n']} verified · MAE {result['mae']:.2f} pp · "
+                 f"Direction accuracy {result['direction_accuracy']:.1%}")
+if performance["records"]:
+    frame = pd.DataFrame(performance["records"]).rename(columns={
+        "predicted": "Predicted %", "actual": "Opening gain %", "absolute_error": "Absolute error (pp)",
+        "direction": "Direction correct", "status": "Verification", "predicted_at": "Forecast UTC",
+    })
+    st.dataframe(frame, hide_index=True, use_container_width=True)
+db.close()
+
 st.subheader("Prediction history")
 st.caption(
-    "Forecasts are recorded with their inputs and sources. Download this CSV regularly: "
-    "the hosted app's local files can be reset. After an IPO lists, fill in actual listing prices "
-    "and upload the updated CSV; gains are calculated from the offer price."
+    "Personal and legacy analyses are excluded from scheduled performance. "
+    "Use final_issue_price, exchanges, listing_open_exchange and actual_listing_open_price "
+    "when updating the CSV. Keep a backup of your history."
 )
 history = load_forecasts()
 display_columns = [column for column in DISPLAY_COLUMNS if column in history]
