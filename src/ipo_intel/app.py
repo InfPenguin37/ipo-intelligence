@@ -178,6 +178,8 @@ if live_fetch_enabled:
         st.error("Mainboard calendar unavailable. Enter an IPO name manually.")
     elif schedule["state"] == "stale":
         st.warning("Calendar refresh failed. Showing the last saved schedule.")
+    elif schedule["state"] == "partial":
+        st.warning("Only part of the schedule could be refreshed.")
     elif not items:
         st.info("No open or upcoming mainboard IPOs in the latest schedule.")
     if schedule["error"]:
@@ -428,7 +430,14 @@ else:
 
 st.subheader("Listing-open performance")
 st.caption("Scheduled final-subscription forecasts · NSE opening price, or BSE for BSE-only listings.")
-performance = tracking.evaluate(db)
+revision = db.execute("""SELECT (SELECT MAX(rowid) FROM predictions WHERE origin='scheduled'),
+                        (SELECT MAX(revision) FROM listing_outcomes),
+                        (SELECT MAX(rowid) FROM forecast_opportunities)""").fetchone()
+cache_key = (str(db.execute("PRAGMA database_list").fetchone()[2]), revision)
+if st.session_state.get("performance_revision") != cache_key:
+    st.session_state["performance"] = tracking.evaluate(db)
+    st.session_state["performance_revision"] = cache_key
+performance = st.session_state["performance"]
 if not performance["records"]:
     st.info("No scheduled final-subscription forecasts yet.")
 for result in performance["summary"]:

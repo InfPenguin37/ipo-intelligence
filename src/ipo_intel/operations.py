@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS predictions (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS official_checkpoint
     ON predictions(issue_id, checkpoint, artifact_id) WHERE origin='scheduled';
+CREATE TRIGGER IF NOT EXISTS protect_predictions BEFORE UPDATE ON predictions
+BEGIN SELECT RAISE(ABORT, 'Forecast evidence is immutable'); END;
 CREATE TABLE IF NOT EXISTS forecast_opportunities (
     issue_id TEXT, checkpoint TEXT, artifact_id TEXT, tier TEXT, listing_date TEXT,
     PRIMARY KEY(issue_id, checkpoint, artifact_id)
@@ -76,7 +78,9 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
     failed = attempt and not attempt[1]
     retry = not attempt or instant - datetime.fromisoformat(attempt[0]) >= timedelta(minutes=5)
     state = "cached" if last else "unavailable"
-    error = attempt[2] if failed else ""
+    error = attempt[2] if attempt else ""
+    if error and not failed:
+        state = "partial"
     if failed and last:
         state = "stale"
     if not config.scrapers_enabled():
@@ -88,10 +92,11 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
             rows = getattr(fetcher, "calendar_rows", visible)
             source = getattr(fetcher, "calendar_source", "Chittorgarh JSON")
             warning = getattr(fetcher, "calendar_warning", None)
-            if warning and last:
+            if warning and last and source == "Chittorgarh HTML":
                 raise FetchError(warning)
             with db:
-                db.execute("UPDATE ipos SET active=0")
+                if not warning:
+                    db.execute("UPDATE ipos SET active=0")
                 for item in rows:
                     key = calendar.identity(item)
                     db.execute("""INSERT INTO ipos VALUES (?,?,?,1)
@@ -100,7 +105,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                         (key, json.dumps(item), stamp(instant)))
                 log(db, "calendar", instant, source, warning or "")
             last = (stamp(instant), source)
-            state, error = "live", warning or ""
+            state, error = ("partial" if warning else "live"), warning or ""
         except FetchError as exc:
             with db:
                 log(db, "calendar", instant, "Chittorgarh", str(exc), False)

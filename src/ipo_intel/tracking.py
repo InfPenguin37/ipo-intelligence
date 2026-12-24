@@ -47,6 +47,8 @@ def record_outcome(db, row, instant, correct=False):
     listing = date.fromisoformat(row["listing_date"])
     if not source or listing > instant.astimezone(IST).date():
         raise ValueError("Require a sourced outcome on or after actual listing")
+    if item.get("closing_date") and listing.isoformat() <= item["closing_date"]:
+        raise ValueError("Listing must follow the subscription period")
     known, supplied = benchmark(item.get("exchanges")), benchmark(row.get("exchanges"))
     if known and supplied and known != supplied:
         raise ValueError("Exchange conflict requires review")
@@ -54,7 +56,7 @@ def record_outcome(db, row, instant, correct=False):
     if not venue:
         raise ValueError("Exchange eligibility unconfirmed")
     field = venue.lower() + "_open"
-    if not row.get(field):
+    if row.get(field) in ("", None):
         return f"Pending {venue} opening price"
     issue = price(row["final_issue_price"])
     opening = price(row[field])
@@ -108,6 +110,10 @@ def confirm_subscription(db, row, instant):
     if not in_window(item, checkpoint, instant):
         raise ValueError("Outside checkpoint window")
     values = {k: float(row[k]) for k in SUB_COLS if row.get(k) not in ("", None)}
+    existing = db.execute("""SELECT data,source FROM subscription_snapshots
+        WHERE issue_id=? AND confirmation=?""", (row["issue_id"], checkpoint)).fetchone()
+    if existing and (json.loads(existing[0]) != values or existing[1] != source):
+        raise ValueError("Conflicting checkpoint evidence requires review")
     return save_subscription(db, item, values, instant, source, checkpoint)
 
 
@@ -141,6 +147,8 @@ def record_predictions(db, checkpoint, instant=None):
         at = instant or calendar.now()
         key = item["issue_id"]
         if item.get("source_status") in ("listed", "withdrawn", "postponed"):
+            continue
+        if item.get("listing_date") and item["listing_date"] < at.astimezone(IST).date().isoformat():
             continue
         if not in_window(item, checkpoint, at):
             results[key] = "Outside checkpoint window"

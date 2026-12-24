@@ -46,7 +46,9 @@ def detail_url(href):
 
 def parse_feed(payload):
     rows = payload.get("reportTableData") if isinstance(payload, dict) else None
-    if not isinstance(rows, list) or (not rows and payload.get("totalRecords") not in (None, 0, "0")):
+    if not isinstance(rows, list) or (not rows and (
+        payload.get("totalRecords") not in (None, 0, "0") or payload.get("error")
+    )):
         raise FetchError("Invalid mainboard schedule response")
     issues = {}
     for row in rows:
@@ -77,6 +79,9 @@ def parse_feed(payload):
         item["source_status"] = str(row.get("Status", "")).lower().strip()
         item["exchanges"] = str(row.get("Listing at") or "").upper()
         item["issue_size_cr"] = T.to_num(row.get("Issue Amount (Rs.cr.)"))
+        ofs_pct = T.to_num(row.get("Offer for sale as % of Issue Amount"))
+        if ofs_pct is not None and 0 <= ofs_pct <= 100:
+            item["ofs_share"] = ofs_pct / 100
         prices = T.numbers(str(row.get("Issue Price (Rs.)") or ""))
         if prices:
             item["price_band_low"], item["price_band_high"] = min(prices), max(prices)

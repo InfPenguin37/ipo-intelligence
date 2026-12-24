@@ -134,7 +134,7 @@ def _cmd_local(a):
     try:
         if a.cmd == "refresh-calendar":
             result = refresh_calendar(db, force=a.force)
-            if result["state"] == "live" and not a.skip_details:
+            if result["state"] in ("live", "cached", "partial") and not a.skip_details:
                 result["financials"] = refresh_details(db)
         elif a.cmd == "refresh-subscriptions":
             if a.confirm:
@@ -152,7 +152,10 @@ def _cmd_local(a):
         else:
             result = tracking.evaluate(db, a.checkpoint, a.artifact, a.tier, a.start, a.end)
             history = store.load_history()
-            result["history_audit"] = {"rows": len(history), "verified": len(verified_history(history))}
+            result["history_audit"] = {
+                "rows": len(history), "legacy_open_labels": int(history.listing_open_gain_pct.notna().sum()),
+                "verified": len(verified_history(history)),
+            }
         print(json.dumps(result, indent=2, default=str))
         return 0
     except (OSError, ValueError, KeyError, FetchError) as exc:

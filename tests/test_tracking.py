@@ -97,3 +97,39 @@ def test_commands_with_no_live_sources(db, tmp_path, monkeypatch):
     assert cli.main(["evaluate-predictions"]) == 0
     assert cli.main(["refresh-subscriptions"]) == 1
     assert cli.main(["refresh-outcomes", str(tmp_path / "missing.csv")]) == 1
+
+
+def test_bse_only_import_and_repeated_jobs(db, tmp_path):
+    db.execute("UPDATE ipos SET data=?", (json.dumps(dict(ITEM, exchanges="BSE")),))
+    path = tmp_path / "outcomes.csv"
+    path.write_text("issue_id,listing_date,final_issue_price,bse_open,outcome_source\n"
+                    "chittorgarh:42,2026-12-30,98,120,BSE\n")
+    day = AT + timedelta(days=6)
+    assert tracking.import_outcomes(db, path, instant=day)[KEY]["exchange"] == "BSE"
+    assert tracking.import_outcomes(db, path, instant=day)[KEY] == "Unchanged"
+
+
+def test_model_integration_and_no_backdating(db):
+    from conftest import make_history
+    from ipo_intel.ml import train_all
+
+    train_all(make_history(60, 0))
+    assert tracking.record_predictions(db, "pre_open", AT)[KEY] == "Outside checkpoint window"
+    assert tracking.record_predictions(db, "pre_open", AT - timedelta(days=4))[KEY].startswith("Schedule")
+    row = dict(issue_id=KEY, checkpoint="final_subscription", sub_retail=1.3, source="test")
+    tracking.confirm_subscription(db, row, AT)
+    assert tracking.record_predictions(db, "final_subscription", AT)[KEY] == "Recorded"
+    result = tracking.evaluate(db)
+    assert len(result["records"][0]["artifact"]) == 64
+    assert result["records"][0]["status"] == "pending"
+    assert not tracking.evaluate(db, tier="large")["records"]
+    assert not tracking.evaluate(db, end="2026-12-29")["records"]
+    with pytest.raises(ValueError, match="Conflicting"):
+        tracking.confirm_subscription(db, dict(row, sub_retail=2.0), AT)
+
+
+def test_post_listing_predictions_excluded(db):
+    db.execute("INSERT INTO predictions VALUES(?,?,?,?,?,?,?,?,?)",
+               ("late", KEY, "scheduled", "2026-12-30T00:00:00+00:00", "final_subscription",
+                "test", "abc", "small", json.dumps({"listing_date": "2026-12-30"})))
+    assert not tracking.evaluate(db)["records"]

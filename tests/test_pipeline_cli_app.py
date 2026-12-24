@@ -314,3 +314,23 @@ def test_web_app_defaults_to_live_fetch_without_deployment_secret(monkeypatch):
         "23 Oct 2026",
         "28 Oct 2026",
     ]
+
+
+def test_calendar_empty_and_unavailable_are_distinct(monkeypatch):
+    from ipo_intel.fetchers import FetchError
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", lambda self: [])
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    assert not at.exception
+    assert any("No open or upcoming" in i.value for i in at.info)
+    assert at.text_input[0].label == "IPO name"
+
+    def fail(self):
+        raise FetchError("offline")
+
+    monkeypatch.setattr(config, "DB_PATH", config.DATA / "unreachable.db")
+    monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", fail)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    assert not at.exception
+    assert any("calendar unavailable" in i.value for i in at.error)

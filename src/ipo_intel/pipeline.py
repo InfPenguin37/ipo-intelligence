@@ -202,6 +202,11 @@ def run(
     issue: dict | None = None,
 ) -> dict:
     store = Store()
+    if scrape and not issue:
+        from .operations import issues
+        matches = [item for item in issues(store.con) if item["name"].casefold() == name.strip().casefold()]
+        if len(matches) == 1:
+            issue = matches[0]
     if save and overrides:
         save_manual(name, overrides)
     snap = collect(name, scrape=scrape, screener_url=screener_url, overrides=overrides, store=store, issue=issue)
