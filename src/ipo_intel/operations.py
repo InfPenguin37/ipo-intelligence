@@ -218,21 +218,31 @@ def save_subscription(db, item, data, instant, source, confirmation=None):
 CORE_FINANCIALS = {"latest_total_income_cr", "latest_annual_pat_cr", "latest_net_worth_cr"}
 
 
-def financial_refresh_needed(db, item):
+def financial_revision_at(db, issue_id):
+    """Return the latest substantive set of issuer terms observed in the feed."""
+    previous = None
+    revision = None
+    relevant = ("detail_url", "issue_size_cr", "price_band_low", "price_band_high", "ofs_share")
+    for observed, payload in db.execute("""SELECT observed_at,data FROM calendar_observations
+        WHERE issue_id=? ORDER BY julianday(observed_at),observed_at,data""", (issue_id,)):
+        row = json.loads(payload)
+        fingerprint = tuple(row.get(field) for field in relevant)
+        if fingerprint != previous:
+            revision = datetime.fromisoformat(observed)
+            previous = fingerprint
+    return revision
+
+
+def financial_refresh_window(db, item, at):
     latest = db.execute("""SELECT data, observed_at FROM financial_snapshots WHERE issue_id=?
                            ORDER BY julianday(observed_at) DESC LIMIT 1""",
                         (item["issue_id"],)).fetchone()
+    revision = financial_revision_at(db, item["issue_id"])
+    local = at.astimezone(IST)
+    day_start = local.replace(hour=0, minute=0, second=0, microsecond=0)
     if not latest or not all(json.loads(latest[0]).get(field) is not None for field in CORE_FINANCIALS):
-        return True
-    return bool(db.execute("""SELECT 1 FROM calendar_observations previous
-        JOIN calendar_observations current ON current.issue_id=previous.issue_id
-        WHERE current.issue_id=? AND julianday(current.observed_at)>julianday(?)
-          AND julianday(previous.observed_at)<=julianday(?) AND current.data<>previous.data
-          AND previous.observed_at=(SELECT MAX(observed_at) FROM calendar_observations
-               WHERE issue_id=current.issue_id AND julianday(observed_at)<=julianday(?))
-          AND current.observed_at=(SELECT MAX(observed_at) FROM calendar_observations
-               WHERE issue_id=current.issue_id)""",
-                           (item["issue_id"], latest[1], latest[1], latest[1])).fetchone())
+        return max(day_start, revision) if revision else day_start
+    return revision if revision and revision > datetime.fromisoformat(latest[1]) else None
 
 
 def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None, force=False):
@@ -256,16 +266,31 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
         ):
             continue
         if subscriptions:
-            if (calendar.status(item, at) not in ("open", "closing today")
-                    or (issue_ids is None and local.weekday() >= 5)):
-                continue
-            if not config.MONITOR_FROM <= local.strftime("%H:%M") <= config.MONITOR_UNTIL:
-                continue
-            since = local.replace(minute=local.minute // 30 * 30, second=0, microsecond=0)
+            from .collection_evidence import schedule_at
+            from .observation_jobs import slot_floor, subscription_windows
+
+            schedule = schedule_at(db, key, at) if issue_ids is not None else None
+            since = slot_floor(local)
+            if schedule:
+                matching = next((window for window in subscription_windows(schedule)
+                                 if window[1] <= at < window[2]), None)
+                if matching is None:
+                    continue
+                _, _, window_end, _ = matching
+            else:
+                if (not item.get("visible", True) or local.weekday() >= 5
+                        or calendar.status(item, at) not in ("open", "closing today")
+                        or not config.MONITOR_FROM <= local.strftime("%H:%M") < config.MONITOR_UNTIL):
+                    continue
+                window_end = since + timedelta(minutes=30)
         else:
-            if not force and not financial_refresh_needed(db, item):
+            since = financial_refresh_window(db, item, at)
+            if not force and since is None:
                 continue
-            since = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        attempt = db.execute("""SELECT attempted_at,success FROM refresh_log WHERE job=? AND issue_id=?
+                                ORDER BY id DESC LIMIT 1""", (job, key)).fetchone()
+        if attempt and not attempt[1] and at - datetime.fromisoformat(attempt[0]) < timedelta(minutes=5):
+            continue
         if not force and db.execute("""SELECT 1 FROM refresh_log WHERE job=? AND issue_id=?
                          AND success=1 AND julianday(attempted_at)>=julianday(?)""",
                                     (job, key, stamp(since))).fetchone():
@@ -276,6 +301,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             data = fetch(item["name"], url)
             observed = instant or calendar.now()
             if subscriptions:
+                if not since <= observed < window_end:
+                    raise ValueError("Reading arrived after its requested window")
                 save_subscription(db, item, data, observed, url)
             else:
                 values = {k: data[k] for k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS if k in data}

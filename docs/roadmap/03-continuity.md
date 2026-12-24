@@ -16,8 +16,9 @@
 | 3B.3 | Tracking survives calendar expiry | b517501 · 90 tests passed | Calculate applicable windows |
 | 3B.4 | Applicable windows and financial refresh policy | 25e5208 · 14 tracking tests passed | Persist model-independent expectations |
 | 3B.5 | Opportunity coverage and read-only CLI | 6c9c762 · 15 tracking tests passed | Add source-level and field-level quality |
-| 3B.6 | Daily source counts and cross-day anomalies | 92 tests passed | Rehearse lifecycle and upgrades |
-| 3B.7–3B.8 | Pending | Pending | Start 3B.7 |
+| 3B.6 | Daily source counts and cross-day anomalies | 2e7fa74 · 92 tests passed | Rehearse lifecycle and upgrades |
+| 3B.7 | April simulation, six synthetic restore cases, CLI and forecast parity | 101 tests passed | Complete review and handoff |
+| 3B.8 | Pending | Pending | Record review and remaining limits |
 
 ## Historical PR #3 implementation before corrections
 

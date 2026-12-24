@@ -83,7 +83,10 @@ def checkpoint_inputs(db, item, checkpoint, at):
         return None, {}, "Outside checkpoint window"
     stored = frozen_decision(db, item["issue_id"], checkpoint)
     if stored:
-        if bidding_sessions(stored) != bidding_sessions(schedule):
+        if instant(stored.get("cutoff_at")) is None or instant(stored["cutoff_at"]) > at:
+            return None, {}, "Frozen checkpoint is later than current time"
+        if (bidding_sessions(stored) != bidding_sessions(schedule)
+                or stored.get("session_opens") != schedule.get("session_opens")):
             return None, {}, "Frozen checkpoint requires schedule review"
         if not stored.get("decision_digest"):
             return None, {}, "Legacy checkpoint requires review"

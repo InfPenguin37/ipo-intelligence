@@ -1,0 +1,153 @@
+"""Offline lifecycle and additive storage rehearsals."""
+import hashlib
+import json
+import sqlite3
+from datetime import datetime
+
+import pytest
+
+from ipo_intel import calendar, cli, config, operations, tracking
+from ipo_intel.collection_evidence import export_evidence, import_evidence
+from ipo_intel.feature_availability import build_dataset
+from ipo_intel.observation_jobs import observe_once
+from ipo_intel.store import Store
+
+
+def when(day, clock):
+    return datetime.fromisoformat(f"2026-04-{day:02d}T{clock}:00+05:30")
+
+
+def test_april_observation_lifecycle(monkeypatch):
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    monkeypatch.setattr(tracking, "load_models", lambda: None)
+    item = dict(name="Fictional Industries", source_id="50", detail_url="fixture",
+                exchanges="NSE,BSE", opening_date="2026-04-06", closing_date="2026-04-09",
+                listing_date="2026-04-10")
+    key = calendar.identity(item)
+
+    class Source:
+        def __init__(self):
+            self.rows = [item]
+
+        def fetch_active_ipo_schedule(self):
+            return self.rows
+
+        def fetch_financials(self, name, url):
+            return {"latest_annual_pat_cr": -1, "latest_total_income_cr": 42, "latest_net_worth_cr": 23}
+
+        def fetch_subscriptions(self, name, url):
+            return {"sub_retail": 0}
+
+    source = Source()
+    db = Store().con
+    discover = when(6, "07:05")
+    observe_once(db, discover, source)
+    evidence = dict(issue_id=key, source="exchange fixture", revision="one",
+                    published_at=discover.isoformat(), observed_at=discover.isoformat())
+    import_evidence(db, dict(schema_version=1, schedules=[dict(
+        evidence, bid_open=when(6, "10:00").isoformat(),
+        session_opens=[when(day, "10:00").isoformat() for day in (6, 8, 9)],
+        session_closes=[when(day, "17:00").isoformat() for day in (6, 8, 9)],
+    )], observations=[
+        dict(evidence, feature="price_band_high", value=100, basis="published_upper_band"),
+        dict(evidence, feature="issue_size_cr", value=400, basis="offer_terms"),
+    ]), discover)
+    observe_once(db, when(6, "08:30"), source)
+    assert tracking.record_predictions(db, "day_1_close", when(6, "10:30"))[key] == "Outside checkpoint window"
+    observe_once(db, when(6, "10:30"), source)
+    observe_once(db, when(6, "10:35"), source)
+    assert db.execute("SELECT COUNT(*) FROM subscription_snapshots").fetchone()[0] == 1
+    for day, cp in ((6, "day_1_close"), (8, "day_2_close"), (9, "final_subscription")):
+        if day == 9:
+            assert tracking.record_predictions(db, cp, when(day, "11:30"))[key] == "Outside checkpoint window"
+            source.rows = []
+            operations.refresh_calendar(db, force=True, fetcher=source, instant=when(day, "12:00"))
+            assert operations.issues(db) == []
+        at = when(day, "17:30")
+        tracking.confirm_subscription(db, dict(issue_id=key, checkpoint=cp,
+              sub_retail=0, source="exchange fixture", revision=cp, published_at=at.isoformat()), at)
+        observe_once(db, at, source)
+    correction = when(9, "17:45")
+    import_evidence(db, dict(schema_version=1, observations=[dict(
+        evidence, revision="late", published_at=correction.isoformat(), observed_at=correction.isoformat(),
+        feature="price_band_high", basis="published_upper_band", value=103)]), correction)
+    listing = when(10, "10:00")
+    outcome = dict(issue_id=key, listing_date="2026-04-10", exchanges="NSE,BSE",
+                   final_issue_price=98, nse_open=120, bse_open=122, outcome_source="exchange fixture")
+    settled = tracking.record_outcome(db, outcome, listing)
+    assert settled["listing_open_gain_rupees"] == 22
+    assert settled["listing_open_gain_pct"] == pytest.approx(22.44898)
+    tracking.record_outcome(db, dict(outcome, nse_open=121), when(10, "11:00"), correct=True)
+    db.close()
+    with Store().con as restarted:
+        report = observe_once(restarted, when(10, "11:05"), source)
+        assert report["coverage"]["outcome_counts"]["verified"] == 1
+        assert not any(row["date_ist"] == "2026-04-07" and row["job"] == "subscriptions"
+                       for row in report["coverage"]["opportunities"])
+        rows = build_dataset(restarted, export_evidence(restarted), "fixture")["timestamp_verified_historical"]["rows"]
+        assert {row["checkpoint"] for row in rows} == {
+            "pre_open", "day_1_close", "day_2_close", "final_subscription",
+        }
+        assert all(row["features"]["price_band_high"]["value"] == 100 for row in rows)
+        assert restarted.execute("SELECT COUNT(*) FROM collection_decisions").fetchone()[0] == 4
+        assert restarted.execute("SELECT COUNT(*) FROM listing_outcomes").fetchone()[0] == 2
+        assert restarted.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] == 0
+    restarted.close()
+
+
+@pytest.mark.parametrize("fixture", ["empty", "phase1", "phase2", "pr3", "legacy", "settled"])
+def test_additive_upgrade_and_restore(tmp_path, fixture):
+    path = tmp_path / f"{fixture}.db"
+    backup = tmp_path / "before.db"
+    legacy_tables = {"observation_expectations", "expectation_supersessions", "issue_identity_review"}
+    if fixture in {"phase1", "phase2"}:
+        legacy_tables |= {"collection_evidence", "collection_decisions", "calendar_observations"}
+    with sqlite3.connect(path) as original:
+        if fixture != "empty":
+            original.executescript(operations.SCHEMA)
+            for table in sorted(legacy_tables):
+                original.execute(f"DROP TABLE {table}")
+            original.execute("INSERT INTO ipos VALUES ('sample','{}','2026-04-01T00:00:00+00:00',0)")
+            if fixture in {"legacy", "settled"}:
+                original.execute("INSERT INTO collection_decisions VALUES ('sample','pre_open','{}')")
+            if fixture == "settled":
+                original.execute("INSERT INTO predictions VALUES ('immutable','sample','legacy',NULL,NULL,NULL,NULL,NULL,'{}')")
+                for n in (1, 2):
+                    original.execute("INSERT INTO listing_outcomes VALUES (?,'sample',NULL,NULL,NULL,'{}',NULL,98,120,22,22.45)", (n,))
+        original.commit()
+        with sqlite3.connect(backup) as copy:
+            original.backup(copy)
+    original.close()
+
+    def payloads(db):
+        return {name: hashlib.sha256(json.dumps(db.execute(f"SELECT * FROM {name} ORDER BY rowid")
+                    .fetchall()).encode()).hexdigest()
+                for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+    with sqlite3.connect(backup) as before:
+        expected = payloads(before)
+        for _ in range(2):
+            migrated = Store(path).con
+            actual = payloads(migrated)
+            assert {name: actual[name] for name in expected} == expected
+            assert migrated.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            assert not migrated.execute("PRAGMA foreign_key_check").fetchall()
+            migrated.close()
+        with sqlite3.connect(tmp_path / "restored.db") as restored:
+            before.backup(restored)
+            assert payloads(restored) == expected
+        restored.close()
+    before.close()
+
+
+def test_quality_cli_and_export_leave_database_intact(tmp_path):
+    Store().con.close()
+    original = config.DB_PATH.read_bytes()
+    assert cli.main(["observe", "--dry-run"]) == 0
+    assert cli.main(["observation-quality", "--start", "2026-04-01", "--end", "2026-04-30"]) == 0
+    assert cli.main(["observation-quality", "--start", "2026-05-01", "--end", "2026-04-30"]) == 1
+    path = tmp_path / "export.json"
+    assert cli.main(["export-observation-evidence", str(path)]) == 0
+    assert json.loads(path.read_text())["schema_version"] == 2
+    assert cli.main(["export-observation-evidence", str(path)]) == 1
+    assert config.DB_PATH.read_bytes() == original

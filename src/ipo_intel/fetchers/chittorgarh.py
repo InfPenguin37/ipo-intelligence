@@ -423,6 +423,7 @@ class ChittorgarhFetcher(Fetcher):
 
     def __init__(self, http: PoliteSession | None = None):
         self.http = http or PoliteSession()
+        self._detail_cache = {}
 
     def fetch_active_ipo_names(self) -> list[str]:
         html = self.http.get(config.URLS["ipo_list"])
@@ -478,6 +479,8 @@ class ChittorgarhFetcher(Fetcher):
         if url and not detail_url(url):
             raise FetchError("Invalid IPO detail URL")
         html = self.http.get(detail_url(url)) if url else self._page(ipo_name)
+        if url and not include_subscriptions:
+            self._detail_cache[detail_url(url)] = html
         tables = T.read_tables(html)
         out = parse_details(tables)
         out.update(parse_financials(tables))
@@ -491,6 +494,9 @@ class ChittorgarhFetcher(Fetcher):
             raise FetchError("page fetched but no known fields could be parsed; try `ipo probe`")
         return out
 
+    def clear_detail_cache(self):
+        self._detail_cache.clear()
+
     def fetch_financials(self, ipo_name: str, url: str) -> dict:
         return self.fetch(ipo_name, url, include_subscriptions=False)
 
@@ -500,7 +506,7 @@ class ChittorgarhFetcher(Fetcher):
         validated = detail_url(url)
         if not validated:
             raise FetchError("Invalid IPO detail URL")
-        html = self.http.get(validated)
+        html = self._detail_cache.pop(validated, None) or self.http.get(validated)
         link = find_subscription_url(html, ipo_name)
         return parse_subscription(T.read_tables(self.http.get(link) if link else html))
 

@@ -1,15 +1,15 @@
 """Plan and run a single local collection cycle without a prediction model."""
 from collections import Counter, defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 import json
-from datetime import date, datetime, time
 
 from . import calendar, config
 from .checkpoints import CHECKPOINTS, bidding_sessions, decision_digest, instant
 from .collection_evidence import checkpoint_inputs, freeze_decision, records, schedule_at
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import tracked_issues, financial_refresh_needed, refresh_calendar, refresh_details, stamp
+from .operations import (CORE_FINANCIALS, financial_refresh_window, refresh_calendar,
+                         refresh_details, stamp, tracked_issues)
 
 
 def latest_attempt(db, job, key=""):
@@ -116,11 +116,12 @@ def plan_jobs(db, at):
             continue
         schedule = schedule_at(db, key, at)
         if item.get("detail_url") and (item["visible"] or schedule):
-            state, reason = job_state(latest_attempt(db, "financials", key), day_start, at)
-            if state != "disabled" and not financial_refresh_needed(db, item):
+            window = financial_refresh_window(db, item, at)
+            state, reason = job_state(latest_attempt(db, "financials", key), window or day_start, at)
+            if state != "disabled" and window is None:
                 state, reason = "skipped", "Complete financials without a material revision"
-            add("financials", key, state, reason, day_start)
-        if status in ("open", "closing today") and item.get("detail_url") and (item["visible"] or schedule):
+            add("financials", key, state, reason, window)
+        if (schedule or status in ("open", "closing today")) and item.get("detail_url") and (item["visible"] or schedule):
             windows = list(subscription_windows(schedule)) if schedule else []
             current = next((row for row in windows if row[1] <= at < row[2]), None)
             fallback = (not schedule and item["visible"] and local.weekday() < 5
@@ -172,16 +173,21 @@ def reconcile_expectations(db, at):
         first = revisions[0][0] if revisions else instant(item["observed_at"])
         schedule_dates = {instant(r["ingested_at"]) for r in records(db, key, "schedule")}
         boundaries = sorted(value for value in {first, *schedule_dates, *(when for when, _ in revisions)}
-                            if first <= value <= at)
-        for index, begin in enumerate(boundaries):
-            end = boundaries[index + 1] if index + 1 < len(boundaries) else None
+                            if value is not None and first <= value <= at)
+        inactive = {"withdrawn", "postponed", "suspended", "listed"}
+        segments = []
+        for begin in boundaries:
             schedule = schedule_at(db, key, begin)
             snapshot = next((json.loads(payload) for when, payload in reversed(revisions)
                              if when <= begin), item)
-            if not schedule or snapshot.get("source_status") in ("withdrawn", "postponed", "suspended", "listed"):
+            state = (schedule, snapshot.get("listing_date"), snapshot.get("source_status") in inactive)
+            if not segments or state != segments[-1][1]:
+                segments.append((begin, state))
+        for index, (begin, (schedule, listing_date, blocked)) in enumerate(segments):
+            end = segments[index + 1][0] if index + 1 < len(segments) else None
+            if not schedule or blocked:
                 continue
-            listing_date = snapshot.get("listing_date")
-            schedule_key = decision_digest(schedule)
+            schedule_key = decision_digest(dict(schedule, effective_from=stamp(begin), listing_date=listing_date))
             windows = [("subscriptions", slot, start, stop, "verified" if valid else "inferred")
                        for slot, start, stop, valid in subscription_windows(schedule)]
             if listing_date:
@@ -194,13 +200,8 @@ def reconcile_expectations(db, at):
                 db.execute("""INSERT OR IGNORE INTO observation_expectations VALUES (?,?,?,?,?,?,?,?,?)""",
                            (*signature, stamp(start), stamp(stop), stamp(begin), stamp(at), basis))
                 if end and end < stop:
-                    successor = schedule_at(db, key, end)
-                    next_snapshot = next((json.loads(payload) for when, payload in reversed(revisions)
-                                          if when <= end), item)
-                    if successor != schedule or next_snapshot.get("listing_date") != listing_date or (
-                            next_snapshot.get("source_status") in ("withdrawn", "postponed", "suspended", "listed")):
-                        db.execute("INSERT OR IGNORE INTO expectation_supersessions VALUES (?,?,?,?,?)",
-                                   (*signature, stamp(end)))
+                    db.execute("INSERT OR IGNORE INTO expectation_supersessions VALUES (?,?,?,?,?)",
+                               (*signature, stamp(end)))
 
 
 def coverage_report(db, at, start=None, end=None):
@@ -241,7 +242,15 @@ def coverage_report(db, at, start=None, end=None):
         numerator = bucket["received" if job == "subscriptions" else "forecasts"]
         summary[job] = dict(bucket, eligible=total, coverage=numerator / total if total else None)
     outcomes = []
+    unresolved = []
     for item in tracked_issues(db):
+        key = item["issue_id"]
+        lifecycle = calendar.status(item, at)
+        if lifecycle in ("suspended", "withdrawn", "postponed"):
+            unresolved.append(dict(issue_id=key, reason=f"issue_{lifecycle}"))
+        elif lifecycle != "listed" and not schedule_at(db, key, at):
+            reason = "ambiguous_schedule" if records(db, key, "schedule") else "missing_schedule"
+            unresolved.append(dict(issue_id=key, reason=reason))
         listing = item.get("listing_date")
         if not listing or item.get("source_status") in ("withdrawn", "postponed", "suspended"):
             continue
@@ -266,7 +275,7 @@ def coverage_report(db, at, start=None, end=None):
             continue
         evaluation_total += 1
         evaluation_verified += revision is not None
-    return dict(discovery_coverage=None, opportunity_counts=summary, opportunities=values,
+    return dict(discovery_coverage=None, opportunity_counts=summary, opportunities=values, unresolved=unresolved,
                 outcome_counts=dict(due=len(outcomes), verified=verified,
                                     coverage=verified / len(outcomes) if outcomes else None),
                 outcomes=outcomes, evaluation_counts=dict(forecasts=evaluation_total,
@@ -295,8 +304,8 @@ def daily_source_quality(db, opportunities, start=None, end=None):
         result = bucket(day, row["issue_id"], "subscriptions", "Chittorgarh")
         result["expected"] += 1
         result["missing_windows"] += row["reason"] == "missed_window"
-    for job, key, attempted, source, success, message in db.execute("""
-            SELECT job,issue_id,attempted_at,source,success,message FROM refresh_log
+    for job, key, attempted, success, message in db.execute("""
+            SELECT job,issue_id,attempted_at,success,message FROM refresh_log
             WHERE job IN ('calendar','financials','subscriptions','outcomes') ORDER BY id"""):
         when = instant(attempted)
         if not when or not in_range(day := when.astimezone(calendar.IST).date()):
@@ -312,6 +321,16 @@ def daily_source_quality(db, opportunities, start=None, end=None):
             result["last_success"] = max(result["last_success"] or stamp(when), stamp(when))
             if job != "subscriptions":
                 result["received"] += 1
+    for key, observed, payload in db.execute("""SELECT issue_id,observed_at,data FROM financial_snapshots
+                                               ORDER BY issue_id,julianday(observed_at)"""):
+        day = instant(observed).astimezone(calendar.IST).date()
+        if not in_range(day):
+            continue
+        result = bucket(day, key, "financials", "Chittorgarh")
+        values = json.loads(payload)
+        for field in sorted(CORE_FINANCIALS | values.keys()):
+            field_count = result["fields"].setdefault(field, dict(received=0, missing=0))
+            field_count["received" if values.get(field) is not None else "missing"] += 1
     previous = {}
     rows = db.execute("""SELECT issue_id,window,observed_at,data FROM subscription_snapshots
                          WHERE confirmation IS NULL ORDER BY issue_id,julianday(observed_at),window""")
@@ -366,6 +385,8 @@ def observe_once(db, at=None, fetcher=None):
     results = {}
     if config.scrapers_enabled():
         fetcher = fetcher or ChittorgarhFetcher()
+        if isinstance(fetcher, ChittorgarhFetcher):
+            fetcher.clear_detail_cache()
         if scheduled[0]["status"] in ("due", "overdue"):
             results["calendar"] = refresh_calendar(db, fetcher=fetcher, instant=at if injected_clock else None)
             at = at if injected_clock else calendar.now()
@@ -381,6 +402,8 @@ def observe_once(db, at=None, fetcher=None):
                              if row["job"] == job and row["status"] in ("due", "overdue")}
                 results[job] = refresh_details(db, job == "subscriptions", fetcher,
                                                at if injected_clock else None, issue_ids=keys)
+        if isinstance(fetcher, ChittorgarhFetcher):
+            fetcher.clear_detail_cache()
         at = at if injected_clock else calendar.now()
         with db:
             for item in tracked_issues(db):

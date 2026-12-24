@@ -343,3 +343,24 @@ def test_source_report_distinguishes_decreases_missing_and_zero(db):
     }
     assert report["sources"][0]["fields"]["sub_nii"] == {"received": 1, "missing": 0}
     assert report == daily_source_quality(db, [], (AT + timedelta(days=1)).date())
+
+
+def test_forecast_references_frozen_decision_and_requires_model_at_cutoff(db, monkeypatch):
+    from ipo_intel.collection_evidence import checkpoint_inputs, freeze_decision
+
+    cp = "final_subscription"
+    tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint=cp, source="exchange",
+                                           sub_retail=1, **CONFIRMATION), AT)
+    decision, _, _ = checkpoint_inputs(db, dict(ITEM, issue_id=KEY), cp, AT)
+    freeze_decision(db, decision)
+    model = dict(artifact_id="fixture", cutoff=5000, feature_contract="fixture")
+    monkeypatch.setattr(tracking, "load_models", lambda: model)
+    monkeypatch.setattr(tracking, "predict_one", lambda models, values: dict(tier="small", q50=5))
+    later = AT + timedelta(seconds=1)
+    assert tracking.record_predictions(db, cp, later)[KEY] == "Model availability at cutoff unproven"
+    model["available_at"] = AT.isoformat()
+    assert tracking.record_predictions(db, cp, later)[KEY] == "Recorded"
+    payload, at = db.execute("SELECT payload,forecasted_at FROM predictions").fetchone()
+    assert json.loads(payload)["decision_digest"] == decision["decision_digest"]
+    assert json.loads(payload)["provenance"] == decision["features"]
+    assert datetime.fromisoformat(at) == later
