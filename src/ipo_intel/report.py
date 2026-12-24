@@ -9,48 +9,19 @@ def to_text(rep: dict) -> str:
     for w in rep["warnings"]:
         L.append(f"! {w}")
 
-    L.append("\nSHORT TERM (listing and the first weeks)")
+    L.append("\nSHORT TERM (listing open)")
     if rep["missing_short_term"]:
         L.append(f"  Cannot estimate yet. Missing: {', '.join(rep['missing_short_term'])}")
-        L.append("  Provide them with --set key=value (e.g. --set gmp_latest=221).")
+        L.append("  Provide them with --set key=value (e.g. --set issue_size_cr=2500).")
+    elif rep.get("ml"):
+        m = rep["ml"]
+        L.append(
+            f"  Listing-open estimate ({m['tier']}): {m['q50']:+.1f}% "
+            f"(q10 to q90: {m['q10']:+.1f}% to {m['q90']:+.1f}%)"
+        )
+        L.append(f"  {rep['basis']}  ->  {rep['short_verdict']}")
     else:
-        gmp = rep["gmp_explanation"]
-        L.append(
-            f"  GMP-implied return:     {rep['gmp_pct']:+.1f}% "
-            f"(₹{gmp['gmp_rupees']:,.2f} premium / ₹{gmp['offer_price_rupees']:,.2f} offer price; "
-            "unofficial indicator, not a forecast)"
-        )
-        if rep.get("gmp_latest_observed_at"):
-            L.append(f"    Latest GMP observation time: {rep['gmp_latest_observed_at']}")
-        factors = rep["heuristic_breakdown"]
-        L.append(f"  Rule-based heuristic:   {rep['heuristic_gain']:+.1f}%")
-        L.append(
-            "    Formula: GMP-implied return × "
-            f"issue-size factor {factors['size_factor']:.0%} × "
-            f"retail-demand factor {factors['demand_factor']:.0%} × "
-            f"GMP-trend factor {factors['trend_factor']:.0%}."
-        )
-        if not rep["heuristic_retail_assumed"]:
-            L.append(
-                f"    Retail factor uses reported subscription of "
-                f"{rep['heuristic_retail_used']:g}×."
-            )
-        else:
-            L.append("    Retail factor assumes 1.5× subscription because the live retail figure is unavailable.")
-        if factors["surge_adjustment"]:
-            L.append("    Rising-GMP adjustment increased the issue-size factor.")
-        if rep["heuristic_gmp_open"] is None:
-            L.append("    No opening GMP was available; the heuristic uses a neutral trend factor.")
-        if rep.get("ml"):
-            m = rep["ml"]
-            L.append(f"  ML estimate ({m['tier']}):    {m['q50']:+.1f}%  (80% band {m['q10']:+.1f}% to {m['q90']:+.1f}%)")
-        elif rep.get("ml_status"):
-            L.append(f"  ML status: {rep['ml_status']}")
-        L.append(f"  Headline ({rep['basis']}): {rep['headline_gain']:+.1f}%  ->  {rep['short_verdict']}")
-        for s in rep.get("scenarios", []):
-            L.append(f"    {s['scenario']:<55} {s['est_gain_pct']:+5.1f}%  {s['call']}")
-        for n in rep["notes"]:
-            L.append(f"  Note: {n}")
+        L.append(f"  {rep['ml_status']}")
 
     L.append("\nLONG TERM (1-3 years)")
     lt = rep.get("long_term")

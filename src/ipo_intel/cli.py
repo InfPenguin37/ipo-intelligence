@@ -15,7 +15,6 @@ from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
 from .fetchers.tables import read_tables
 from .history_import import prepare_investorgain_import, prepare_kaggle_import
 from .ml import train_all
-from .scoring import backtest
 from .store import HISTORY_COLUMNS, Store
 
 
@@ -41,8 +40,10 @@ def _cmd_watch(a) -> int:
             stamp = time.strftime("%H:%M:%S")
             if rep["missing_short_term"]:
                 print(f"[{stamp}] missing {rep['missing_short_term']}; {rep['warnings']}")
+            elif rep.get("headline_gain") is None:
+                print(f"[{stamp}] {rep.get('ml_status') or 'no compatible listing model is available'}")
             else:
-                print(f"[{stamp}] latest GMP-implied return {rep['gmp_pct']:+.1f}%  headline {rep['headline_gain']:+.1f}%  {rep['short_verdict']}")
+                print(f"[{stamp}] headline {rep['headline_gain']:+.1f}%  {rep['short_verdict']}")
             time.sleep(a.every * 60)
     except KeyboardInterrupt:
         return 0
@@ -63,8 +64,12 @@ def _cmd_collect_history(a) -> int:
 
 def _cmd_import_csv(a) -> int:
     df = pd.read_csv(a.path)
-    if "name" not in df or "listing_gain_pct" not in df:
-        print(f"error: CSV needs at least 'name' and 'listing_gain_pct'. Known columns: {', '.join(HISTORY_COLUMNS)}", file=sys.stderr)
+    if "name" not in df or not {"listing_gain_pct", "listing_open_gain_pct"}.intersection(df.columns):
+        print(
+            "error: CSV needs 'name' and an opening or reported gain column. "
+            f"Known columns: {', '.join(HISTORY_COLUMNS)}",
+            file=sys.stderr,
+        )
         return 2
     df["source"] = df.get("source", f"csv:{Path(a.path).name}")
     print(f"Imported {Store().upsert_history(df)} rows.")
@@ -82,7 +87,7 @@ def _cmd_import_excel(a) -> int:
     return 0
 
 
-def _cmd_import_gmp_csv(a) -> int:
+def _cmd_import_investorgain(a) -> int:
     store = Store()
     imported = prepare_investorgain_import(a.path, store.load_history())
     store.upsert_history(imported.rows)
@@ -99,14 +104,6 @@ def _cmd_train(a) -> int:
         print("History table is empty. Run `ipo collect-history` or `ipo import-csv <file>` first.", file=sys.stderr)
         return 1
     print(json.dumps(train_all(hist), indent=2, default=str))
-    return 0
-
-
-def _cmd_backtest(a) -> int:
-    rows, mae = backtest.run()
-    print(pd.DataFrame(rows).to_string(index=False))
-    print("\nMean absolute error (percentage points):", mae)
-    print("Parameters were set knowing these outcomes: a sanity check, not out-of-sample validation.")
     return 0
 
 
@@ -144,7 +141,7 @@ def main(argv=None) -> int:
     r.add_argument("--json", action="store_true")
     r.set_defaults(fn=_cmd_run)
 
-    w = sub.add_parser("watch", help="refresh live GMP and re-analyse on a timer")
+    w = sub.add_parser("watch", help="refresh live IPO data and re-analyse on a timer")
     w.add_argument("name")
     w.add_argument("--every", type=float, default=60, help="minutes between refreshes")
     w.set_defaults(fn=_cmd_watch)
@@ -162,12 +159,11 @@ def main(argv=None) -> int:
     x.add_argument("path")
     x.set_defaults(fn=_cmd_import_excel)
 
-    g = sub.add_parser("import-gmp-csv", help="merge an InvestorGain GMP tracker CSV")
-    g.add_argument("path")
-    g.set_defaults(fn=_cmd_import_gmp_csv)
+    tracker = sub.add_parser("import-investorgain-csv", help="merge InvestorGain listing outcomes")
+    tracker.add_argument("path")
+    tracker.set_defaults(fn=_cmd_import_investorgain)
 
     sub.add_parser("train", help="train ML models and print walk-forward results").set_defaults(fn=_cmd_train)
-    sub.add_parser("backtest", help="rule-based estimator on the seed cases").set_defaults(fn=_cmd_backtest)
 
     pr = sub.add_parser("probe", help="show the tables found at a URL (to debug scrapers)")
     pr.add_argument("url")

@@ -1,12 +1,13 @@
 """Standard field names and a snapshot object that remembers where every value came from."""
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-TEXT_KEYS = {"structure", "listing_date", "gmp_latest_observed_at"}
+TEXT_KEYS = {"structure", "listing_date"}
 BOOL_KEYS = {"tariff_hike_dependent"}
 
 MARKET_KEYS = [
@@ -14,10 +15,6 @@ MARKET_KEYS = [
     "price_band_high",
     "structure",  # "OFS", "Fresh" or "Mixed"
     "ofs_share",  # 0..1 share of the issue that is offer-for-sale
-    "gmp_open",
-    "gmp_peak",
-    "gmp_latest",  # latest observed GMP; not necessarily the final pre-listing value
-    "gmp_final",  # GMP observed on the final day before listing
     "sub_overall",
     "sub_qib",
     "sub_nii",
@@ -57,11 +54,9 @@ FUNDAMENTAL_CONTEXT_KEYS = [
     "chittorgarh_net_proceeds_cr",
     "ipowatch_debt_repayment_cr",
     "ipowatch_no_listed_peers",
-    "gmp_latest_observed_at",
-    "gmp_final_observed_at",
 ]
 ALL_KEYS = MARKET_KEYS + FUNDAMENTAL_KEYS
-REQUIRED_FOR_SHORT_TERM = ["issue_size_cr", "price_band_high", "gmp_latest"]
+REQUIRED_FOR_SHORT_TERM = ["issue_size_cr", "price_band_high"]
 
 
 def now_iso() -> str:
@@ -93,7 +88,7 @@ class Snapshot:
         self.warnings: list[str] = []
 
     def set(self, key: str, value: Any, source: str, overwrite: bool = False) -> None:
-        if value is None:
+        if value is None or key not in ALL_KEYS + FUNDAMENTAL_CONTEXT_KEYS:
             return
         if isinstance(value, float) and value != value:  # NaN
             return
@@ -109,14 +104,12 @@ class Snapshot:
         return {k: d.value for k, d in self.data.items()}
 
     def missing_short_term(self) -> list[str]:
-        missing = [
-            key
-            for key in REQUIRED_FOR_SHORT_TERM
-            if key != "gmp_latest" and key not in self.data
+        return [
+            key for key in REQUIRED_FOR_SHORT_TERM
+            if not isinstance(self.get(key), (int, float))
+            or not math.isfinite(self.get(key))
+            or self.get(key) <= 0
         ]
-        if "gmp_latest" not in self.data and "gmp_final" not in self.data:
-            missing.append("gmp_latest")
-        return missing
 
     def provenance(self) -> list[dict[str, Any]]:
         order = {k: i for i, k in enumerate(ALL_KEYS + FUNDAMENTAL_CONTEXT_KEYS)}

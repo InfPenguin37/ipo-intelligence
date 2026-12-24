@@ -19,12 +19,6 @@ _KAGGLE_COLUMNS = {
     "total": "sub_overall",
     "offerprice": "price_band_high",
     "listinggain": "listing_gain_pct",
-    "gmpopen": "gmp_open",
-    "gmppeak": "gmp_peak",
-    "gmpfinal": "gmp_final",
-    "finalgmp": "gmp_final",
-    "gmp": "gmp_final",
-    "gmpfinalobservedat": "gmp_final_observed_at",
     "listprice": "listing_open_price",
     "listingclose": "listing_close_price",
     "listingdayclose": "listing_close_price",
@@ -37,9 +31,6 @@ _NUMERIC = {
     "sub_retail",
     "sub_overall",
     "listing_gain_pct",
-    "gmp_open",
-    "gmp_peak",
-    "gmp_final",
     "listing_open_price",
     "listing_close_price",
     "listing_open_gain_pct",
@@ -121,10 +112,6 @@ def map_kaggle_workbook(workbook: pd.DataFrame, source: str) -> pd.DataFrame:
     mapped["listing_gain_basis"] = mapped["listing_open_gain_pct"].map(
         lambda value: "opening_price_return" if pd.notna(value) else "source_defined_ambiguous"
     )
-    if "gmp_final_observed_at" in mapped:
-        mapped["gmp_final_observed_at"] = pd.to_datetime(
-            mapped["gmp_final_observed_at"], errors="coerce", utc=True
-        ).map(lambda value: value.isoformat() if pd.notna(value) else None)
     mapped["source"] = source
     return mapped.reindex(columns=HISTORY_COLUMNS)
 
@@ -142,7 +129,11 @@ def _percent_in_parens(value: object) -> float | None:
 
 
 def map_investorgain_csv(csv: pd.DataFrame, source: str) -> pd.DataFrame:
-    """Map InvestorGain's exported tracker columns to the training-history schema."""
+    """Map InvestorGain's exported outcome tracker into the training-history schema.
+
+    The export may include unrelated columns; only IPO details, subscription, and
+    listing outcomes are imported.
+    """
     columns = {_column_key(column): column for column in csv.columns}
     required_headers = {
         "name": "ipo",
@@ -150,7 +141,6 @@ def map_investorgain_csv(csv: pd.DataFrame, source: str) -> pd.DataFrame:
         "issue_size_cr": "size",
         "price_band_high": "price",
         "listing_gain_pct": "listingprice",
-        "gmp_final": "gmp",
     }
     missing = [header for header in required_headers.values() if header not in columns]
     if missing:
@@ -182,7 +172,6 @@ def map_investorgain_csv(csv: pd.DataFrame, source: str) -> pd.DataFrame:
             "sub_overall": csv[columns["sub"]].map(_first_number)
             if "sub" in columns
             else None,
-            "gmp_final": csv[columns["gmp"]].map(_first_number),
             "listing_gain_pct": open_gain,
             "listing_open_price": open_price,
             "listing_close_price": close_price,

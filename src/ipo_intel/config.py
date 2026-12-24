@@ -10,7 +10,6 @@ DB_PATH = DATA / "ipo.db"
 RAW_DIR = DATA / "raw"
 MANUAL_DIR = DATA / "manual"
 MODELS_DIR = DATA / "models"
-PRETRAINED_MODELS_PATH = Path(__file__).with_name("pretrained_models.joblib")
 SEED_PATH = ROOT / "seed" / "ipo_cases.json"
 FORECAST_LEDGER_PATH = Path(
     os.environ.get("IPO_FORECAST_LEDGER_PATH", ROOT / "research" / "forecast_ledger.csv")
@@ -27,7 +26,7 @@ MIN_REQUEST_DELAY_S = float(os.environ.get("IPO_REQUEST_DELAY_S", "2.5"))
 # Source URLs. Chittorgarh's performance tracker endpoint returns JSON by calendar year;
 # override IPO_PERF_URL if its endpoint changes.
 URLS = {
-    "gmp": os.environ.get("IPO_GMP_URL", "https://ipowatch.in/ipo-grey-market-premium-latest-ipo-gmp/"),
+    "ipowatch": "https://ipowatch.in/ipo-calendar/",
     "ipo_list": os.environ.get(
         "IPO_LIST_URL",
         "https://www.chittorgarh.com/report/ipo-in-india-list-main-board-sme/82/mainboard/",

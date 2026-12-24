@@ -20,19 +20,12 @@ FORECAST_COLUMNS = [
     "offer_price",
     "structure",
     "ofs_share",
-    "gmp_open",
-    "gmp_peak",
-    "gmp_latest",
-    "gmp_final",
-    "gmp_latest_observed_at",
-    "gmp_final_observed_at",
     "sub_overall",
     "sub_qib",
     "sub_nii",
     "sub_retail",
     "predicted_open_gain_pct",
     "prediction_basis",
-    "heuristic_gain_pct",
     "ml_tier",
     "ml_training_rows",
     "ml_q10",
@@ -48,12 +41,28 @@ FORECAST_COLUMNS = [
     "outcome_recorded_at_utc",
 ]
 
+# Only values used to make a current forecast are recorded in new rows. Keeping
+# this list explicit also prevents a legacy provenance payload from being copied
+# into a new ledger row.
+FORECAST_INPUT_FIELDS = frozenset(
+    {
+        "listing_date",
+        "issue_size_cr",
+        "price_band_high",
+        "structure",
+        "ofs_share",
+        "sub_overall",
+        "sub_qib",
+        "sub_nii",
+        "sub_retail",
+    }
+)
+
 DISPLAY_COLUMNS = [
     "forecasted_at_utc",
     "ipo_name",
     "listing_date",
     "predicted_open_gain_pct",
-    "heuristic_gain_pct",
     "ml_q10",
     "ml_q50",
     "ml_q90",
@@ -65,6 +74,32 @@ OUTCOME_PRICE_COLUMNS = (
     ("actual_listing_open_price", "actual_listing_open_gain_pct"),
     ("actual_listing_close_price", "actual_listing_close_gain_pct"),
 )
+OUTCOME_COLUMNS = {
+    "actual_listing_open_price",
+    "actual_listing_open_gain_pct",
+    "actual_listing_close_price",
+    "actual_listing_close_gain_pct",
+    "outcome_source",
+    "outcome_recorded_at_utc",
+}
+
+
+def _read_ledger(path: Path) -> pd.DataFrame:
+    """Read an existing ledger without discarding retired columns.
+
+    Earlier ledger files may contain retired forecast inputs. They remain on
+    disk so appending a current forecast or importing outcomes never destroys a
+    historical record. Public reads return the active schema below.
+    """
+    if not path.exists():
+        return pd.DataFrame(columns=FORECAST_COLUMNS)
+    frame = pd.read_csv(path, dtype={"forecast_id": str})
+    if "forecast_id" not in frame:
+        raise ValueError("Forecast ledger is missing the forecast_id column.")
+    for column in FORECAST_COLUMNS:
+        if column not in frame:
+            frame[column] = None
+    return frame
 
 
 def _ledger_path(path: Path | str | None) -> Path:
@@ -90,6 +125,7 @@ def build_forecast_record(report: dict) -> dict:
             "fetched_at": row["fetched_at"],
         }
         for row in report.get("provenance", [])
+        if row["field"] in FORECAST_INPUT_FIELDS
     }
     inputs = {field: item["value"] for field, item in provenance.items()}
     forecasted_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -115,19 +151,12 @@ def build_forecast_record(report: dict) -> dict:
         "offer_price": inputs.get("price_band_high"),
         "structure": inputs.get("structure"),
         "ofs_share": inputs.get("ofs_share"),
-        "gmp_open": inputs.get("gmp_open"),
-        "gmp_peak": inputs.get("gmp_peak"),
-        "gmp_latest": inputs.get("gmp_latest"),
-        "gmp_final": inputs.get("gmp_final"),
-        "gmp_latest_observed_at": inputs.get("gmp_latest_observed_at"),
-        "gmp_final_observed_at": inputs.get("gmp_final_observed_at"),
         "sub_overall": inputs.get("sub_overall"),
         "sub_qib": inputs.get("sub_qib"),
         "sub_nii": inputs.get("sub_nii"),
         "sub_retail": inputs.get("sub_retail"),
         "predicted_open_gain_pct": report["headline_gain"],
         "prediction_basis": report.get("basis"),
-        "heuristic_gain_pct": report.get("heuristic_gain"),
         "ml_tier": ml.get("tier"),
         "ml_training_rows": ml.get("n_train"),
         "ml_q10": ml.get("q10"),
@@ -141,24 +170,30 @@ def build_forecast_record(report: dict) -> dict:
 
 def load_forecasts(path: Path | str | None = None) -> pd.DataFrame:
     ledger_path = _ledger_path(path)
-    if not ledger_path.exists():
-        return pd.DataFrame(columns=FORECAST_COLUMNS)
-    frame = pd.read_csv(ledger_path)
-    missing = set(FORECAST_COLUMNS) - set(frame.columns)
-    if missing:
-        raise ValueError(f"Forecast ledger is missing columns: {', '.join(sorted(missing))}")
-    return frame[FORECAST_COLUMNS]
+    frame = _read_ledger(ledger_path)
+    active = frame[FORECAST_COLUMNS].copy()
+    active["inputs_and_sources_json"] = active["inputs_and_sources_json"].map(_active_provenance)
+    return active
+
+
+def _active_provenance(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        inputs = json.loads(value)
+    except ValueError:
+        return None
+    if not isinstance(inputs, dict):
+        return None
+    return json.dumps({key: item for key, item in inputs.items() if key in FORECAST_INPUT_FIELDS})
 
 
 def append_forecast(report: dict, path: Path | str | None = None) -> dict:
     ledger_path = _ledger_path(path)
     record = build_forecast_record(report)
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    if ledger_path.exists():
-        frame = load_forecasts(ledger_path)
-        frame.loc[len(frame)] = record
-    else:
-        frame = pd.DataFrame([record], columns=FORECAST_COLUMNS)
+    frame = _read_ledger(ledger_path)
+    frame.loc[len(frame)] = record
     frame.to_csv(ledger_path, index=False)
     return record
 
@@ -179,20 +214,27 @@ def merge_uploaded_forecasts(
         raise ValueError(f"Uploaded CSV is missing columns: {', '.join(sorted(missing))}")
 
     ledger_path = _ledger_path(path)
-    existing = load_forecasts(ledger_path)
-    imported = uploaded[FORECAST_COLUMNS].copy()
+    existing = _read_ledger(ledger_path)
+    imported = uploaded.copy()
+
+    # Preserve historical extension columns from either file. Retired fields
+    # are not returned by load_forecasts() or added to new records, but an
+    # outcome import must not erase them from existing history.
+    all_columns = list(dict.fromkeys([*existing.columns, *imported.columns, *FORECAST_COLUMNS]))
+    existing = existing.reindex(columns=all_columns)
+    imported = imported.reindex(columns=all_columns)
     combined = existing.set_index("forecast_id").astype(object)
     for _, row in imported.iterrows():
         forecast_id = str(row["forecast_id"])
         values = row.drop(labels="forecast_id")
         if forecast_id in combined.index:
             for column, value in values.items():
-                if pd.notna(value):
+                if column in OUTCOME_COLUMNS and pd.notna(value):
                     combined.loc[forecast_id, column] = value
         else:
             combined.loc[forecast_id, values.index] = values
 
-    result = combined.reset_index().reindex(columns=FORECAST_COLUMNS)
+    result = combined.reset_index().reindex(columns=all_columns)
     for price_column, gain_column in OUTCOME_PRICE_COLUMNS:
         prices = pd.to_numeric(result[price_column], errors="coerce")
         offer_prices = pd.to_numeric(result["offer_price"], errors="coerce")
@@ -201,4 +243,4 @@ def merge_uploaded_forecasts(
 
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
     result.to_csv(ledger_path, index=False)
-    return result
+    return load_forecasts(ledger_path)

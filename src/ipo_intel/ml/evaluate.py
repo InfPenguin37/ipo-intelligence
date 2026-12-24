@@ -1,82 +1,69 @@
-"""Honest evaluation: walk-forward for the small tier, leave-one-out for the large tier.
-
-Every model is compared with two baselines: the raw GMP and the rule-based heuristic.
-"""
+"""Time-ordered evaluation for the offer-and-subscription models."""
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
-from .estimators import LargeModel, SmallModel
+from .estimators import QuantileModel
 from .features import build_features
 from .targets import TRAINING_TARGET
 
 
-def _mae(a, b) -> float:
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    m = ~(np.isnan(a) | np.isnan(b))
-    return float(np.mean(np.abs(a[m] - b[m]))) if m.any() else float("nan")
+def _mae(actual, predicted) -> float:
+    actual, predicted = np.asarray(actual, float), np.asarray(predicted, float)
+    usable = ~(np.isnan(actual) | np.isnan(predicted))
+    return float(np.mean(np.abs(actual[usable] - predicted[usable]))) if usable.any() else float("nan")
 
 
-def _sign_acc(actual, pred) -> float:
-    a, p = np.asarray(actual, float), np.asarray(pred, float)
-    m = ~(np.isnan(a) | np.isnan(p))
-    return float(np.mean((a[m] > 0) == (p[m] > 0))) if m.any() else float("nan")
+def _sign_acc(actual, predicted) -> float:
+    actual, predicted = np.asarray(actual, float), np.asarray(predicted, float)
+    usable = ~(np.isnan(actual) | np.isnan(predicted))
+    return float(np.mean((actual[usable] > 0) == (predicted[usable] > 0))) if usable.any() else float("nan")
 
 
-def walk_forward_small(df: pd.DataFrame, min_train: int = 60, step: int = 10) -> pd.DataFrame:
-    """Train on the past, predict the next `step` IPOs, repeat. Needs a listing_date column."""
+def walk_forward_tier(df: pd.DataFrame, min_train: int = 60, step: int = 10) -> pd.DataFrame:
+    """Train on earlier listings and predict subsequent batches for one size tier."""
     d = df.dropna(subset=[TRAINING_TARGET]).copy()
-    d["_date"] = pd.to_datetime(d["listing_date"], errors="coerce")
-    d = d.sort_values("_date").reset_index(drop=True)
+    if "listing_date" not in d:
+        return pd.DataFrame()
+    d["_date"] = pd.to_datetime(d["listing_date"], format="mixed", errors="coerce", utc=True).dt.normalize()
+    d = d.dropna(subset=["_date"]).sort_values("_date").reset_index(drop=True)
     X = build_features(d)
-    y = pd.to_numeric(d[TRAINING_TARGET])
+    y = pd.to_numeric(d[TRAINING_TARGET], errors="coerce")
     parts = []
-    for start in range(min_train, len(d), step):
-        tr, te = slice(0, start), slice(start, min(start + step, len(d)))
-        pred = SmallModel().fit(X.iloc[tr], y.iloc[tr]).predict(X.iloc[te])
-        pred["actual"] = y.iloc[te].to_numpy()
-        pred["raw_gmp"] = X["gmp_pct"].iloc[te].to_numpy()
-        pred["heuristic"] = X["heuristic"].iloc[te].to_numpy()
-        pred["name"] = d["name"].iloc[te].to_numpy()
+    boundaries = [*d.index[~d["_date"].duplicated()], len(d)]
+    start = next(index for index in boundaries if index >= min(min_train, len(d)))
+    while start < len(d):
+        end = next(index for index in boundaries if index >= min(start + step, len(d)))
+        train_slice, test_slice = slice(0, start), slice(start, end)
+        pred = QuantileModel().fit(X.iloc[train_slice], y.iloc[train_slice]).predict(X.iloc[test_slice])
+        pred["actual"] = y.iloc[test_slice].to_numpy()
+        pred["historical_median"] = float(y.iloc[train_slice].median())
+        pred["name"] = d.get("name", pd.Series(index=d.index, dtype=object)).iloc[test_slice].to_numpy()
         parts.append(pred)
+        start = end
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
 
 
-def loo_large(df: pd.DataFrame) -> pd.DataFrame:
-    d = df.dropna(subset=[TRAINING_TARGET]).reset_index(drop=True)
-    rows = []
-    for i in range(len(d)):
-        model = LargeModel().fit(d.drop(index=i))
-        p = model.predict(d.iloc[[i]]).iloc[0]
-        x = build_features(d.iloc[[i]]).iloc[0]
-        rows.append(
-            {
-                "name": d.loc[i, "name"],
-                "actual": d.loc[i, TRAINING_TARGET],
-                "q10": p["q10"],
-                "q50": p["q50"],
-                "q90": p["q90"],
-                "raw_gmp": x["gmp_pct"],
-                "heuristic": x["heuristic"],
-                "k": model.k,
-            }
-        )
-    return pd.DataFrame(rows)
-
-
 def summarize(res: pd.DataFrame, model_col: str = "q50", ridge: bool = False) -> dict:
+    """Summarize a walk-forward run against a no-input historical-median baseline."""
     if res.empty:
         return {"n": 0}
     out = {
         "n": int(len(res)),
-        "mae_raw_gmp": _mae(res["actual"], res["raw_gmp"]),
-        "mae_heuristic": _mae(res["actual"], res["heuristic"]),
+        "mae_historical_median": _mae(res["actual"], res["historical_median"]),
         f"mae_{model_col}": _mae(res["actual"], res[model_col]),
-        "sign_acc_raw_gmp": _sign_acc(res["actual"], res["raw_gmp"]),
+        "sign_acc_historical_median": _sign_acc(res["actual"], res["historical_median"]),
         f"sign_acc_{model_col}": _sign_acc(res["actual"], res[model_col]),
-        "interval_coverage_80": float(((res["actual"] >= res["q10"]) & (res["actual"] <= res["q90"])).mean()),
+        "interval_coverage_80": float(
+            ((res["actual"] >= res["q10"]) & (res["actual"] <= res["q90"])).mean()
+        ),
     }
     if ridge and "ridge" in res:
         out["mae_ridge"] = _mae(res["actual"], res["ridge"])
     return out
+
+
+# Compatibility alias for callers that evaluated only the small tier. The
+# implementation and feature contract are shared by both tiers.
+walk_forward_small = walk_forward_tier

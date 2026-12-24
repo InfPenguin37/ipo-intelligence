@@ -21,14 +21,7 @@ from ipo_intel.fetchers.chittorgarh import (
     parse_perf_tracker_data,
     parse_subscription,
 )
-from ipo_intel.fetchers.gmp import (
-    GmpFetcher,
-    find_gmp_history_url,
-    find_ipowatch_overview_url,
-    parse_gmp,
-    parse_gmp_history,
-    parse_ipowatch_overview,
-)
+from ipo_intel.fetchers.ipowatch import find_ipowatch_overview_url, parse_ipowatch_overview
 from ipo_intel.fetchers.screener import ScreenerFetcher, parse_fundamentals
 from ipo_intel.history_import import (
     map_investorgain_csv,
@@ -50,11 +43,6 @@ SUBSCRIPTION = """<table><thead><tr><th>Category</th><th>Subscription (times)</t
 <tr><td>bNII (bids above ₹10L)</td><td>7.78</td></tr>
 <tr><td>Retail Investors (RII)</td><td>1.39</td></tr>
 <tr><td>Total</td><td>5.71</td></tr></tbody></table>"""
-
-GMP = """<table><thead><tr><th>Company</th><th>GMP*</th><th>Trend</th><th>Price Band</th><th>Est. Gain</th><th>Date</th></tr></thead><tbody>
-<tr><td>Paras Healthcare Upcoming</td><td>₹95</td><td>x</td><td>₹693</td><td>₹788 (13.71%)</td><td>21-23 Oct</td></tr>
-<tr><td>Jio Platforms Upcoming</td><td>₹220</td><td>x</td><td>₹1,119</td><td>₹1339 (19.66%)</td><td>21-23 Oct</td></tr>
-</tbody></table>"""
 
 PERF = """<table><thead><tr><th>Company</th><th>Listing Day Gain / Loss</th><th>Current Gain / Loss</th></tr></thead><tbody>
 <tr><td>National Stock Exchange of India Ltd.</td><td>1.85%</td><td>-2.45%</td></tr>
@@ -316,86 +304,6 @@ def test_chittorgarh_fetches_subscription_from_dedicated_ipo_page():
     assert http.urls[-1] == "https://www.chittorgarh.com/ipo_subscription/zetwerk-ipo/3091/"
 
 
-def test_gmp_row_matching_ignores_status_suffix():
-    out = parse_gmp(T.read_tables(GMP), "Jio Platforms")
-    assert out == {"gmp_current": 220.0, "price_band_high": 1119.0}
-    assert parse_gmp(T.read_tables(GMP), "Jio Platforms Ltd.") == out
-    assert parse_gmp(T.read_tables(GMP), "Nonexistent Corp") == {}
-
-
-def test_find_gmp_history_page_and_parse_daywise_history():
-    current_page = """
-    <a href="/zetwerk-ipo-gmp-grey-market-premium/">Zetwerk</a>
-    <a href="/other-ipo-gmp-grey-market-premium/">Other Company</a>
-    """
-    assert find_gmp_history_url(current_page, "Zetwerk") == (
-        "https://ipowatch.in/zetwerk-ipo-gmp-grey-market-premium/"
-    )
-    assert find_gmp_history_url(current_page, "Unknown IPO") is None
-
-    history_tables = [
-        pd.DataFrame(
-            [
-                ["Date", "IPO GMP", "GMP Trend", "Gain", "Last Updated"],
-                ["17 October", "₹5", "down", "3.31%", "17:00"],
-                ["16 October", "₹11", "down", "7.28%", "17:14"],
-                ["10 October", "₹-", "-", "-", "17:39"],
-            ]
-        ),
-        pd.DataFrame([["IPO Open Date", "October 15, 2026"]]),
-    ]
-
-    assert parse_gmp_history(history_tables) == [
-        ("2026-10-16T11:44:00+00:00", 11.0),
-        ("2026-10-17T11:30:00+00:00", 5.0),
-    ]
-
-
-def test_gmp_fetch_falls_back_to_ipo_specific_history_page():
-    detail_page = """<html>
-    <head>
-      <title>Sahajanand Medical IPO GMP Today</title>
-      <meta name="description" content="Sahajanand Medical Technologies IPO GMP today">
-      <script type="application/ld+json">
-        {"datePublished":"2025-10-17T12:12:45+00:00","dateModified":"2026-10-17T12:12:49+00:00"}
-      </script>
-    </head>
-    <body><table>
-      <thead><tr><th>Date</th><th>IPO GMP</th><th>GMP Trend</th><th>Gain</th><th>Last Updated</th></tr></thead>
-      <tbody>
-        <tr><td>17 October</td><td>₹15</td><td>down</td><td>4.36%</td><td>17:00</td></tr>
-        <tr><td>16 October</td><td>₹40</td><td>down</td><td>11.63%</td><td>17:14</td></tr>
-      </tbody>
-    </table></body></html>"""
-
-    class FakeHttp:
-        def __init__(self):
-            self.urls = []
-
-        def get(self, url):
-            self.urls.append(url)
-            if url.endswith("/ipo-grey-market-premium-latest-ipo-gmp/"):
-                return "<html><body>No current GMP rows for this IPO.</body></html>"
-            if url.endswith("/sahajanand-medical-technologies-ipo-gmp-grey-market-premium/"):
-                return detail_page
-            raise AssertionError(f"unexpected URL: {url}")
-
-    http = FakeHttp()
-    fetcher = GmpFetcher(http)
-
-    assert fetcher.fetch("Sahajanand Medical Technologies") == {
-        "gmp_current": 15.0,
-        "gmp_current_observed_at": "2026-10-17T11:30:00+00:00",
-    }
-    assert fetcher.fetch_history("Sahajanand Medical Technologies") == [
-        ("2026-10-16T11:44:00+00:00", 40.0),
-        ("2026-10-17T11:30:00+00:00", 15.0),
-    ]
-    assert http.urls[1] == (
-        "https://ipowatch.in/sahajanand-medical-technologies-ipo-gmp-grey-market-premium/"
-    )
-
-
 def test_perf_tracker():
     df = parse_perf_tracker(T.read_tables(PERF))
     assert list(df["name"]) == ["National Stock Exchange of India Ltd.", "Moneyview Ltd."]
@@ -520,7 +428,7 @@ def test_collect_history_fetches_each_year_back_to_from_year():
     assert [row["name"] for row in store.rows] == [f"IPO {current_year}", f"IPO {current_year - 1}"]
 
 
-def test_kaggle_history_merge_matches_rows_and_preserves_gmp():
+def test_kaggle_history_merge_matches_rows_and_ignores_retired_fields():
     workbook = pd.DataFrame(
         [
             {
@@ -573,7 +481,6 @@ def test_kaggle_history_merge_matches_rows_and_preserves_gmp():
                 "listing_date": "2025-01-02T00:00:00Z",
                 "issue_size_cr": 504,
                 "price_band_high": 100,
-                "gmp_final": 18,
                 "listing_gain_pct": 12,
                 "listing_gain_basis": "source_defined_ambiguous",
                 "source": "chittorgarh",
@@ -594,9 +501,7 @@ def test_kaggle_history_merge_matches_rows_and_preserves_gmp():
     assert matched["listing_gain_basis"] == "opening_price_return"
     assert matched["issue_size_cr"] == 504
     assert matched["sub_qib"] == 4.2
-    assert matched["gmp_open"] == 10
-    assert matched["gmp_peak"] == 20
-    assert matched["gmp_final"] == 18
+    assert not any(field.startswith("gmp_") for field in merged.rows)
     assert matched["source"] == "chittorgarh+kaggle:test.xlsx"
     assert not {"CMP(BSE)", "CMP(NSE)", "Current Gains"} & set(HISTORY_COLUMNS)
     assert "Power Grid Corporation of India Ltd. (listed 2010-01-04)" in set(merged.rows["name"])
@@ -605,7 +510,7 @@ def test_kaggle_history_merge_matches_rows_and_preserves_gmp():
     assert (repeat.added, repeat.updated, repeat.skipped) == (0, 3, 1)
 
 
-def test_investorgain_csv_maps_gmp_and_listing_outcome():
+def test_investorgain_csv_maps_listing_outcome_without_requiring_retired_fields():
     tracker = pd.DataFrame(
         [
             {
@@ -624,11 +529,10 @@ def test_investorgain_csv_maps_gmp_and_listing_outcome():
             },
             {
                 "Year": 2025,
-                "IPO▲▼": "Zero GMP IPO",
+                "IPO▲▼": "Second IPO",
                 "Listing Dt▲▼": "4-Dec-19",
                 "Size▲▼": "₹409.68 Cr",
                 "Sub▲▼": "86.91x",
-                "GMP▲▼": "₹0",
                 "Price▲▼": "₹195.00",
                 "Listing Price▲▼": "₹275.00 (41.03%)",
             },
@@ -637,18 +541,17 @@ def test_investorgain_csv_maps_gmp_and_listing_outcome():
 
     mapped = map_investorgain_csv(tracker, "investorgain:test.csv")
 
+    assert "gmp_final" not in mapped
     assert mapped.loc[0, "listing_date"] == "2019-10-14"
     assert mapped.loc[0, "issue_size_cr"] == 1234.56
     assert mapped.loc[0, "price_band_high"] == 320
     assert mapped.loc[0, "sub_overall"] == 111.91
-    assert mapped.loc[0, "gmp_final"] == 215
     assert mapped.loc[0, "listing_gain_pct"] == 95.62
     assert mapped.loc[0, "listing_open_price"] == 626
     assert mapped.loc[0, "listing_open_gain_pct"] == 95.62
     assert mapped.loc[0, "listing_close_price"] == 728.6
     assert mapped.loc[0, "listing_close_gain_pct"] == 127.69
     assert mapped.loc[0, "listing_gain_basis"] == "opening_price_return"
-    assert mapped.loc[1, "gmp_final"] == 0
 
 
 def test_link_discovery():

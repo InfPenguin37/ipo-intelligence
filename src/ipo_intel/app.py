@@ -26,10 +26,6 @@ _MARKET_LABELS = {
     "price_band_high": "Upper price band",
     "structure": "Issue structure",
     "ofs_share": "Offer-for-sale share",
-    "gmp_open": "Opening GMP",
-    "gmp_peak": "Peak GMP",
-    "gmp_latest": "Latest GMP",
-    "gmp_final": "Final pre-listing GMP",
     "sub_overall": "Overall subscription",
     "sub_qib": "QIB subscription",
     "sub_nii": "NII subscription",
@@ -46,7 +42,7 @@ def _format_market_value(field: str, value: object) -> str:
             return f"{value * 100:.1f}%"
         if field.startswith("sub_"):
             return f"{value:g}×"
-        if field in {"price_band_high", "gmp_open", "gmp_peak", "gmp_latest", "gmp_final"}:
+        if field == "price_band_high":
             return f"₹{value:,.2f}"
     return str(value)
 
@@ -170,8 +166,8 @@ with st.sidebar:
     with st.expander("Manual overrides", expanded=False):
         overrides_text = st.text_area(
             "One key=value per line",
-            placeholder="sub_retail=2.4\ngmp_latest=250",
-            help="Use this for subscription, GMP, issue details, or other values missing from the sources.",
+            placeholder="sub_retail=2.4\nissue_size_cr=2500",
+            help="Use this for subscription, issue details, or other values missing from the sources.",
         )
         st.caption("Fields: " + ", ".join(ALL_KEYS))
 
@@ -230,7 +226,7 @@ with st.form("analysis_form"):
         value=live_fetch_enabled,
         disabled=not live_fetch_enabled,
         help=(
-            "Fetch IPOWatch GMP and overview data, plus Chittorgarh issue, subscription and financials."
+            "Fetch available IPO overview data, plus Chittorgarh issue, subscription and financials."
         ),
     )
     submitted = st.form_submit_button("Run analysis", type="primary", use_container_width=True)
@@ -288,69 +284,38 @@ if submitted:
             + ", ".join(rep["missing_short_term"])
             + ". Add them under Manual overrides or enable live fetching."
         )
-    else:
-        with st.container(border=True):
-            headline, range_col = st.columns([1, 1])
-            with headline:
-                st.metric("Estimated listing gain", f"{rep['headline_gain']:+.1f}%")
-                st.caption(rep["basis"])
-            with range_col:
-                if rep.get("ml"):
-                    model = rep["ml"]
-                    st.metric(
-                        "Model uncertainty range",
-                        f"{model['q10']:+.1f}% to {model['q90']:+.1f}%",
-                    )
-                    st.caption(
-                        f"Central 80% prediction range (10th–90th percentile); "
-                        f"{model['n_train']} historical IPOs in the {model['tier']} tier."
-                    )
-                else:
-                    st.metric("Model uncertainty range", "Not available")
-                    st.caption(rep.get("ml_status") or "The estimate uses the research heuristic.")
+    elif rep.get("headline_gain") is None:
+        st.info(rep["ml_status"])
 
-            verdict = escape(rep["short_verdict"])
-            verdict_class = _short_verdict_class(rep["short_verdict"])
-            st.markdown(
-                f'<div class="verdict {verdict_class}">Short-term signal</div>'
-                f'<div style="margin-top:.35rem"><span class="verdict-badge {verdict_class}">{verdict}</span></div>',
-                unsafe_allow_html=True,
-            )
-            st.caption("Research indicator based on estimated listing-day gain; not an investment recommendation.")
+    if not rep["missing_short_term"]:
+        if rep.get("ml"):
+            with st.container(border=True):
+                headline, range_col = st.columns([1, 1])
+                with headline:
+                    st.metric("Estimated listing gain", f"{rep['headline_gain']:+.1f}%")
+                    st.caption(rep["basis"])
+                with range_col:
+                    if rep.get("ml"):
+                        model = rep["ml"]
+                        st.metric(
+                            "Model uncertainty range",
+                            f"{model['q10']:+.1f}% to {model['q90']:+.1f}%",
+                        )
+                        st.caption(
+                            f"Estimated 10th–90th percentiles. "
+                            f"{model['n_train']} historical IPOs in the {model['tier']} tier."
+                        )
 
-            st.divider()
-            raw_gmp, heuristic = st.columns(2)
-            raw_gmp.metric("Raw GMP-implied return", f"{rep['gmp_pct']:+.1f}%")
-            gmp_info = rep["gmp_explanation"]
-            raw_gmp.caption(
-                f"₹{gmp_info['gmp_rupees']:,.2f} unofficial grey-market premium ÷ "
-                f"₹{gmp_info['offer_price_rupees']:,.2f} offer price. This is a market-indicator "
-                "calculation, not a forecast."
-            )
-            heuristic.metric("Rule-based listing estimate", f"{rep['heuristic_gain']:+.1f}%")
-            factors = rep["heuristic_breakdown"]
-            retail_note = (
-                f"retail demand {factors['demand_factor']:.0%} "
-                f"(reported {observed['sub_retail']:.2f}×)"
-                if rep["subscription_known"]
-                else "retail demand 85% (assumed 1–3×; subscription unavailable)"
-            )
-            trend_note = (
-                f"GMP trend {factors['trend_factor']:.0%} "
-                f"(latest/open ratio {factors['gmp_ratio']:.2f}×)"
-                if observed.get("gmp_open") is not None and observed["gmp_open"] > 0
-                else "GMP trend neutral (opening GMP unavailable)"
-            )
-            surge_note = (
-                " A rising-GMP adjustment raised the issue-size factor."
-                if factors["surge_adjustment"]
-                else ""
-            )
-            heuristic.caption(
-                f"GMP-implied return × issue-size factor {factors['size_factor']:.0%} × "
-                f"{retail_note} × {trend_note} = estimate.{surge_note}"
-            )
+                verdict = escape(rep["short_verdict"])
+                verdict_class = _short_verdict_class(rep["short_verdict"])
+                st.markdown(
+                    f'<div class="verdict {verdict_class}">Short-term signal</div>'
+                    f'<div style="margin-top:.35rem"><span class="verdict-badge {verdict_class}">{verdict}</span></div>',
+                    unsafe_allow_html=True,
+                )
+                st.caption("Research indicator based on estimated listing-day gain; not an investment recommendation.")
 
+                st.divider()
         subscriptions = [
             ("sub_overall", "Overall"),
             ("sub_qib", "QIB"),
@@ -381,56 +346,12 @@ if submitted:
                 ),
             }
             for row in rep["provenance"]
-            if row["field"] in MARKET_KEYS
+            if row["field"] in MARKET_KEYS and row["field"] in _MARKET_LABELS
         ]
         if market_rows:
             st.markdown("#### Current market data used")
             st.dataframe(pd.DataFrame(market_rows), hide_index=True, use_container_width=True)
 
-        gmp_history = rep.get("gmp_history", [])
-        if gmp_history:
-            st.markdown("#### GMP history")
-            history_frame = pd.DataFrame(gmp_history).rename(
-                columns={
-                    "observed_at": "Observed at (UTC)",
-                    "gmp": "GMP",
-                    "source": "Source",
-                }
-            )
-            history_frame["Observed at (UTC)"] = pd.to_datetime(
-                history_frame["Observed at (UTC)"], utc=True
-            )
-            st.line_chart(
-                history_frame.set_index("Observed at (UTC)")["GMP"],
-                y_label="GMP (₹ per share)",
-            )
-            history_frame["Observed at (UTC)"] = history_frame["Observed at (UTC)"].dt.strftime(
-                "%d %b %Y, %H:%M"
-            )
-            history_frame["GMP"] = history_frame["GMP"].map(lambda value: f"₹{value:,.2f}")
-            st.dataframe(history_frame, hide_index=True, use_container_width=True)
-
-        if rep.get("scenarios"):
-            st.markdown("#### Listing scenarios")
-            scenario_rows = [
-                {
-                    "Scenario": scenario["scenario"],
-                    "Estimated gain": scenario["est_gain_pct"],
-                    "Signal": scenario["call"],
-                }
-                for scenario in rep["scenarios"]
-            ]
-            st.dataframe(
-                pd.DataFrame(scenario_rows),
-                hide_index=True,
-                use_container_width=True,
-                column_config={
-                    "Estimated gain": st.column_config.NumberColumn(format="%+.1f%%"),
-                },
-            )
-
-        for note in rep["notes"]:
-            st.info(note)
 
     st.subheader("Long term")
     st.markdown('<p class="section-note">A fundamentals-based view over a 1–3 year horizon.</p>', unsafe_allow_html=True)
@@ -500,7 +421,7 @@ else:
     with st.container(border=True):
         st.markdown("### Start with an IPO")
         st.write("Choose a company in the Research desk, then run an analysis to review listing signals and fundamentals.")
-        st.caption("Your saved training model is used automatically. You can fetch live data or enter values manually.")
+        st.caption("A compatible local model is used automatically when available. You can fetch live data or enter values manually.")
 
 st.subheader("Prediction history")
 st.caption(
@@ -519,7 +440,6 @@ else:
         use_container_width=True,
         column_config={
             "predicted_open_gain_pct": st.column_config.NumberColumn("Predicted open gain", format="%+.1f%%"),
-            "heuristic_gain_pct": st.column_config.NumberColumn("Heuristic gain", format="%+.1f%%"),
             "ml_q10": st.column_config.NumberColumn("ML 10th percentile", format="%+.1f%%"),
             "ml_q50": st.column_config.NumberColumn("ML median", format="%+.1f%%"),
             "ml_q90": st.column_config.NumberColumn("ML 90th percentile", format="%+.1f%%"),

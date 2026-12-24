@@ -16,14 +16,13 @@ def _report():
         "name": "Jio Platforms",
         "headline_gain": 12.5,
         "basis": "Rule-based estimate",
-        "heuristic_gain": 12.5,
         "short_verdict": "APPLY",
         "ml": {"tier": "large", "n_train": 34, "q10": -8.0, "q50": 4.0, "q90": 18.0},
         "provenance": [
             {"field": "listing_date", "value": "2026-10-28", "source": "chittorgarh", "fetched_at": "2026-10-27T10:00:00+00:00"},
             {"field": "issue_size_cr", "value": 30213.0, "source": "chittorgarh", "fetched_at": "2026-10-27T10:00:00+00:00"},
             {"field": "price_band_high", "value": 1119.0, "source": "chittorgarh", "fetched_at": "2026-10-27T10:00:00+00:00"},
-            {"field": "gmp_final", "value": 245.0, "source": "ipowatch", "fetched_at": "2026-10-27T10:00:00+00:00"},
+            {"field": "sub_retail", "value": 2.4, "source": "chittorgarh", "fetched_at": "2026-10-27T10:00:00+00:00"},
         ],
     }
 
@@ -37,7 +36,7 @@ def test_build_forecast_record_keeps_prediction_inputs_and_sources():
     assert record["predicted_open_gain_pct"] == 12.5
     assert record["ml_q10"] == -8.0
     assert record["actual_listing_open_gain_pct"] is None
-    assert '"source": "ipowatch"' in record["inputs_and_sources_json"]
+    assert '"source": "chittorgarh"' in record["inputs_and_sources_json"]
 
 
 def test_append_and_load_forecasts_preserves_each_prediction(tmp_path):
@@ -94,3 +93,23 @@ def test_import_rejects_missing_or_duplicate_forecast_ids(tmp_path):
     duplicate["forecast_id"] = ["same-id", "same-id"]
     with pytest.raises(ValueError, match="duplicate forecast_id"):
         merge_uploaded_forecasts(duplicate, path)
+
+
+def test_legacy_forecast_fields_are_archived_through_append_and_restore(tmp_path):
+    path = tmp_path / "ledger.csv"
+    record = build_forecast_record(_report())
+    record["gmp_final"] = 245
+    record["inputs_and_sources_json"] = '{"gmp_final": {"value": 245}}'
+    legacy = pd.DataFrame([record])
+    merge_uploaded_forecasts(legacy, path)
+    append_forecast(_report(), path)
+    exported = load_forecasts(path)
+    assert "gmp_final" not in exported
+    assert exported.loc[0, "inputs_and_sources_json"] == "{}"
+    exported.loc[0, "actual_listing_open_price"] = 1200
+    updated = merge_uploaded_forecasts(exported, path)
+    assert updated.loc[0, "actual_listing_open_price"] == 1200
+    archived = pd.read_csv(path)
+    assert archived.loc[0, "gmp_final"] == 245
+    assert pd.isna(archived.loc[1, "gmp_final"])
+    assert archived.loc[0, "inputs_and_sources_json"] == record["inputs_and_sources_json"]
