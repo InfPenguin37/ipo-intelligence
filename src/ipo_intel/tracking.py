@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+from collections import Counter
 import json
 from datetime import date, datetime
 from statistics import mean, median
@@ -10,10 +11,10 @@ from . import calendar
 from .calendar import IST
 from .checkpoints import CHECKPOINTS, instant as parse_instant, session_window
 from .collection_evidence import (accept_confirmation, applicable_decision, checkpoint_inputs,
-                                  evidence_batch, freeze_decision, schedule_at)
+                                  evidence_batch, forecast_exclusion, freeze_decision, schedule_at)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import issue_aliases, log, stamp, tracked_issue, tracked_issues
+from .operations import canonical_issue, issue_aliases, log, stamp, tracked_issue, tracked_issues
 from .outcomes import benchmark, opening_gain, price
 
 def migrate_ledger(db, path, origin="legacy"):
@@ -191,8 +192,12 @@ def _forecast(db, item, checkpoint, at, models, decision):
     artifact = models["artifact_id"]
     payload = dict(estimate, inputs=values, provenance=sources, name=item["name"],
                    feature_contract=models["feature_contract"], listing_date=item["listing_date"],
-                   price_assumption="upper band", decision_id=decision["decision_id"],
+                   price_assumption="upper band", artifact_available_at=stamp(parse_instant(models["available_at"])),
+                   decision_id=decision["decision_id"],
                    decision_digest=decision["decision_digest"])
+    rejection = forecast_exclusion(payload, decision, checkpoint, item["listing_date"], at, at)
+    if rejection:
+        return rejection
     with db:
         inserted = db.execute("""INSERT OR IGNORE INTO predictions VALUES(?,?,?,?,?,?,?,?,?)""",
             (f"{key}/{checkpoint}/{artifact}", key, "scheduled", stamp(at), checkpoint,
@@ -200,33 +205,48 @@ def _forecast(db, item, checkpoint, at, models, decision):
     return "Recorded" if inserted else "Already recorded"
 
 
-def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, start=None, end=None):
+def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, start=None, end=None, *, as_of=None):
     """Read current outcomes, retaining one immutable forecast per model/checkpoint/IPO."""
+    from .observation_jobs import issue_expectations, outcome_as_of
+
     records = []
     counts = {}
-    query = """
-        SELECT p.issue_id,p.forecasted_at,p.artifact_id,p.tier,p.payload,o.listing_date,
-               o.listing_open_gain_pct,p.model_version
-        FROM predictions p LEFT JOIN listing_outcomes o ON o.revision=(
-          SELECT MAX(revision) FROM listing_outcomes WHERE issue_id=p.issue_id)
-        WHERE p.origin='scheduled' AND p.checkpoint=? ORDER BY p.forecasted_at DESC
-    """
-    for key, timestamp, digest, size, payload, listing, actual, version in db.execute(query, (checkpoint,)):
+    exclusions = Counter()
+    at = as_of or calendar.now()
+    items = {item["issue_id"]: item for item in tracked_issues(db, at)}
+    query = """SELECT issue_id,forecasted_at,artifact_id,tier,payload,model_version
+               FROM predictions WHERE origin='scheduled' AND checkpoint=? ORDER BY forecasted_at DESC"""
+    seen = set()
+    for original, timestamp, digest, size, payload, version in db.execute(query, (checkpoint,)):
         if (artifact and digest != artifact) or (tier and tier != size):
             continue
+        key = canonical_issue(db, original, at)
         data = json.loads(payload)
-        day = listing or data["listing_date"]
-        if (start and day < start) or (end and day > end):
+        outcome = outcome_as_of(db, key, at)
+        listing = outcome[1] if outcome else None
+        actual = (db.execute("SELECT listing_open_gain_pct FROM listing_outcomes WHERE revision=?",
+                             (outcome[2],)).fetchone()[0] if outcome else None)
+        item = items.get(key)
+        day = listing or (item and item.get("listing_date")) or data.get("listing_date")
+        if not day or (start and day < start) or (end and day > end):
             continue
-        forecast_day = datetime.fromisoformat(timestamp).astimezone(IST).date().isoformat()
-        if forecast_day >= day:
+        schedule = schedule_at(db, key, at) if item else None
+        decision = applicable_decision(db, key, checkpoint, schedule, day, at)
+        when = parse_instant(timestamp)
+        rejection = forecast_exclusion(data, decision, checkpoint, day, when, at)
+        if not rejection and not any(
+            job == checkpoint and any(left <= when < right for left, right, _, _ in parts)
+            for job, _, _, _, _, _, parts in issue_expectations(db, item, at)
+        ):
+            rejection = "inapplicable_opportunity"
+        if rejection:
+            exclusions[rejection] += 1
             continue
-        if data.get("decision_digest"):
-            at = calendar.now()
-            schedule = schedule_at(db, key, at)
-            applicable = applicable_decision(db, key, checkpoint, schedule, day, at)
-            if not applicable or applicable["decision_digest"] != data["decision_digest"]:
-                continue
+        identity = (key, digest, size)
+        if identity in seen:
+            exclusions["duplicate_canonical_forecast"] += 1
+            continue
+        seen.add(identity)
         predicted = data["q50"]
         record = dict(issue_id=key, company=data["name"], predicted_at=timestamp,
                       model=version, artifact=digest, tier=size, predicted=predicted,
@@ -238,27 +258,18 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
                           covered=data["q10"] <= actual <= data["q90"])
         records.append(record)
         counts.setdefault((digest, size), []).append(record)
-    opportunities = {}
-    for digest, size, day in db.execute("""SELECT artifact_id,tier,listing_date
-        FROM forecast_opportunities WHERE checkpoint=?""", (checkpoint,)):
-        if (artifact and artifact != digest) or (tier and tier != size):
-            continue
-        if (start and day < start) or (end and day > end):
-            continue
-        group = (digest, size)
-        opportunities[group] = opportunities.get(group, 0) + 1
-        counts.setdefault(group, [])
     summaries = []
     for (digest, size), cohort in counts.items():
         scored = [r for r in cohort if r["status"] == "verified"]
         errors = [r["absolute_error"] for r in scored]
         metrics = dict(artifact=digest, tier=size, checkpoint=checkpoint, forecasts=len(cohort), n=len(scored))
-        eligible = opportunities.get((digest, size), len(cohort))
-        metrics.update(eligible=eligible, forecast_coverage=len(cohort) / eligible if eligible else None)
+        # Legacy opportunity rows lack immutable decision and artifact timing evidence.
+        metrics.update(eligible=None, forecast_coverage=None,
+                       settlement_coverage=len(scored) / len(cohort))
         if scored:
             metrics.update(mae=mean(errors), median_absolute_error=median(errors),
                            bias=mean(r["error"] for r in scored),
                            direction_accuracy=mean(r["direction"] for r in scored),
                            interval_coverage=mean(r["covered"] for r in scored))
         summaries.append(metrics)
-    return {"summary": summaries, "records": records}
+    return {"summary": summaries, "records": records, "exclusions": dict(exclusions)}

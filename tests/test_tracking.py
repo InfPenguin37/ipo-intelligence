@@ -59,7 +59,7 @@ def test_checkpoint_and_corrected_outcome(db, monkeypatch):
                         dict(q10=-10, q50=20, q90=30, tier="small", n_train=70))
     cp = "final_subscription"
     assert "Awaiting" in tracking.record_predictions(db, cp, AT)[KEY]
-    assert tracking.evaluate(db)["summary"][0]["forecast_coverage"] == 0
+    assert tracking.evaluate(db)["summary"] == []  # No proven eligible artifact opportunity yet.
     row = dict(issue_id=KEY, checkpoint=cp, source="reported final", sub_overall="8", **CONFIRMATION)
     assert tracking.confirm_subscription(db, row, AT) == 1
     assert tracking.record_predictions(db, cp, AT)[KEY] == "Recorded"
@@ -73,14 +73,14 @@ def test_checkpoint_and_corrected_outcome(db, monkeypatch):
     outcome["nse_open"] = 120
     tracking.record_outcome(db, outcome, listing)
     assert tracking.record_outcome(db, outcome, listing) == "Unchanged"
-    summary = tracking.evaluate(db)["summary"][0]
+    summary = tracking.evaluate(db, as_of=listing)["summary"][0]
     assert summary["n"] == 1 and summary["mae"] == pytest.approx(22 / 98 * 100 - 20)
     assert summary["interval_coverage"] == summary["direction_accuracy"] == 1
     outcome["nse_open"] = 90
     with pytest.raises(ValueError, match="Conflicting"):
         tracking.record_outcome(db, outcome, listing)
     tracking.record_outcome(db, outcome, listing, correct=True)
-    assert tracking.evaluate(db)["summary"][0]["direction_accuracy"] == 0
+    assert tracking.evaluate(db, as_of=listing)["summary"][0]["direction_accuracy"] == 0
     assert db.execute("SELECT * FROM predictions").fetchall() == before
     assert db.execute("SELECT COUNT(*) FROM listing_outcomes").fetchone()[0] == 2
 
@@ -380,7 +380,7 @@ def test_forecast_references_frozen_decision_and_requires_model_at_cutoff(db, mo
     freeze_decision(db, decision)
     model = dict(artifact_id="fixture", cutoff=5000, feature_contract="fixture")
     monkeypatch.setattr(tracking, "load_models", lambda: model)
-    monkeypatch.setattr(tracking, "predict_one", lambda models, values: dict(tier="small", q50=5))
+    monkeypatch.setattr(tracking, "predict_one", lambda models, values: dict(tier="small", q10=0, q50=5, q90=10))
     later = AT + timedelta(seconds=1)
     assert tracking.record_predictions(db, cp, later)[KEY] == "Model availability at cutoff unproven"
     model["available_at"] = AT.isoformat()
@@ -428,7 +428,7 @@ def test_extended_final_cannot_reuse_original_decision(db, monkeypatch):
                                            sub_retail=1, **CONFIRMATION), AT)
     monkeypatch.setattr(tracking, "load_models", lambda: dict(
         available_at=AT.isoformat(), artifact_id="fixture", cutoff=5000, feature_contract="fixture"))
-    monkeypatch.setattr(tracking, "predict_one", lambda *args: dict(tier="small", q50=1))
+    monkeypatch.setattr(tracking, "predict_one", lambda *args: dict(tier="small", q10=0, q50=1, q90=2))
     assert tracking.record_predictions(db, cp, AT)[KEY] == "Recorded"
     original = db.execute("SELECT payload FROM predictions").fetchone()[0]
     revision = AT + timedelta(minutes=1)
@@ -456,7 +456,7 @@ def test_immediate_forecast_rejects_future_model_and_unknown_decision(db, monkey
     monkeypatch.setattr(tracking, "load_models", lambda: dict(
         available_at=(AT + timedelta(days=2)).isoformat(),
         artifact_id="future", cutoff=5000, feature_contract="fixture"))
-    monkeypatch.setattr(tracking, "predict_one", lambda *args: dict(tier="small", q50=1))
+    monkeypatch.setattr(tracking, "predict_one", lambda *args: dict(tier="small", q10=0, q50=1, q90=2))
     assert tracking.record_predictions(db, cp, AT)[KEY] == "Model availability at cutoff unproven"
     evidence = export_evidence(db)
     evidence["decisions"][0].update(decision_schema_version=99, decision_digest="invalid")
@@ -624,3 +624,16 @@ def test_conflicting_provider_identifiers_require_review(db):
     assert operations.canonical_issue(db, "chittorgarh:567") == "chittorgarh:567"
     assert operations.identity_review(db)[0]["candidate_issue_ids"] == [KEY]
     assert operations.tracked_issue(db, KEY)
+
+
+def test_unverified_forecast_is_preserved_outside_accuracy(db):
+    db.execute("INSERT INTO predictions VALUES(?,?,?,?,?,?,?,?,?)",
+               ("old", KEY, "scheduled", AT.isoformat(), "final_subscription", "test",
+                "abc", "small", json.dumps(dict(ITEM, q10=1, q50=5, q90=10))))
+    at = AT + timedelta(days=6)
+    tracking.record_outcome(db, dict(issue_id=KEY, listing_date=ITEM["listing_date"],
+                                   final_issue_price=98, nse_open=120, outcome_source="fixture"), at)
+    report = tracking.evaluate(db, as_of=at)
+    assert report["records"] == report["summary"] == []
+    assert report["exclusions"] == {"missing_decision_digest": 1}
+    assert db.execute("SELECT forecast_id FROM predictions").fetchall() == [("old",)]

@@ -2,6 +2,7 @@
 from collections import defaultdict
 from contextlib import contextmanager
 import json
+import math
 
 from .checkpoints import available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
 from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features
@@ -236,6 +237,30 @@ def applicable_decision(db, issue_id, checkpoint, schedule, listing_date, at):
         if stored and decision_applies(stored, schedule, listing_date, at):
             candidates.append(stored)
     return candidates[0] if len(candidates) == 1 else None
+
+
+def forecast_exclusion(payload, decision, checkpoint, listing_date, forecast_at, as_of):
+    """Classify immutable forecast provenance consistently for recording and reports."""
+    if not payload.get("decision_digest"):
+        return "missing_decision_digest"
+    if not decision or payload.get("decision_id") != decision.get("decision_id"):
+        return "inapplicable_decision"
+    if payload["decision_digest"] != decision["decision_digest"]:
+        return "decision_digest_mismatch"
+    available = instant(payload.get("artifact_available_at"))
+    cutoff = instant(decision.get("cutoff_at"))
+    if not available or not cutoff or available > cutoff:
+        return "unproven_artifact_availability"
+    if not forecast_at or not cutoff <= forecast_at <= as_of or not session_window(
+        dict(decision, checkpoint=checkpoint), forecast_at, listing_date
+    )[0]:
+        return "outside_forecast_window"
+    values = [payload.get(field) for field in ("q10", "q50", "q90")]
+    if not all(type(value) in (int, float) and math.isfinite(value) for value in values):
+        return "invalid_forecast_values"
+    if values != sorted(values):
+        return "invalid_forecast_values"
+    return None
 
 
 def freeze_decision(db, decision):

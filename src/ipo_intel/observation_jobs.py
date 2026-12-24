@@ -5,7 +5,7 @@ import json
 
 from . import calendar, config
 from .checkpoints import CHECKPOINTS, bidding_sessions, decision_digest, instant
-from .collection_evidence import applicable_decision, checkpoint_inputs, freeze_decision, records, schedule_at, select_schedule
+from .collection_evidence import applicable_decision, checkpoint_inputs, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import (CORE_FINANCIALS, calendar_history, canonical_issue, financial_refresh_window, issue_aliases, refresh_calendar,
@@ -329,10 +329,10 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                                     for forecast_at, payload in db.execute("""SELECT forecasted_at,payload
                                     FROM predictions WHERE issue_id=? AND checkpoint=? AND origin='scheduled'
                                     ORDER BY forecasted_at""", (alias, job))
-                                    if instant(forecast_at) and instant(frozen["cutoff_at"]) <= instant(forecast_at) <= at
-                                    and first <= instant(forecast_at) < last
-                                    and (document := json.loads(payload)).get("decision_digest") == frozen["decision_digest"]
-                                    and document.get("decision_id") == frozen["decision_id"]), None)
+                                    if instant(forecast_at) and any(
+                                        left <= instant(forecast_at) < right for left, right, _, _ in parts
+                                    ) and not forecast_exclusion(json.loads(payload), frozen, job, listing,
+                                                                 instant(forecast_at), at)), None)
             forecast = forecast_at is not None
             reason = ("forecast_recorded" if forecast else "model_withheld" if frozen else
                       "missing_timely_evidence" if last <= at else "pending")
