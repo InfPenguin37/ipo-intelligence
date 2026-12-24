@@ -12,7 +12,9 @@ BOOL_KEYS = {"tariff_hike_dependent"}
 
 MARKET_KEYS = [
     "issue_size_cr",
+    "price_band_low",
     "price_band_high",
+    "final_issue_price",
     "structure",  # "OFS", "Fresh" or "Mixed"
     "ofs_share",  # 0..1 share of the issue that is offer-for-sale
     "sub_overall",

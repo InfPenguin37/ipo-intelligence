@@ -92,6 +92,7 @@ def collect(
     screener_url: str | None = None,
     overrides: dict | None = None,
     store: Store | None = None,
+    issue: dict | None = None,
 ) -> Snapshot:
     """Merge sources in priority order: live scrapers, seed data, manual file, overrides."""
     snap = Snapshot(name)
@@ -103,7 +104,8 @@ def collect(
             http = PoliteSession()
             for fetcher in (ChittorgarhFetcher(http), IPOWatchFetcher(http)):
                 try:
-                    data = fetcher.fetch(name)
+                    url = (issue or {}).get("detail_url")
+                    data = fetcher.fetch(name, url) if url and isinstance(fetcher, ChittorgarhFetcher) else fetcher.fetch(name)
                 except FetchError as e:
                     snap.warnings.append(f"{fetcher.name}: {e}")
                     continue
@@ -136,6 +138,10 @@ def collect(
                         f"IPOWatch reports ₹{ipowatch_repayment:,.0f} Cr. "
                         "The score excludes this field until the prospectus is checked."
                     )
+
+    for key, value in (issue or {}).items():
+        if key in ALL_KEYS:
+            snap.set(key, value, "Chittorgarh schedule")
 
     seed = find_seed(name)
     if seed:
@@ -193,11 +199,12 @@ def run(
     screener_url: str | None = None,
     overrides: dict | None = None,
     save: bool = False,
+    issue: dict | None = None,
 ) -> dict:
     store = Store()
     if save and overrides:
         save_manual(name, overrides)
-    snap = collect(name, scrape=scrape, screener_url=screener_url, overrides=overrides, store=store)
+    snap = collect(name, scrape=scrape, screener_url=screener_url, overrides=overrides, store=store, issue=issue)
     rep = analyse(snap)
     store.save_snapshot(name, rep)
     return rep

@@ -104,7 +104,9 @@ def find_subscription_url(html: str, ipo_name: str) -> str | None:
             continue
         slug = path[1].replace("-", " ")
         if T.name_matches(ipo_name, slug):
-            return urljoin("https://www.chittorgarh.com", href)
+            url = urljoin("https://www.chittorgarh.com", href)
+            if urlparse(url).netloc == "www.chittorgarh.com" and url.startswith("https://"):
+                return url
     return None
 
 
@@ -116,6 +118,7 @@ def parse_details(tables: list[pd.DataFrame]) -> dict:
         if "price band" in label:
             nums = T.numbers(raw)
             if nums:
+                out["price_band_low"] = min(nums)
                 out["price_band_high"] = max(nums)
         elif "listing date" in label:
             listing_date = pd.to_datetime(
@@ -431,14 +434,34 @@ class ChittorgarhFetcher(Fetcher):
             )
         return names
 
-    def fetch_active_ipo_schedule(self) -> list[dict[str, str | None]]:
-        names = self.fetch_active_ipo_names()
-        today = date.today()
-        year = today.year
-        financial_year = f"{year}-{(year + 1) % 100:02d}"
-        url = config.URLS["ipo_schedule"].format(year=year, financial_year=financial_year)
-        payload = self.http.get(url, as_json=True)
-        return parse_active_ipo_schedule(payload, names)
+    def fetch_active_ipo_schedule(self) -> list[dict]:
+        from ..calendar import IST, active, identity, now, parse_feed
+
+        instant = now()
+        today = instant.astimezone(IST).date()
+        issues = {}
+        self.calendar_source = "Chittorgarh JSON"
+        self.calendar_warning = None
+        years = [today.year]
+        if today.month in (1, 12):
+            years.append(today.year + (1 if today.month == 12 else -1))
+        for year in years:
+            url = config.URLS["ipo_schedule"].format(
+                year=year, financial_year=f"{year}-{(year + 1) % 100:02d}"
+            )
+            try:
+                rows = parse_feed(self.http.get(url, as_json=True))
+            except FetchError as error:
+                if year != today.year:
+                    self.calendar_warning = str(error)
+                    continue
+                self.calendar_source = "Chittorgarh HTML"
+                self.calendar_warning = str(error)
+                return parse_active_ipo_schedule({}, self.fetch_active_ipo_names())
+            for row in rows:
+                issues.setdefault(identity(row), row)
+        self.calendar_rows = list(issues.values())
+        return active(self.calendar_rows, instant)
 
     def _page(self, ipo_name: str) -> str:
         html = self.http.get(config.URLS["ipo_list"])
@@ -449,8 +472,12 @@ class ChittorgarhFetcher(Fetcher):
             href = "https://www.chittorgarh.com" + href
         return self.http.get(href)
 
-    def fetch(self, ipo_name: str) -> dict:
-        html = self._page(ipo_name)
+    def fetch(self, ipo_name: str, url: str | None = None) -> dict:
+        from ..calendar import detail_url
+
+        if url and not detail_url(url):
+            raise FetchError("Invalid IPO detail URL")
+        html = self.http.get(detail_url(url)) if url else self._page(ipo_name)
         tables = T.read_tables(html)
         out = parse_details(tables)
         out.update(parse_financials(tables))
