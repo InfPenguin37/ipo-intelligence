@@ -1,6 +1,6 @@
 # Phase 3 · Automated collection and outcome tracking
 
-Follow the [master order](README.md#schedule-and-review-points). The original 3A–3B implementation has local corrections. Independent review is pending. See the [tested changes and limitations](03B-review.md). [3B corrections](03B-corrections.md) take precedence over earlier checkmarks. Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
+Follow the [master order](README.md#schedule-and-review-points). Independent review requested [corrective pass 2](03B-corrections-2.md). See the [findings](03B-review-2.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
 
 Use the [continuity log](03-continuity.md) for implementation status, commands and remaining evidence.
 
@@ -91,4 +91,4 @@ Stop here for the owner's review. A passing test suite alone does not authorize 
 
 ## Continuation prompt
 
-> Use the [master order](README.md#schedule-and-review-points). For 3B follow [the corrections](03B-corrections.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
+> Use the [master order](README.md#schedule-and-review-points). For 3B follow [pass 2](03B-corrections-2.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.

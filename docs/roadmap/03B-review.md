@@ -62,3 +62,7 @@ The implementation was tested through `212be52`. PR #3 remains at the original r
 - Full live lifecycle, access and redistribution rights, automatic exchange verification and market indicators remain outstanding. No new live source validation or real training was run. Forecast-specific work stays deferred.
 
 **Disposition.** Submit the local changes for independent review before considering a merge. Phase 3C remains pending.
+
+## Independent review · 25 December 2026
+
+Reviewed PR #3 at `d9dece9`. All 101 tests passed. Separate in-memory probes exposed divergent replay counts, obsolete forecast attribution, a model timing bypass, an unsupported decision version accepted as legacy, duplicate fallback identities, incorrect daily attribution and divergent correction routes. Recommendation is to hold merge for [pass 2](03B-corrections-2.md). See the [reproduction and acceptance record](03B-review-2.md).

@@ -1,8 +1,12 @@
 # Phase 3 continuity
 
-## Active handoff · independent review
+## Active handoff · corrective pass 2 · 2026-12-25
 
-Joy authorized Phase 3B corrections on 2026-12-24. The local branch `review/phase-2-handoff` contains the implementation. At handoff, GitHub PR #3 still points to `6d2f6cd` and main to `4bf30b2`. Review the local commits and [results](03B-review.md). Keep Phase 3C and [ML](02-ml-deferred.md) paused.
+Joy reserved implementation for GPT-6.2 Sol. Planning and review through 3B.9 are complete. Last verified PR #3 head was `d9dece9`, main `4bf30b2`. Local `review/phase-2-handoff` tracks `origin/phase-3a-3b-observations`. Recheck upstream before implementation. The pre-pass suite passed 101 tests in 6.02 seconds. [ML](02-ml-deferred.md) and Phase 3C remain paused.
+
+**First unfinished action for Sol.** Read [pass 2](03B-corrections-2.md) and [review findings](03B-review-2.md). Start 3B.10 with a failing incremental versus clean reconciliation test. The target is four subscription slots and one final checkpoint in both copies. Follow the shared isolation commands and record each section, changed files, commit, tests, failures and exact next action here. Stop for independent review after 3B.18.
+
+## Historical pass 1
 
 | Section | Progress | Commit and evidence |
 | --- | --- | --- |
@@ -13,9 +17,7 @@ Joy authorized Phase 3B corrections on 2026-12-24. The local branch `review/phas
 | 3B.5 | Opportunity coverage and read-only CLI | `6c9c762`, 15 tracking tests |
 | 3B.6 | Source quality and cross-day anomalies | `2e7fa74`, 92 full-suite tests |
 | 3B.7 | Simulation and migrations | `212be52`, 101 full-suite tests and 60 focused tests |
-| 3B.8 | Documentation and handoff | See current HEAD and the review record |
-
-**Next action.** Review `git diff d89ade5..HEAD` and rerun the focused and full suites using the [shared Conda commands](README.md#working-agreement). Decide whether the remaining limits require further 3B work before approving a merge. Check the actual remote and local commits before any update to the PR.
+| 3B.8 | Documentation and handoff | `d9dece9`, [review record](03B-review.md) |
 
 ## Historical PR #3 implementation before corrections
 

@@ -1,5 +1,7 @@
 # Phase 3B corrections · implementation checklist
 
+**Historical pass 1.** The 25 December review requested [corrective pass 2](03B-corrections-2.md). Follow the [active handoff](03-continuity.md) for implementation.
+
 **Scope for the next coding session:** repair [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) and stop for review. Implementation and validation are recorded in [continuity](03-continuity.md) and the [corrective review](03B-review.md). These are the original implementation criteria. Read the [roadmap](README.md), [continuity log](03-continuity.md), this checklist, the [original Phase 3 requirements](03-automation.md) and [operating guide](../FORECAST_HISTORY.md) in order. This checklist governs corrections. The roadmap governs authorization.
 
 ## Before editing
@@ -87,4 +89,4 @@ In the separate temporary home after implementing the new command, run `python -
 
 ## Next agent prompt
 
-> Implement only 3B corrections after Joy requests development. Verify the PR checkout and baseline, then start with the first unfinished section of this document. Follow the roadmap isolation rules and ML pause. Use separate commits for decision freezing, chronology, lifecycle, windows, coverage, quality, rehearsal and handoff. Record each section in continuity with its exact next test. Finish the corrective review and stop for independent review.
+> For the current task use [pass 2](03B-corrections-2.md) and [continuity](03-continuity.md).
