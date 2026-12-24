@@ -2,7 +2,7 @@
 from collections import defaultdict
 import json
 
-from .checkpoints import bidding_sessions, decision_digest, documented_times, instant, session_window
+from .checkpoints import available_times, bidding_sessions, decision_digest, documented_times, instant, session_window
 from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features
 from .operations import stamp
 
@@ -40,24 +40,35 @@ def import_evidence(db, bundle, at):
                     feature = record.get("feature")
                     if feature not in BASES or record.get("basis") != BASES[feature] or feature_value(feature, record.get("value")) is None:
                         raise ValueError("Unsupported feature, basis or value")
+                    if feature in SUBSCRIPTIONS:
+                        schedule = schedule_at(db, record["issue_id"], at)
+                        item = json.loads(db.execute("SELECT data FROM ipos WHERE id=?",
+                                                     (record["issue_id"],)).fetchone()[0])
+                        if not schedule or not item.get("listing_date"):
+                            raise ValueError("Confirmation requires documented sessions and listing date")
+                        _, close = session_window(dict(schedule, checkpoint=record.get("checkpoint")),
+                                                  times[1], item["listing_date"])
+                        if not close or instant(record.get("session_close")) != close or times[0] < close:
+                            raise ValueError("Confirmation does not match a documented close")
                 elif not bidding_sessions(record):
                     raise ValueError("Require an ordered issue-specific bidding schedule")
-                written += add_record(db, kind, record, at)
+                written += add_record(db, kind, {k: v for k, v in record.items() if k != "ingested_at"}, at)
     return written
 
 
 def schedule_at(db, issue_id, at):
     available = []
     for row in records(db, issue_id, "schedule"):
-        times = documented_times(row)
-        if times and times[1] <= at and instant(row["ingested_at"]) <= at:
+        times = available_times(row, at)
+        if times:
             available.append((times[0], row))
     if not available:
         return None
     last_published = max(time for time, _ in available)
     latest = [row for time, row in available if time == last_published]
-    schedules = {(row["bid_open"], tuple(row["session_closes"])) for row in latest}
-    return latest[0] if len(schedules) == 1 else None
+    schedules = {(instant(row["bid_open"]), tuple(map(instant, row["session_closes"])),
+                  tuple(map(instant, row.get("session_opens", [])))) for row in latest}
+    return min(latest, key=lambda row: (row["source"], row["revision"], row["ingested_at"])) if len(schedules) == 1 else None
 
 
 def checkpoint_inputs(db, item, checkpoint, at):
@@ -106,7 +117,7 @@ def freeze_decision(db, decision):
 
 
 def export_evidence(db):
-    return dict(schema_version=1,
+    return dict(schema_version=2,
                 decisions=[json.loads(row[0]) for row in db.execute(
                     "SELECT payload FROM collection_decisions ORDER BY issue_id,checkpoint")],
                 observations=[dict(json.loads(payload), ingested_at=at) for payload, at in db.execute(

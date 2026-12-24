@@ -15,7 +15,7 @@ from .calendar import IST
 from .history_audit import FEATURES, history_frame, listing_day, table_columns
 from .history_view import build_view
 from .ml.features import SUB_COLS
-from .checkpoints import CHECKPOINTS, decision_digest, documented_times, instant, session_window
+from .checkpoints import CHECKPOINTS, available_times, decision_digest, documented_times, instant, session_window
 
 CORE = {"issue_size_cr", "price_band_high"}
 SUBSCRIPTIONS = set(SUB_COLS)
@@ -50,7 +50,7 @@ def select_features(records, checkpoint, cutoff, close):
             if not ingested or ingested < observed:
                 exclusions["invalid_or_unsupported_feature_evidence"] += 1
                 continue
-            if ingested > cutoff:
+            if not available_times(record, cutoff, allow_legacy=True):
                 exclusions["feature_arrived_after_cutoff"] += 1
                 continue
             if field in SUBSCRIPTIONS and (
@@ -106,6 +106,8 @@ def historical_candidates(labels, evidence):
             decision = group[0] if len(group) == 1 else None
             cutoff = instant(decision.get("cutoff_at")) if decision else None
             valid, close = session_window(decision, cutoff, label["listing_date"]) if cutoff else (False, None)
+            if valid and decision.get("decision_schema_version") == 2:
+                valid = bool(available_times(decision, cutoff))
             features = {}
             if valid:
                 features, rejected = select_features(observations[issue_id], checkpoint, cutoff, close)
@@ -132,9 +134,13 @@ def historical_candidates(labels, evidence):
                           if not valid else "missing_required_features")
                 exclusions.append(dict(issue_id=issue_id, checkpoint=checkpoint, reason=reason))
                 continue
-            bucket["ready_rows"] += 1
+            verified_ingestion = bool(decision.get("ingested_at")) and all(
+                item.get("ingested_at") for item in features.values())
+            bucket["ready_rows" if verified_ingestion else "legacy_unverified_rows"] += 1
             rows.append(dict(issue_id=issue_id, listing_date=label["listing_date"], checkpoint=checkpoint,
                              tier=tier, cutoff_at=cutoff.isoformat(), features=features,
+                             evidence_status=("frozen" if decision.get("decision_schema_version") == 2 else
+                                              "legacy_reconstructed" if verified_ingestion else "legacy_unverified"),
                              schedule={field: decision[field] for field in (
                                  "source", "revision", "published_at", "observed_at",
                                  "bid_open", "session_closes",
@@ -181,8 +187,8 @@ def prospective_inventory(db, labels):
 
 
 def build_dataset(db, evidence, evidence_digest):
-    if not isinstance(evidence, dict) or evidence.get("schema_version") != 1:
-        raise ValueError("Expected evidence schema version 1")
+    if not isinstance(evidence, dict) or evidence.get("schema_version") not in (1, 2):
+        raise ValueError("Expected evidence schema version 1 or 2")
     for key in ("decisions", "observations"):
         records = evidence.get(key, [])
         if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
@@ -190,12 +196,15 @@ def build_dataset(db, evidence, evidence_digest):
     view = build_view(db)
     labels = view["rows"]
     rows, exclusions, coverage, rejections = historical_candidates(labels, evidence)
+    legacy = [row for row in rows if row["evidence_status"] == "legacy_unverified"]
+    rows = [row for row in rows if row["evidence_status"] != "legacy_unverified"]
     label_bytes = json.dumps(view, sort_keys=True, allow_nan=False).encode()
     return dict(schema_version=1, verified_label_sha256=hashlib.sha256(label_bytes).hexdigest(),
                 feature_evidence_sha256=evidence_digest, large_cutoff_cr=config.LARGE_CUTOFF_CR,
                 verified_label_count=len(labels), label_exclusions=view["exclusions"],
                 timestamp_verified_historical=dict(rows=rows, exclusions=exclusions, coverage=coverage,
                                                    evidence_rejections=rejections),
+                legacy_unverified_candidates=legacy,
                 retrospective_reported_values=retrospective_inventory(db),
                 prospective_scheduled_counts=prospective_inventory(db, labels))
 

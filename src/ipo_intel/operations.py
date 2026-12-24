@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS calendar_observations (
 
 
 def stamp(instant):
-    return instant.astimezone(timezone.utc).isoformat(timespec="seconds")
+    return instant.astimezone(timezone.utc).isoformat(timespec="microseconds")
 
 
 def log(db, job, instant, source, message="", success=True, issue_id=""):

@@ -22,6 +22,18 @@ def documented_times(record):
     return (published, observed) if published and observed and published <= observed else None
 
 
+def available_times(record, cutoff, *, allow_legacy=False):
+    times = documented_times(record)
+    if not times:
+        return None
+    ingested = instant(record.get("ingested_at"))
+    if allow_legacy and "ingested_at" not in record:
+        ingested = times[1]
+    if ingested is None or not times[1] <= ingested <= cutoff:
+        return None
+    return (*times, ingested)
+
+
 def bidding_sessions(record):
     bid_open = instant(record.get("bid_open"))
     raw_closes = record.get("session_closes")
@@ -36,7 +48,7 @@ def bidding_sessions(record):
 
 def session_window(record, cutoff, actual_day):
     """Use an evidenced issue session list, including holidays and revisions."""
-    times = documented_times(record)
+    times = available_times(record, cutoff, allow_legacy=True)
     sessions = bidding_sessions(record)
     if not sessions or not times or times[1] > cutoff or record.get("checkpoint") not in CHECKPOINTS:
         return False, None

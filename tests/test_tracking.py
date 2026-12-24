@@ -269,3 +269,14 @@ def test_frozen_decision_inputs_survive_later_offer_revision(db):
     _, features, state = checkpoint_inputs(db, item, cp, later)
     assert state == "ready"
     assert features["price_band_high"]["value"] == 100
+
+
+def test_schedule_ingestion_after_cutoff_rejected(db):
+    from ipo_intel.checkpoints import session_window
+    from ipo_intel.collection_evidence import schedule_at
+
+    schedule = schedule_at(db, KEY, AT)
+    decision = dict(schedule, checkpoint="final_subscription")
+    assert session_window(decision, AT, ITEM["listing_date"])[0]
+    decision["ingested_at"] = (AT + timedelta(microseconds=1)).isoformat()
+    assert not session_window(decision, AT, ITEM["listing_date"])[0]
