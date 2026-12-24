@@ -1,0 +1,77 @@
+# IPO Intelligence roadmap
+
+Start here when handing the repository to a new coding agent. Phase 1 merged in [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) at `8d30ecb`. Development is paused pending milestone authorization. These files describe future work and the evidence needed to accept it. The owner controls each transition.
+
+## Schedule and review points
+
+The schedule uses milestones. No calendar deadlines or team capacity were supplied. Set the target date when starting each phase. Record actual dates and any change to the next milestone at review. A blocked live experiment can take weeks of new listings even after its code is ready.
+
+Read this table from top to bottom. Each row has its own approval. A later section in the same file may depend on another file. An accepted milestone permits planning the next one. Record the owner's instruction to begin before executing it.
+
+| Milestone | Entry requirement | Required owner decision | Target / actual | Decision and evidence |
+| --- | --- | --- | --- | --- |
+| [1 · Local foundation](01-local-foundation.md) | Existing app | Accept local tracking | Merged | [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) |
+| [2A–2B · Data audit and features](02-data-and-ml.md) | 1 merged | Accept evidence inventory and collection gaps | TBD / — | Pending |
+| [3A–3B · Observation collection](03-automation.md) | 2A–2B reviewed | Accept observation quality and cutoff rules | TBD / — | Pending |
+| [2C–2E · ML experiments](02-data-and-ml.md) | 3A–3B reviewed | Approve or withhold each output by tier and checkpoint | TBD / — | Pending |
+| [3C–3D · Production automation](03-automation.md) | 2C–2E reviewed, including withheld decisions | Accept reliability and live evidence | TBD / — | Pending |
+| [4 · Hosting](04-hosting.md) | 3C–3D reviewed | Approve architecture, cost and recovery | TBD / — | Pending |
+| [5A · Prototypes](05-website.md) | 4 approved | Approve mobile and desktop designs | TBD / — | Pending |
+| [5B–5C · Website](05-website.md) | 5A approved | Accept functional preview | TBD / — | Pending |
+| [6 · Release](06-release.md) | 5B–5C approved | Explicit go/no-go and launch authorization | TBD / — | Pending |
+| [7 · Extensions](07-extensions.md) | 6 reviewed | Approve a single experiment | Unscheduled | Parked |
+
+## Prompt for the next agent
+
+> Execute only the milestone I name. Read its Markdown file and this working agreement. Verify the prior review, use the existing Conda environment and follow the checklist in order. Record separate logical commits, testing evidence and remaining blockers. Stop at the milestone review even if more sections follow in the file.
+
+## Keeping progress across sessions
+
+- Start with the first unchecked item inside the authorized milestone. Validate earlier evidence against the checkout. For Phase 1 the unchecked items are repeatable regression checks.
+- Treat checklists as required unless marked optional or conditional. Record the reason for any skipped test or unavailable source. Separate simulated results from live evidence.
+- After each section update progress with the completed work, commit ID, last passing command and first remaining task. For interrupted work include the branch, blocker and recovery command. Keep sensitive inputs local.
+- Copy the review template for each milestone into a dated entry or PR. Preserve earlier entries. At review, update the corresponding row above with dates, decision (accepted, revise or deferred), evidence link and any prerequisites. Record the owner's actual decision separately from the agent's recommendation.
+- If evidence is insufficient, document a withheld or partial outcome. Continue the next milestone only after owner review. A withheld forecast allows collection and website work to proceed once approved.
+
+## Working agreement
+
+1. Read the selected file end to end. Inspect current code, repository instructions and `git status --short --branch`. Confirm the base includes the last approved phase. Preserve unrelated edits. Use a fresh feature branch from the approved base. Commit logical changes separately when authorized. Keep the roadmap revision accessible on each branch and carry forward accepted progress entries. Follow current authorization for installs, commits, pushing, PRs, merging and remote changes. A plan file alone gives no permission to provision services, use credentials, publish or spend money.
+2. Use the existing `ipo-intel` Conda environment. Run from the repository root. Record baseline failures first. Run focused checks after each change and the complete available suite at handoff. Run the suite before exporting sandbox settings or use a separate clean terminal. Use a new temporary data root for experiments, migrations and training. The app can write SQLite tables on startup and training can replace a model. Seed-dependent manual tests need a copy of `seed/` in the temporary root.
+
+```bash
+conda activate ipo-intel
+git status --short --branch
+git log -1 --oneline
+export PYTHONPATH="$PWD/src"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m pytest -q --tb=short
+git diff --check
+```
+
+For isolated CLI experiments use a separate terminal with the same environment. Keep all exports scoped to that terminal.
+
+```bash
+export IPO_HOME="$(mktemp -d)"
+export IPO_FORECAST_LEDGER_PATH="$IPO_HOME/research/forecast_ledger.csv"
+export IPO_ENABLE_SCRAPERS=0
+cp -R seed "$IPO_HOME/"
+python -m ipo_intel.cli evaluate-predictions
+```
+
+3. For real-data audits use read-only access or a consistent SQLite backup. Use a separate candidate output directory, check row counts and hashes, and rehearse rollback on a copy. Before any approved migration, preserve the original database, personal CSV, manual data and model files. Keep runtime data, proprietary responses, tokens and trained artifacts out of Git. Commit small synthetic fixtures and reproducible manifests where permitted.
+4. Preserve CLI and Streamlit workflows including offline/manual analysis. Avoid reintroducing retired GMP inputs, proxies derived from them or legacy artifacts. Keep long-term investment work parked. Reuse existing logic before adding dependencies. Use legitimate public or authorized sources and observe access terms, rate limits and redistribution rights.
+5. Use India-local business dates and timezone-aware UTC instants. The per-share outcome is exchange listing open minus final issue price. Percentage gain divides that difference by the final issue price and multiplies by 100. Require NSE for NSE or dual listings. Require confirmed BSE-only status to use BSE. Unknown evidence stays pending. Ignore closing prices, adjusted prices and band endpoints as substitutes for outcome evidence.
+6. Distinguish scheduled forecasts, manual estimates, historical simulations and prospective results. Preserve source identity, issue identity, timestamps and revisions. Every user-facing number needs a unit and an as-of time or evaluation period. Show missing data explicitly.
+7. Keep recurring operating cost at ₹0. Verify current provider terms at decision time. If a limit or permission blocks one piece, implement and test independent pieces locally. Document the exact blocker and recovery path. Never invent success, accuracy, live observations or free capacity.
+
+## Decisions for the owner
+
+Use these defaults to plan reversible work. Record any changes here and in the affected phase before execution.
+
+- Start with mainboard IPOs and a local research user. Public anonymous read access is a proposal for later review. Avoid accounts and personal investment recommendations by default.
+- Evaluate final confirmed subscription first. Keep pre-open and both bid-day closes separate. Prioritize median percentage gain and an uncertainty interval. Probability and implied rupee prices need independent validation and clear assumptions.
+- Collect observations after 2B even when the historical audit succeeds. Freeze the experiment inputs after 3B. Revisit withheld outputs only when new evidence meets the recorded requirements.
+- Keep Streamlit usable until a replacement earns approval. Select hosting and frontend technologies using measured requirements. No provider is preselected.
+- A milestone can be reviewed with documented limitations. Record the owner's decision as accepted, revise, or deferred, with a date and any prerequisites for resuming.
+
+The [operating guide](../FORECAST_HISTORY.md), [ML evidence](../ML_TECHNIQUES.md), [experiment outline](../ML_PLAN.md) and [deployment notes](../DEPLOYMENT.md) describe the starting system. Resolve discrepancies against current code and test evidence.

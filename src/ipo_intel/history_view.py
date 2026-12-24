@@ -1,0 +1,115 @@
+"""Export verified listing-open labels for Phase 2A research."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter, defaultdict
+from contextlib import closing
+import hashlib
+import json
+from pathlib import Path
+import sqlite3
+
+import pandas as pd
+
+from . import config
+from .history_audit import FEATURES, history_frame, issuer_key, listing_day, table_columns
+from .outcomes import EVIDENCE, benchmark, price, verified_history
+
+
+def operational_rows(db):
+    required = {"revision", "issue_id", "verified_at", "listing_date", "source", "evidence",
+                "listing_open_exchange", "final_issue_price", "listing_open_price"}
+    if not required <= table_columns(db, "listing_outcomes") or not {"id", "data"} <= table_columns(db, "ipos"):
+        return []
+    return db.execute("""
+        SELECT o.issue_id, o.revision, i.data, o.listing_date, o.source, o.verified_at,
+               o.evidence, o.listing_open_exchange, o.final_issue_price, o.listing_open_price
+        FROM listing_outcomes o LEFT JOIN ipos i ON o.issue_id = i.id
+        WHERE o.revision = (SELECT MAX(new.revision) FROM listing_outcomes new WHERE new.issue_id = o.issue_id)
+    """).fetchall()
+
+
+def build_view(db):
+    """Keep outcome revisions distinct from unresolved feature provenance."""
+    history = history_frame(db)
+    groups = defaultdict(list)
+    exclusions = []
+    for row in verified_history(history).to_dict("records"):
+        day = listing_day(row["listing_date"])
+        name = issuer_key(row["name"])
+        local_id = f"history:{row['name']}"
+        if not day or not name:
+            exclusions.append({"issue_id": local_id, "reason": "missing_history_identity"})
+            continue
+        groups[(name, day)].append(dict(row, listing_date=day, issue_id=local_id, outcome_revision=None))
+
+    for issue_id, revision, raw, raw_date, source, verified_at, evidence, venue, issue, opening in operational_rows(db):
+        item = json.loads(raw or "{}")
+        recorded = json.loads(evidence or "{}")
+        exchanges = recorded.get("exchanges") or item.get("exchanges")
+        day = listing_day(raw_date)
+        name = issuer_key(item.get("name"))
+        if not name or not day or (benchmark(item.get("exchanges")) and
+                                   benchmark(item.get("exchanges")) != benchmark(exchanges)):
+            exclusions.append({"issue_id": issue_id, "reason": "unresolved_operational_identity_or_venue"})
+            continue
+        # Current calendar rows have no point-in-time feature guarantee.
+        row = dict(name=item["name"], listing_date=day, outcome_source=source, outcome_verified_at=verified_at,
+                   exchanges=exchanges, listing_open_exchange=venue, final_issue_price=issue,
+                   listing_open_price=opening)
+        checked = verified_history(pd.DataFrame([row]))
+        if checked.empty:
+            exclusions.append({"issue_id": issue_id, "reason": "invalid_latest_outcome"})
+            continue
+        groups[(name, day)].append(dict(checked.iloc[0], issue_id=issue_id, outcome_revision=revision))
+
+    output = []
+    for key in sorted(groups):
+        group = groups[key]
+        history_rows = [row for row in group if row["outcome_revision"] is None]
+        tracked = [row for row in group if row["outcome_revision"] is not None]
+        labels = {(row["listing_open_exchange"].upper(), price(row["final_issue_price"]),
+                   price(row["listing_open_price"])) for row in group}
+        if len(history_rows) > 1 or len(tracked) > 1 or len(labels) != 1:
+            exclusions.extend({"issue_id": row["issue_id"], "reason": "ambiguous_or_disputed_overlap"}
+                              for row in group)
+            continue
+        winner = (tracked or history_rows)[0]
+        fields = ("issue_id", "name", "listing_date", "outcome_revision", "listing_open_gain_pct", *EVIDENCE)
+        result = {field: winner[field] for field in fields}
+        result["matched_issue_ids"] = sorted(row["issue_id"] for row in group)
+        result["legacy_features"] = {
+            feature: None if pd.isna(history_rows[0].get(feature)) else history_rows[0][feature]
+            for feature in FEATURES
+        } if history_rows else {}
+        result["feature_availability_status"] = "unverified"
+        output.append(result)
+    return {
+        "schema_version": 1,
+        "purpose": "verified_labels_for_research",
+        "rows": output,
+        "exclusions": sorted(exclusions, key=lambda record: (record["issue_id"], record["reason"])),
+        "counts_by_year": dict(Counter(row["listing_date"][:4] for row in output)),
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", type=Path, default=config.DB_PATH)
+    parser.add_argument("--output", type=Path, required=True, help="New JSON path for the verified label view")
+    args = parser.parse_args(argv)
+    try:
+        with closing(sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            db.execute("BEGIN")
+            view = build_view(db)
+        payload = json.dumps(view, indent=2, sort_keys=True, allow_nan=False) + "\n"
+        with args.output.open("x", encoding="utf-8") as output:
+            output.write(payload)
+        print(json.dumps({"rows": len(view["rows"]), "exclusions": len(view["exclusions"]),
+                          "sha256": hashlib.sha256(payload.encode()).hexdigest()}, sort_keys=True))
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        parser.exit(1, f"History export failed: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

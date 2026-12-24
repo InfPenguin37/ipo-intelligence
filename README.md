@@ -2,6 +2,8 @@
 
 A local research tool for Indian IPOs. It combines issue terms, reported subscriptions and financial data with seed values and manual overrides. The CLI and Streamlit dashboard show sources and retrieval timestamps, a listing-open forecast when a compatible model is available, and a separate fundamentals assessment over 1–3 years.
 
+See the [phase-by-phase roadmap](docs/roadmap/README.md) for implementation checklists, review criteria and the agent handoff prompt.
+
 ## Setup
 
 ```bash
