@@ -1038,3 +1038,23 @@ def test_legacy_identity_cycle_enters_review_without_crashing(db):
     operations.resolve_identity(db, alias, alias, "notice", "Reviewed separate identity", AT + timedelta(minutes=1))
     assert operations.canonical_issue(db, alias) == alias
     assert db.execute("SELECT COUNT(*) FROM identity_resolutions").fetchone()[0] == 2
+
+
+def test_failed_financial_attempt_counts_each_expected_field(db):
+    from ipo_intel.observation_jobs import daily_source_quality
+
+    earlier = AT - timedelta(days=1)
+    db.execute("INSERT INTO financial_snapshots VALUES (?,?,?,?)",
+               (KEY, operations.stamp(earlier), ITEM["detail_url"],
+                json.dumps(dict.fromkeys(operations.CORE_FINANCIALS, 10))))
+    operations.log(db, "financials", AT, ITEM["detail_url"], "Fixture outage", False, KEY)
+    quality = daily_source_quality(db, [], AT.date(), AT.date(), at=AT)
+    assert len(quality["sources"]) == 1
+    row = quality["sources"][0]
+    assert row["expected"] == row["failures"] == row["missing_windows"] == 1
+    for field in operations.CORE_FINANCIALS:
+        result = row["expected_fields"][field]
+        assert result["expected"] == result["missing"] == 1
+        assert result["received"] == result["invalid"] == 0
+        assert result["last_trusted_at"] == operations.stamp(earlier)
+        assert result["stale"]

@@ -111,4 +111,4 @@ Local documentation handoff is complete. Independent recommendation and owner de
 
 ## Sol continuation prompt
 
-> Start with the current [continuity record](03-continuity.md) and [review evidence](03B-review-2.md). Keep ML deferred and stop before Phase 3C.
+> This handoff is historical. Use the [structural closure plan](03B-closure.md) and [continuity](03-continuity.md).

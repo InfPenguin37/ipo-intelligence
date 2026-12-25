@@ -419,6 +419,15 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
             eligible = [row for row in readings_by_slot[key, event]
                         if any(left <= row[0] < right for left, right, _, _ in parts)]
             reading = max(eligible, key=lambda row: (bool(row[2]), row[0], row[1]), default=None)
+            if reading:
+                # Raw field coverage may use multiple revisions from the same provider.
+                same_source = sorted((row for row in eligible if row[1] == reading[1]), key=lambda row: row[0])
+                observed_fields = {}
+                invalid_fields = set()
+                for _, _, fields, invalid in same_source:
+                    observed_fields.update(fields)
+                    invalid_fields.update(invalid)
+                reading = (reading[0], reading[1], observed_fields, sorted(invalid_fields - observed_fields.keys()))
             received = bool(reading and reading[2])
             reason = "received" if received else "missed_window" if last <= at else "pending"
         else:
@@ -586,26 +595,52 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
             result["last_success"] = max(result["last_success"] or stamp(when), stamp(when))
             if job != "subscriptions":
                 result["received"] += 1
-    for key, observed, source, payload in db.execute("""SELECT issue_id,observed_at,source,data FROM financial_snapshots
-                                               ORDER BY issue_id,julianday(observed_at)"""):
-        day = instant(observed).astimezone(calendar.IST).date()
-        if (at and instant(observed) > at) or not in_range(day):
-            continue
-        result = bucket(day, canonical_issue(db, key, at), "financials", provider_name(source, "financials"))
-        values = json.loads(payload)
-        for field in sorted(CORE_FINANCIALS | values.keys()):
-            field_count = result["fields"].setdefault(field, dict(received=0, missing=0))
-            field_count["received" if values.get(field) is not None else "missing"] += 1
-    previous = {}
-    for key, window, observed, source, payload, _ in subscription_readings(db):
-        key = canonical_issue(db, key, at)
+    financial_vintages = defaultdict(list)
+    for key, observed, source, payload in db.execute("""
+            SELECT issue_id,observed_at,source,data FROM financial_snapshots
+            ORDER BY julianday(observed_at),issue_id
+    """):
         when = instant(observed)
         if not when or (at and when > at):
             continue
         day = when.astimezone(calendar.IST).date()
+        key = canonical_issue(db, key, at)
+        provider = provider_name(source, "financials")
         values = json.loads(payload)
-        before = previous.get(key, {})
-        previous[key] = values
+        for field, value in values.items():
+            if value is not None:
+                financial_vintages[(key, field)].append((day.isoformat(), stamp(when)))
+        if not in_range(day):
+            continue
+        result = bucket(day, key, "financials", provider)
+        for field in sorted(CORE_FINANCIALS | values.keys()):
+            field_count = result["fields"].setdefault(field, dict(received=0, missing=0))
+            field_count["received" if values.get(field) is not None else "missing"] += 1
+        result["latest_financial_fields"] = values
+
+    for result in groups.values():
+        if result["job"] != "financials":
+            continue
+        latest = result.pop("latest_financial_fields", {})
+        fields = result["expected_fields"]
+        for field in sorted(CORE_FINANCIALS | latest.keys()):
+            received = int(latest.get(field) is not None)
+            trusted = next((stamp_at for day, stamp_at in reversed(financial_vintages[(result["issue_id"], field)])
+                            if day <= result["date_ist"]), None)
+            fields[field] = dict(expected=1, received=received, missing=1-received, invalid=0,
+                                 stale=bool(trusted and not received), last_trusted_at=trusted)
+        result["expected"] = 1
+        result["missing_windows"] = int(not latest)
+
+    previous = {}
+    readings = [(when, canonical_issue(db, key, at), window, source, payload)
+                for key, window, observed, source, payload, _ in subscription_readings(db)
+                if (when := instant(observed)) and (not at or when <= at)]
+    for when, key, window, source, payload in sorted(readings):
+        day = when.astimezone(calendar.IST).date()
+        values = json.loads(payload)
+        before = previous.get((key, source), {})
+        previous[(key, source)] = values
         if not in_range(day):
             continue
         result = bucket(day, key, "subscriptions", provider_name(source, "subscriptions"))

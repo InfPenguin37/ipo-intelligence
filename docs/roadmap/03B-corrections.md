@@ -91,4 +91,4 @@ In the separate temporary home after implementing the new command, run `python -
 
 ## Next agent prompt
 
-> For the current task use [pass 2](03B-corrections-2.md) and [continuity](03-continuity.md).
+> This handoff is historical. Use the [structural closure plan](03B-closure.md) and [continuity](03-continuity.md).
