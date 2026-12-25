@@ -4,13 +4,14 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from . import calendar, config
 from .calendar import IST
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
 from .ml.features import SUB_COLS
+from .outcomes import benchmark, price
 from .schema import FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS
 
 SCHEMA = """
@@ -404,7 +405,7 @@ def settlement_candidates(db, key, at):
     rows = []
     for alias in aliases:
         revisions = db.execute("""SELECT verified_at,listing_date,revision,listing_open_exchange,
-                                  final_issue_price,listing_open_price,evidence
+                                  final_issue_price,listing_open_price,evidence,source,issue_id
                                   FROM listing_outcomes WHERE issue_id=?""", (alias,))
         latest = max(((when, row[2], row) for row in revisions
                       if (when := parse_time(row[0])) and when <= at), default=None)
@@ -421,6 +422,34 @@ def settlement_candidates(db, key, at):
     return [row for row in rows if row[2] not in suppressed]
 
 
+def valid_settlement(db, candidate):
+    """Use verified primary prices, never a cached return or a closing price."""
+    verified, listing, _, venue, issue, opening, raw, source, original = candidate
+    when = parse_time(verified)
+    try:
+        day = date.fromisoformat(listing)
+        evidence = json.loads(raw or "{}")
+    except (ValueError, TypeError):
+        return False
+    if (not when or day > when.astimezone(IST).date() or not isinstance(evidence, dict)
+            or not isinstance(source, str) or not source.strip() or not price(issue) or not price(opening)):
+        return False
+    history = canonical_calendar_history(db, original, when)
+    if history:
+        item = history[-1][1]
+    else:
+        # An older label can have documented venue but no timestamped calendar.
+        row = db.execute("SELECT data,observed_at FROM ipos WHERE id=?", (original,)).fetchone()
+        item = json.loads(row[0]) if row and not parse_time(row[1]) else {}
+    known, supplied = benchmark(item.get("exchanges")), benchmark(evidence.get("exchanges"))
+    if not venue or venue != (known or supplied) or (known and supplied and known != supplied):
+        return False
+    if item.get("closing_date") and listing <= item["closing_date"]:
+        return False
+    return all(field not in evidence or price(evidence[field]) == value
+               for field, value in (("final_issue_price", issue), (venue.lower() + "_open", opening)))
+
+
 def settlement_at(db, key, at):
     candidates = settlement_candidates(db, key, at)
     facts = {(row[1], *row[3:6]) for row in candidates}
@@ -428,6 +457,8 @@ def settlement_at(db, key, at):
         return None, "conflicting_alias_outcomes"
     if not candidates:
         return None, "outcome_pending"
+    if not all(valid_settlement(db, candidate) for candidate in candidates):
+        return None, "invalid_latest_outcome"
     return max(candidates, key=lambda row: (parse_time(row[0]), row[2])), "verified"
 
 

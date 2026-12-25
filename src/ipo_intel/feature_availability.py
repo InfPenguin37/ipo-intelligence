@@ -105,16 +105,19 @@ def valid_frozen_decision(record, owner, checkpoint, cutoff, selected):
         return False
 
 
-def historical_candidates(labels, evidence):
+def historical_candidates(labels, evidence, *, resolve=None):
+    def canonical(key):
+        return resolve(key) if resolve and isinstance(key, str) else key
+
     label_by_id = {row["issue_id"]: row for row in labels}
     observations = defaultdict(lambda: defaultdict(list))
     reasons = Counter()
     for record in evidence.get("observations", []):
         field = record.get("feature")
-        if field not in BASES or record.get("issue_id") not in label_by_id:
+        if field not in BASES or canonical(record.get("issue_id")) not in label_by_id:
             reasons["unmapped_observation"] += 1
             continue
-        observations[record["issue_id"]][field].append(record)
+        observations[canonical(record["issue_id"])][field].append(record)
     decisions = defaultdict(list)
     envelope = evidence.get("schema_version", 1)
     for record in evidence.get("decisions", []):
@@ -127,7 +130,7 @@ def historical_candidates(labels, evidence):
         if not (legacy or modern):
             reasons["invalid_decision_contract"] += 1
             continue
-        key = (record.get("issue_id"), record.get("checkpoint"))
+        key = (canonical(record.get("issue_id")), record.get("checkpoint"))
         if key[0] not in label_by_id or key[1] not in CHECKPOINTS:
             reasons["unmapped_decision"] += 1
             continue
@@ -141,7 +144,13 @@ def historical_candidates(labels, evidence):
             valid, close = session_window(decision, cutoff, label["listing_date"]) if cutoff else (False, None)
             features = {}
             if valid:
-                features, rejected = select_features(observations[issue_id], checkpoint, cutoff, close)
+                inputs = observations[issue_id]
+                if resolve:
+                    # Later mappings identify the label but cannot supply new inputs at the cutoff.
+                    owner = resolve(decision["issue_id"], cutoff)
+                    inputs = {field: [r for r in rows if resolve(r["issue_id"], cutoff) == owner]
+                              for field, rows in inputs.items()}
+                features, rejected = select_features(inputs, checkpoint, cutoff, close)
                 reasons.update(rejected)
                 if decision.get("decision_schema_version") == 2:
                     valid = valid_frozen_decision(decision, decision["issue_id"], checkpoint, cutoff, features)
@@ -164,7 +173,9 @@ def historical_candidates(labels, evidence):
             verified_ingestion = bool(decision.get("ingested_at")) and all(
                 item.get("ingested_at") for item in features.values())
             bucket["ready_rows" if verified_ingestion else "legacy_unverified_rows"] += 1
-            rows.append(dict(issue_id=issue_id, listing_date=label["listing_date"], checkpoint=checkpoint,
+            rows.append(dict(issue_id=issue_id, decision_issue_id=decision["issue_id"],
+                             outcome_issue_id=label.get("outcome_issue_id", issue_id),
+                             listing_date=label["listing_date"], checkpoint=checkpoint,
                              tier=tier, cutoff_at=cutoff.isoformat(), features=features,
                              evidence_status=("frozen" if decision.get("decision_schema_version") == 2 else
                                               "legacy_reconstructed" if verified_ingestion else "legacy_unverified"),
@@ -251,7 +262,16 @@ def build_dataset(db, evidence, evidence_digest, *, as_of=None):
         as_of = as_of or evidence_at
     view = build_view(db, as_of=as_of)
     labels = view["rows"]
-    rows, exclusions, coverage, rejections = historical_candidates(labels, evidence)
+    resolver = None
+    if table_columns(db, "reviewed_source_aliases"):
+        from functools import lru_cache
+        from .operations import canonical_issue
+
+        @lru_cache(maxsize=None)
+        def resolver(key, cutoff=as_of):
+            return canonical_issue(db, key, cutoff)
+
+    rows, exclusions, coverage, rejections = historical_candidates(labels, evidence, resolve=resolver)
     legacy = [row for row in rows if row["evidence_status"] == "legacy_unverified"]
     rows = [row for row in rows if row["evidence_status"] != "legacy_unverified"]
     label_bytes = json.dumps(view, sort_keys=True, allow_nan=False).encode()

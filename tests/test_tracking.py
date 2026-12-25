@@ -1663,3 +1663,78 @@ def test_invalid_or_expired_inventory_blocks_issuance(db, monkeypatch, until):
     add_inventory(db, until=until)
     assert tracking.record_predictions(db, cp, AT)[KEY] != "Recorded"
     assert not tracking.evaluate(db, as_of=AT)["records"]
+
+
+def test_research_maps_approved_alias_without_rewriting_frozen_bytes(db, monkeypatch):
+    from ipo_intel.observation_jobs import coverage_report
+    from ipo_intel.history_view import build_view
+
+    fixture_model(monkeypatch)
+    cp = confirmed_decision(db)["checkpoint"]
+    assert tracking.record_predictions(db, cp, AT)[KEY] == "Recorded"
+    raw = db.execute("SELECT payload FROM predictions").fetchone()[0]
+    decision = db.execute("SELECT payload FROM collection_decisions").fetchone()[0]
+    listing = AT + timedelta(days=6)
+    tracking.record_outcome(db, dict(issue_id=KEY, listing_date=ITEM["listing_date"], final_issue_price=98,
+                                     nse_open=120, bse_open=122, outcome_source="NSE"), listing)
+    before = export_evidence(db, listing)
+    target = "verified:42"
+    later = listing + timedelta(minutes=1)
+    db.execute("INSERT INTO ipos VALUES (?,?,?,0)", (target, json.dumps(ITEM), operations.stamp(later)))
+    db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
+               (KEY, target, operations.stamp(later), "notice", "same IPO"))
+    evidence = export_evidence(db, later)
+    assert evidence["decisions"] == before["decisions"]
+    actual = tracking.evaluate(db, cp, as_of=later)["records"]
+    assert len(actual) == 1 and actual[0]["issue_id"] == target
+    assert coverage_report(db, later)["evaluation_counts"]["verified"] == 1
+    rows = build_dataset(db, evidence, "fixture")["timestamp_verified_historical"]["rows"]
+    assert len(rows) == 1 and rows[0]["issue_id"] == target
+    assert rows[0]["decision_issue_id"] == KEY
+    assert build_view(db, later)["rows"][0]["outcome_issue_id"] == KEY
+    assert export_evidence(db, listing) == before
+    assert db.execute("SELECT payload FROM predictions").fetchone()[0] == raw
+    assert db.execute("SELECT payload FROM collection_decisions").fetchone()[0] == decision
+
+
+@pytest.mark.parametrize("venue,opening,expected", [
+    ("NSE", 98, 0), ("NSE", 90, -8/98*100), ("BSE", 122, None), ("NSE", -1, None),
+])
+def test_canonical_settlement_validates_open_and_recomputes_gain(db, monkeypatch, venue, opening, expected):
+    from ipo_intel.history_view import build_view
+    from ipo_intel.observation_jobs import coverage_report
+
+    fixture_model(monkeypatch)
+    cp = confirmed_decision(db)["checkpoint"]
+    tracking.record_predictions(db, cp, AT)
+    at = AT + timedelta(days=6)
+    db.execute("""INSERT INTO listing_outcomes VALUES
+               (1,?,?,?,'exchange','{}',?,98,?,999,999)""",
+               (KEY, operations.stamp(at), ITEM["listing_date"], venue, opening))
+    actual = tracking.evaluate(db, cp, as_of=at)["records"][0]["actual"]
+    assert coverage_report(db, at)["outcome_counts"]["verified"] == int(expected is not None)
+    labels = build_view(db, at)["rows"]
+    if expected is None:
+        assert actual is None and not labels
+        assert any(job["job"] == "outcome" for job in plan_jobs(db, at))
+    else:
+        assert actual == pytest.approx(expected)
+        assert labels[0]["listing_open_gain_pct"] == pytest.approx(expected)
+    assert db.execute("SELECT listing_open_gain_pct FROM listing_outcomes").fetchone()[0] == 999
+
+
+def test_same_name_same_day_labels_remain_independent(db):
+    from ipo_intel.history_view import build_view
+    from ipo_intel.observation_jobs import coverage_report
+
+    other = dict(ITEM, source_id="88", exchanges="BSE", detail_url="https://www.chittorgarh.com/ipo/company/88/")
+    closure_refresh(db, 0, ITEM, other)
+    at = AT + timedelta(days=6)
+    outcome = dict(listing_date=ITEM["listing_date"], final_issue_price=98,
+                   bse_open=122, outcome_source="exchange")
+    assert tracking.record_outcome(db, dict(outcome, issue_id=KEY), at) == "Pending NSE opening price"
+    tracking.record_outcome(db, dict(outcome, issue_id=KEY, nse_open=120), at)
+    tracking.record_outcome(db, dict(outcome, issue_id="chittorgarh:88"), at)
+    labels = build_view(db, at)["rows"]
+    assert {row["issue_id"]: row["listing_open_price"] for row in labels} == {KEY: 120, "chittorgarh:88": 122}
+    assert coverage_report(db, at)["outcome_counts"]["verified"] == 2

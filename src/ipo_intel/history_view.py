@@ -44,7 +44,7 @@ def operational_rows(db, as_of=None, exclusions=None):
                 continue
             outcome = db.execute("""
                 SELECT ?,o.revision,i.data,o.listing_date,o.source,o.verified_at,o.evidence,
-                       o.listing_open_exchange,o.final_issue_price,o.listing_open_price
+                       o.listing_open_exchange,o.final_issue_price,o.listing_open_price,o.issue_id
                 FROM listing_outcomes o LEFT JOIN ipos i ON i.id=?
                 WHERE o.revision=?
                 """, (key, key, selected[2])).fetchone()
@@ -54,7 +54,7 @@ def operational_rows(db, as_of=None, exclusions=None):
         return rows
     historical = db.execute("""
         SELECT o.issue_id, o.revision, i.data, o.listing_date, o.source, o.verified_at,
-               o.evidence, o.listing_open_exchange, o.final_issue_price, o.listing_open_price
+               o.evidence, o.listing_open_exchange, o.final_issue_price, o.listing_open_price, o.issue_id
         FROM listing_outcomes o LEFT JOIN ipos i ON o.issue_id = i.id
         ORDER BY o.revision
     """)
@@ -81,7 +81,7 @@ def build_view(db, as_of=None):
             continue
         groups[(name, day)].append(dict(row, listing_date=day, issue_id=local_id, outcome_revision=None))
 
-    for issue_id, revision, raw, raw_date, source, verified_at, evidence, venue, issue, opening in operational_rows(db, as_of, exclusions):
+    for issue_id, revision, raw, raw_date, source, verified_at, evidence, venue, issue, opening, original in operational_rows(db, as_of, exclusions):
         item = json.loads(raw or "{}")
         recorded = json.loads(evidence or "{}")
         exchanges = recorded.get("exchanges") or item.get("exchanges")
@@ -99,7 +99,7 @@ def build_view(db, as_of=None):
         if checked.empty:
             exclusions.append({"issue_id": issue_id, "reason": "invalid_latest_outcome"})
             continue
-        groups[(name, day)].append(dict(checked.iloc[0], issue_id=issue_id, outcome_revision=revision))
+        groups[(name, day)].append(dict(checked.iloc[0], issue_id=issue_id, outcome_revision=revision, outcome_issue_id=original))
 
     output = []
     for key in sorted(groups):
@@ -124,6 +124,7 @@ def build_view(db, as_of=None):
             winner = (tracked or history_rows)[0]
             fields = ("issue_id", "name", "listing_date", "outcome_revision", "listing_open_gain_pct", *EVIDENCE)
             result = {field: winner[field] for field in fields}
+            result["outcome_issue_id"] = winner.get("outcome_issue_id", winner["issue_id"])
             result["matched_issue_ids"] = sorted(row["issue_id"] for row in group)
             result["legacy_features"] = {
                 feature: None if pd.isna(history_rows[0].get(feature)) else history_rows[0][feature]

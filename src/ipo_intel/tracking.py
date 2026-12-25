@@ -15,7 +15,7 @@ from .collection_evidence import (artifact_inventory, supports_decision, accept_
                                   evidence_batch, forecast_exclusion, freeze_decision)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import canonical_issue, issue_aliases, log, preserve_calendar_baseline, review_job, settlement_candidates, stamp, tracked_issue, tracked_issues
+from .operations import canonical_issue, issue_aliases, log, preserve_calendar_baseline, review_job, settlement_at, settlement_candidates, stamp, tracked_issue, tracked_issues
 from .outcomes import benchmark, opening_gain, price
 
 def migrate_ledger(db, path, origin="legacy"):
@@ -68,7 +68,7 @@ def record_outcome(db, row, instant, correct=False):
     evidence = json.dumps(row, sort_keys=True)
     if prior:
         proposed = (listing.isoformat(), venue, issue, opening)
-        if all((entry[1], *entry[3:6]) == proposed for entry in prior):
+        if all((entry[1], *entry[3:6]) == proposed for entry in prior) and settlement_at(db, key, instant)[0]:
             return "Unchanged"
         if not correct:
             raise ValueError("Conflicting outcome. Review before using --correct")
@@ -157,7 +157,7 @@ def record_predictions(db, checkpoint, instant=None):
             results[key] = state
         elif not models:
             results[key] = "Compatible model unavailable"
-        elif db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone():
+        elif settlement_candidates(db, key, at):
             results[key] = "Already listed"
         else:
             size = price(features.get("issue_size_cr", {}).get("value"))
@@ -252,7 +252,7 @@ def performance_revision(db):
 
 def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, start=None, end=None, *, as_of=None):
     """Read current outcomes, retaining one immutable forecast per model/checkpoint/IPO."""
-    from .observation_jobs import decision_for_opportunity, issue_expectations, outcome_as_of
+    from .observation_jobs import decision_for_opportunity, issue_expectations
 
     records = []
     counts = {}
@@ -265,7 +265,7 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
     applicable = {}
     inventory = artifact_inventory(db, at)
     for key, item in items.items():
-        outcome = outcome_as_of(db, key, at)
+        outcome, _ = settlement_at(db, key, at)
         day = outcome[1] if outcome else item.get("listing_date")
         if not day or (start and day < start) or (end and day > end):
             continue
@@ -289,8 +289,7 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
         key = canonical_issue(db, original, at)
         data = decode_payload(payload)
         outcome, day, opportunities, decision = contexts.get(key, (None, data.get("listing_date"), [], None))
-        actual = (db.execute("SELECT listing_open_gain_pct FROM listing_outcomes WHERE revision=?",
-                             (outcome[2],)).fetchone()[0] if outcome else None)
+        actual = opening_gain(outcome[4], outcome[5])[1] if outcome else None
         if not day or (start and day < start) or (end and day > end):
             continue
         rejection = forecast_exclusion(data, decision, checkpoint, day, when, at,
