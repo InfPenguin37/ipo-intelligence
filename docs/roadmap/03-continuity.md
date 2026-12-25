@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+Section 1 from `b9c0008` — A06–A07. Three failures reproduced before corrections. Identity approval now preserves a conflicting alias calendar in `alias_calendar_holds` and opens a separate dated review. The mapping audit retains prior edges. Tests cover both calendar decisions, a repeated approval, injected rollback and retry. The suite initially passed 256 with the April rehearsal failing on its placeholder URL. The corrected synthetic URL passed the focused rehearsal. Next cover provisional sources, cutoff consistency and collection timing.
+
 Latest tested code and tests at `0d5de44`. All six R20–R25 regressions failed at `7f0e832` and passed after correction. No schema migration or data rewrite. Previously overwritten dates without recoverable evidence cannot be reconstructed automatically. No live verification or independent sign-off. Resume with open C03–C05 cases including legacy shapes, conflicting evidence already present at identity approval, and timing changes during fetch. Continue in [closure order](03B-closure.md). Keep ML and 3C gated. The older checkpoints below describe intermediate results.
 
 Reproduce with the ipo-intel Conda environment and `PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1` exported. Run `python -m pytest -q --tb=short`, `python scripts/check_3b_acceptance.py` and the same checker with `--require-closure`. The strict check remains blocked by 40 outstanding criteria.

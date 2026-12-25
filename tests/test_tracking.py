@@ -1182,3 +1182,62 @@ def test_direct_collection_rechecks_stale_selection_and_unresolved_names(db, mon
         snapshot = pipeline.collect(name, issue=selection, scrape=True, overrides={"sub_retail": 0})
         assert snapshot.get("sub_retail") == 0
         assert any("review" in warning for warning in snapshot.warnings)
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_identity_approval_does_not_approve_contradictory_calendar(db, keep):
+    alias = operations.calendar.identity(FALLBACK)
+    closure_refresh(db, 0, ITEM)
+    before = closure_refresh(db, 10, dict(FALLBACK, listing_date="2027-01-01"))
+    prior = operations.tracked_issue(db, KEY, before)
+    at = before + timedelta(minutes=1)
+    args = (db, alias, KEY, "exchange", "Same entity", at)
+    assert operations.resolve_identity(*args) == KEY
+    assert operations.resolve_identity(*args) == KEY
+    review, = operations.calendar_review(db, at)
+    assert review["issue_id"] == KEY and review["evidence"]["listing_date"] == "2027-01-01"
+    assert operations.tracked_issue(db, alias, at)["listing_date"] == ITEM["listing_date"]
+    assert operations.tracked_issue(db, alias, at)["calendar_review_required"]
+    assert operations.tracked_issue(db, KEY, before) == prior
+    assert not operations.calendar_review(db, before)
+    assert {row["job"] for row in plan_jobs(db, at) if row["issue_id"] == KEY} == {"calendar_review"}
+    later = at + timedelta(minutes=1)
+    operations.resolve_calendar(db, KEY, "retain" if keep else review["revision"], "exchange", "Checked", later)
+    assert operations.tracked_issue(db, KEY, later)["listing_date"] == (
+        ITEM["listing_date"] if keep else "2027-01-01")
+    assert operations.tracked_issue(db, KEY, at)["calendar_review_required"]
+    assert operations.identity_review(db, before)[0]["status"] == "pending"
+    assert operations.identity_review(db, later)[0]["reason"] == "Same entity"
+    assert not operations.calendar_review(db, later)
+
+
+def test_identity_approval_rolls_back_on_calendar_failure(db):
+    import sqlite3
+
+    at = closure_refresh(db, 10, dict(FALLBACK, listing_date="2027-01-01"))
+    alias = operations.calendar.identity(FALLBACK)
+    db.execute("""CREATE TEMP TRIGGER interrupt BEFORE INSERT ON calendar_conflicts
+                  BEGIN SELECT RAISE(ABORT, 'fixture failure'); END""")
+    args = (db, alias, KEY, "exchange", "same", at + timedelta(minutes=1))
+    with pytest.raises(sqlite3.IntegrityError, match="fixture failure"):
+        operations.resolve_identity(*args)
+    assert not operations.identity_mapping(db, alias)
+    assert not operations.calendar_review(db, args[-1])
+    db.execute("DROP TRIGGER interrupt")
+    assert operations.resolve_identity(*args) == KEY
+    assert len(operations.calendar_review(db, args[-1])) == 1
+
+
+def test_mapping_audit_preserves_rejected_edge_and_dated_override(db):
+    alias = "chittorgarh:567"
+    db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
+               (alias, KEY, operations.stamp(AT), "historical", "Exact validated detail URL"))
+    later = AT + timedelta(minutes=1)
+    operations.resolve_identity(db, alias, KEY, "exchange", "Matching offer", later)
+    early, = operations.identity_review(db, AT)
+    late, = operations.identity_review(db, later)
+    assert early["status"] == "pending" and late["status"] == "resolved"
+    assert [edge["source"] for edge in early["mapping_history"]] == ["historical"]
+    assert [edge["source"] for edge in late["mapping_history"]] == ["historical", "exchange"]
+    assert operations.identity_review(db, AT - timedelta(seconds=1)) == []
+    assert not db.execute("SELECT 1 FROM ipos WHERE id=?", (alias,)).fetchone()

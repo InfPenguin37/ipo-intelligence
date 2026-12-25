@@ -20,7 +20,7 @@ def when(day, clock):
 def test_april_observation_lifecycle(monkeypatch):
     monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
     monkeypatch.setattr(tracking, "load_models", lambda: None)
-    item = dict(name="Fictional Industries", source_id="50", detail_url="fixture",
+    item = dict(name="Fictional Industries", source_id="50", detail_url="https://www.chittorgarh.com/ipo/fictional-industries/50/",
                 exchanges="NSE,BSE", opening_date="2026-04-06", closing_date="2026-04-09",
                 listing_date="2026-04-10")
     key = calendar.identity(item)

@@ -155,6 +155,13 @@ CREATE TABLE IF NOT EXISTS reviewed_source_aliases (
 CREATE INDEX IF NOT EXISTS identity_resolutions_target ON identity_resolutions(canonical_id);
 CREATE INDEX IF NOT EXISTS identity_overrides_target ON identity_resolution_overrides(canonical_id);
 CREATE INDEX IF NOT EXISTS source_aliases_target ON reviewed_source_aliases(canonical_id);
+CREATE TABLE IF NOT EXISTS alias_calendar_holds (
+    alias TEXT PRIMARY KEY REFERENCES ipos(id),
+    canonical_id TEXT NOT NULL REFERENCES ipos(id),
+    recorded_at TEXT NOT NULL,
+    through_observation TEXT NOT NULL,
+    reason TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS calendar_baselines (
     issue_id TEXT PRIMARY KEY REFERENCES ipos(id),
     observed_at TEXT NOT NULL,
@@ -266,15 +273,17 @@ def identity_review(db, at=None):
         LEFT JOIN identity_review_timestamps t ON t.candidate=r.issue_id
     """):
         reviews[key] = (json.loads(candidates), when)
-    for alias, canonical, when, reason in db.execute(
-        "SELECT alias,canonical_id,recorded_at,reason FROM identity_resolutions"
-    ):
-        if conflicting_automatic_mapping(alias, canonical, reason):
+    history = {}
+    for table in ("identity_resolutions", "identity_resolution_overrides", "reviewed_source_aliases"):
+        for alias, canonical, when, source, reason in db.execute(
+            f"SELECT alias,canonical_id,recorded_at,source,reason FROM {table}"
+        ):
+            if at and datetime.fromisoformat(when) > at:
+                continue
             reviews.setdefault(alias, ([canonical], when))
-    aliases = {row[0] for row in db.execute("""
-        SELECT alias FROM identity_resolutions UNION SELECT alias FROM identity_resolution_overrides
-        UNION SELECT alias FROM reviewed_source_aliases
-    """)}
+            history.setdefault(alias, []).append(dict(
+                canonical_id=canonical, recorded_at=when, source=source, reason=reason, storage=table))
+    aliases = history.keys()
     cyclic = {alias for alias in aliases if follow_identity(db, alias, at) is None}
     for alias in cyclic:
         mapping = identity_mapping(db, alias, at)
@@ -287,6 +296,7 @@ def identity_review(db, at=None):
         canonical, resolved, source, reason = mapping or (None, None, None, None)
         result.append(dict(issue_id=key, candidate_issue_ids=candidates, recorded_at=when,
                            canonical_id=canonical, resolved_at=resolved, source=source, reason=reason,
+                           mapping_history=history.get(key, []),
                            status="resolved" if resolved else "pending"))
     return result
 
@@ -294,6 +304,26 @@ def identity_review(db, at=None):
 def resolve_identity(db, candidate, canonical, source, reason, at):
     if not source.strip() or not reason.strip():
         raise ValueError("Identity resolution requires source and reason")
+    # Identity approval and any separate calendar review must roll back together.
+    # Leave the outer transaction to the caller, including CLI reconciliation.
+    outer = db.in_transaction
+    if not outer:
+        db.execute("BEGIN")
+    db.execute("SAVEPOINT approve_identity")
+    try:
+        result = _approve_identity(db, candidate, canonical, source.strip(), reason.strip(), at)
+    except Exception:
+        db.execute("ROLLBACK TO approve_identity")
+        db.execute("RELEASE approve_identity")
+        if not outer:
+            db.rollback()
+        raise
+    else:
+        db.execute("RELEASE approve_identity")
+        return result
+
+
+def _approve_identity(db, candidate, canonical, source, reason, at):
     cyclic = follow_identity(db, candidate, at) is None
     existing = identity_mapping(db, candidate, at)
     if existing and not cyclic:
@@ -304,7 +334,7 @@ def resolve_identity(db, candidate, canonical, source, reason, at):
         raise ValueError("Unknown identity review candidate")
     if not db.execute("SELECT 1 FROM ipos WHERE id=?", (canonical,)).fetchone():
         raise ValueError("Unknown canonical identity")
-    if canonical != candidate and (canonical_issue(db, canonical) != canonical or any(
+    if canonical != candidate and (canonical_issue(db, canonical, at) != canonical or any(
         review["issue_id"] == canonical and review["status"] == "pending" for review in identity_review(db, at)
     )):
         raise ValueError("Resolve directly to an independent canonical identity")
@@ -315,8 +345,29 @@ def resolve_identity(db, candidate, canonical, source, reason, at):
         "SELECT 1 FROM ipos WHERE id=?", (candidate,)
     ).fetchone()):
         table = "reviewed_source_aliases"
+    if candidate != canonical:
+        trusted = canonical_calendar_history(db, canonical, at)
+        incoming = merged_calendar_history(calendar_history(db, candidate, at, include_authority=True))
+        if incoming and trusted:
+            when, row = incoming[-1]
+            prior_date = trusted[-1][1].get("listing_date")
+            if row.get("source_status") == "historical_unresolved":
+                raise ValueError("Resolve ambiguous source calendar evidence before merging identities")
+            reason_code = None
+            if invalid_detail_identity(row):
+                reason_code = "provider_url_conflict"
+            elif prior_date and row.get("listing_date") and row["listing_date"] != prior_date:
+                reason_code = "listing_date_conflict"
+            if reason_code:
+                # Retain the source observations for audit. Only a dated calendar
+                # resolution may introduce these disputed facts on the target.
+                db.execute("INSERT INTO alias_calendar_holds VALUES (?,?,?,?,?)",
+                           (candidate, canonical, stamp(at), stamp(when), reason_code))
+                evidence = {k: v for k, v in row.items() if k != "calendar_authority"}
+                record_calendar_conflict(db, canonical, at, source,
+                                         {json.dumps(evidence, sort_keys=True): evidence}, reason_code)
     db.execute(f"INSERT INTO {table} VALUES (?,?,?,?,?)",
-               (candidate, canonical, stamp(at), source.strip(), reason.strip()))
+               (candidate, canonical, stamp(at), source, reason))
     return canonical
 
 
@@ -391,6 +442,15 @@ def calendar_review(db, at):
     return out
 
 
+def invalid_detail_identity(row):
+    raw = row.get("detail_url")
+    if not raw:
+        return False
+    url = calendar.detail_url(raw)
+    return not url or bool(row.get("source_id") and
+                           url.rstrip("/").rsplit("/", 1)[-1] != str(row["source_id"]))
+
+
 def resolve_calendar(db, key, revision, source, reason, at):
     if not source.strip() or not reason.strip():
         raise ValueError("Calendar resolution requires source and reason")
@@ -407,10 +467,7 @@ def resolve_calendar(db, key, revision, source, reason, at):
         evidence = next((row["evidence"] for row in pending if row["revision"] == revision), None)
         if not evidence:
             raise ValueError("Unknown calendar evidence revision")
-    raw_url = evidence.get("detail_url")
-    url = calendar.detail_url(raw_url or "")
-    if raw_url and (not url or (evidence.get("source_id") and
-            url.rstrip("/").rsplit("/", 1)[-1] != str(evidence["source_id"]))):
+    if invalid_detail_identity(evidence):
         raise ValueError("Resolve contradictory source identifiers before accepting this calendar revision")
     payload = json.dumps(evidence, sort_keys=True)
     db.execute("INSERT INTO calendar_conflict_resolutions VALUES (?,?,?,?,?,?)",
@@ -423,6 +480,9 @@ def resolve_calendar(db, key, revision, source, reason, at):
 
 def calendar_history(db, issue_id, at, *, include_authority=False):
     """Return dated accepted revisions. Legacy refresh logs establish prior authority."""
+    hold = db.execute("SELECT through_observation FROM alias_calendar_holds WHERE alias=? AND recorded_at<=?",
+                      (issue_id, stamp(at))).fetchone()
+    through = datetime.fromisoformat(hold[0]) if hold else None
     by_time = {}
     for observed, payload, trusted in db.execute("""
         SELECT o.observed_at,o.data,CASE WHEN o.source='Stored calendar' THEN 0 ELSE 1 END FROM calendar_observations o
@@ -443,7 +503,7 @@ def calendar_history(db, issue_id, at, *, include_authority=False):
         UNION ALL SELECT resolved_at,evidence,1 FROM calendar_conflict_resolutions WHERE issue_id=?
         """, (issue_id, issue_id, issue_id, issue_id)):
         when = datetime.fromisoformat(observed)
-        if when <= at:
+        if when <= at and (through is None or when > through):
             decoded = json.loads(payload)
             normalized = json.dumps(decoded, sort_keys=True)
             at_time = by_time.setdefault(when, {})
@@ -636,7 +696,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                     candidates = []
                     url = calendar.detail_url(item.get("detail_url") or "")
                     provider = str(item["source_id"]) if item.get("source_id") else None
-                    url_conflict = bool(url and provider and url.rstrip("/").rsplit("/", 1)[-1] != provider)
+                    url_conflict = invalid_detail_identity(item)
                     if url_conflict and (known or key != source_key):
                         record_calendar_conflict(db, key, instant, source, variants, "provider_url_conflict")
                         continue
