@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+C11 after `f00805d` — shared quality counts wholly missed verified slots, separates invalid fields and tracks per-field receipt times. Planner demand surfaces unattempted financial work and the last complete calendar deadline. CLI activity, opportunity, dry run and runner paths use the same quality calculation. Focused tests covered six of ten slots, missed fields, timestamps and freshness. Next C12 mixed import failures and review resolution.
+
 Section 3 C10 — planner and calendar refresh share the 07:00 IST deadline and preserve an in-window complete refresh through later partial results. Financial demand distinguishes accepted material terms from missing fields and cosmetic revisions. Added two regressions. Full suite passed 323 tests. Next C11 quality reporting.
 
 **Section 2 completed locally through `465f19b` on `review/phase-2-handoff`.** Twelve eligibility and accounting criteria have local evidence in the [acceptance register](03B-acceptance.md). No independent sign-off, PR update, merge or activation. ML remains deferred. No real training data or models were used. See the [operating notes](../FORECAST_HISTORY.md) for the additive evidence table and coverage definitions.

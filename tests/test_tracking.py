@@ -1055,8 +1055,7 @@ def test_failed_financial_attempt_counts_each_expected_field(db):
                 json.dumps(dict.fromkeys(operations.CORE_FINANCIALS, 10))))
     operations.log(db, "financials", AT, ITEM["detail_url"], "Fixture outage", False, KEY)
     quality = daily_source_quality(db, [], AT.date(), AT.date(), at=AT)
-    assert len(quality["sources"]) == 1
-    row = quality["sources"][0]
+    row, = (row for row in quality["sources"] if row["job"] == "financials")
     assert row["expected"] == row["failures"] == row["missing_windows"] == 1
     for field in operations.CORE_FINANCIALS:
         result = row["expected_fields"][field]
@@ -1800,3 +1799,45 @@ def test_calendar_planner_uses_complete_daily_refresh_through_partial(db):
     before_due = AT.replace(hour=1, minute=29) + timedelta(days=1)
     assert plan_jobs(db, before_due)[0]["status"] == "done"
     assert plan_jobs(db, before_due + timedelta(minutes=1))[0]["status"] == "due"
+
+
+def test_quality_counts_wholly_missed_slots_and_exact_field_times(db, monkeypatch, capsys):
+    from ipo_intel.observation_jobs import quality_report, observe_once
+
+    revise_session(db, 0, 300, "ten slots")
+    for index in range(6):
+        when = AT + timedelta(minutes=index * 30)
+        operations.save_subscription(db, dict(ITEM, issue_id=KEY), {"sub_retail": 0}, when, ITEM["detail_url"])
+        operations.save_subscription(db, dict(ITEM, issue_id=KEY), {"sub_qib": 2}, when + timedelta(minutes=2),
+                                     ITEM["detail_url"])
+    db.commit()
+    at = AT + timedelta(hours=5, minutes=1)
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")
+    report = quality_report(db, plan_jobs(db, at), at)
+    assert report["missing_subscription_fields"]["sub_retail"] == 4
+    source, = (r for r in report["sources"] if r["job"] == "subscriptions")
+    fields = source["expected_fields"]
+    assert fields["sub_retail"]["last_success_at"] == operations.stamp(AT + timedelta(minutes=150))
+    assert fields["sub_qib"]["last_success_at"] == operations.stamp(AT + timedelta(minutes=152))
+    assert all(f["expected"] == f["received"] + f["missing"] + f["invalid"] for f in fields.values())
+    assert observe_once(db, at)["coverage"]["opportunity_counts"]["subscriptions"]["coverage"] == .6
+    monkeypatch.setattr(operations.calendar, "now", lambda: at)
+    assert cli.main(["observe", "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["quality"] == report
+    for basis in ("activity", "opportunity"):
+        assert cli.main(["observation-quality", "--date-basis", basis, "--start", str(AT.date()),
+                         "--end", str(AT.date())]) == 0
+        assert json.loads(capsys.readouterr().out)["quality"]["sources"] == report["sources"]
+
+
+def test_quality_shows_unattempted_financial_work_and_stale_calendar(db):
+    from ipo_intel.observation_jobs import quality_report
+
+    report = quality_report(db, plan_jobs(db, AT), AT)
+    rows = {r["job"]: r for r in report["sources"]}
+    assert rows["financials"]["attempts"] == 0 and rows["financials"]["collection_pending"]
+    assert rows["financials"]["expected_fields"]["latest_net_worth_cr"]["missing"] == 1
+    assert rows["calendar"]["stale"]
+    closure_refresh(db, 0, ITEM)
+    report = quality_report(db, plan_jobs(db, AT), AT)
+    assert not next(r for r in report["sources"] if r["job"] == "calendar")["stale"]

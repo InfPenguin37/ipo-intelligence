@@ -234,7 +234,10 @@ def _cmd_observation_read(a):
             if at is None:
                 raise ValueError("--as-of requires an offset-aware timestamp")
             report = coverage_report(db, at, a.start, a.end, date_basis=a.date_basis)
-            report["quality"] = daily_source_quality(db, report.get("opportunities", []), a.start, a.end, at=at)
+            quality_opportunities = report.get("opportunities")
+            if quality_opportunities is None:
+                quality_opportunities = coverage_report(db, at, a.start, a.end)["opportunities"]
+            report["quality"] = daily_source_quality(db, quality_opportunities, a.start, a.end, at=at)
             print(json.dumps(report, indent=2, sort_keys=True))
         else:
             at = calendar.now()

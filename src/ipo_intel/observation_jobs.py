@@ -440,6 +440,8 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
         if first > at or (start and day < start) or (end and day > end):
             continue
         frozen = forecast_at = reading = None
+        field_times = {}
+        invalid_times = {}
         if job == "subscriptions":
             eligible = [row for row in readings_by_slot[key, event]
                         if any(left <= row[0] < right for left, right, _, _ in parts)]
@@ -449,9 +451,11 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                 same_source = sorted((row for row in eligible if row[1] == reading[1]), key=lambda row: row[0])
                 observed_fields = {}
                 invalid_fields = set()
-                for _, _, fields, invalid in same_source:
+                for when, _, fields, invalid in same_source:
                     observed_fields.update(fields)
                     invalid_fields.update(invalid)
+                    field_times.update(dict.fromkeys(fields, stamp(when)))
+                    invalid_times.update(dict.fromkeys(invalid, stamp(when)))
                 reading = (reading[0], reading[1], observed_fields, sorted(invalid_fields - observed_fields.keys()))
             received = bool(reading and reading[2])
             reason = "received" if received else "missed_window" if last <= at else "pending"
@@ -491,6 +495,7 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                            completed=last <= at, observed_at=stamp(reading[0]) if reading else None,
                            source=reading[1] if reading else None, observed_fields=reading[2] if reading else {},
                            invalid_fields=reading[3] if reading else [],
+                           field_observed_at={**invalid_times, **field_times},
                            opportunity_id=decision_digest(dict(issue_id=key, job=job, event=stamp(event))),
                            eligible_portions=[dict(start=stamp(left), end=stamp(right), basis=trust,
                                                    source=row["source"], revision=row["revision"])
@@ -554,7 +559,7 @@ def provider_name(source, job):
     return "Unknown"
 
 
-def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
+def daily_source_quality(db, opportunities, start=None, end=None, *, at=None, jobs=None):
     groups = {}
     anomalies = []
 
@@ -570,9 +575,38 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
                                           last_attempt=None, last_success=None, last_partial=None))
 
     latest_slots = {}
+    if at is not None:
+        jobs = plan_jobs(db, at) if jobs is None else jobs
+        for job in jobs:
+            kind = job["job"]
+            if kind not in ("financials", "calendar") or not job["window_start"]:
+                continue
+            window = instant(job["window_start"])
+            day = window.astimezone(calendar.IST).date()
+            if not in_range(day):
+                continue
+            if kind == "financials" and job["status"] == "disabled":
+                continue
+            provider = "Chittorgarh"
+            result = bucket(day, job["issue_id"], kind, provider)
+            result["window_start"] = job["window_start"]
+            result["last_success"] = job["last_success_at"]
+            result["last_attempt"] = job["last_attempt_at"]
+            if kind == "calendar":
+                fresh = bool(instant(job["last_success_at"]) and instant(job["last_success_at"]) >= window)
+                result.update(expected=1, received=int(fresh), missing_windows=int(not fresh), stale=not fresh)
+            else:
+                result["collection_pending"] = job["status"] in ("due", "overdue", "pending")
     tracked = {item["issue_id"]: item for item in tracked_issues(db, at)}
     for row in opportunities:
         if row["job"] != "subscriptions":
+            day = date.fromisoformat(row["date_ist"])
+            if in_range(day):
+                result = bucket(day, row["issue_id"], row["job"], "Reviewed evidence")
+                result.update(checkpoint=row["job"], basis=row["basis"],
+                              pending_windows=int(not row["completed"]),
+                              disputed_windows=int(row["basis"] == "disputed"),
+                              decision_at=row["decision_at"])
             continue
         day = date.fromisoformat(row["date_ist"])
         url = tracked.get(row["issue_id"], {}).get("detail_url")
@@ -585,7 +619,7 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
         if row["completed"]:
             result["expected"] += 1
             result["missing_windows"] += row["reason"] == "missed_window"
-            latest_slots[row["issue_id"]] = (row, result)
+            latest_slots[(row["issue_id"], provider)] = (row, result)
         else:
             result["pending_windows"] += 1
         for field in SUB_COLS:
@@ -600,9 +634,9 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
             counts["expected"] += 1
             counts[state] += 1
             if state in ("received", "invalid"):
-                counts["last_observed_at"] = row["observed_at"]
+                counts["last_observed_at"] = row["field_observed_at"].get(field)
             if state == "received":
-                counts["last_success_at"] = row["observed_at"]
+                counts["last_success_at"] = row["field_observed_at"].get(field)
     for row, result in latest_slots.values():
         for field, counts in result["expected_fields"].items():
             counts["stale"] = field not in row["observed_fields"]
@@ -622,7 +656,7 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
         result["last_attempt"] = max(result["last_attempt"] or stamp(when), stamp(when))
         if success and not partial:
             result["last_success"] = max(result["last_success"] or stamp(when), stamp(when))
-            if job != "subscriptions":
+            if job != "subscriptions" and "window_start" not in result:
                 result["received"] += 1
     financial_vintages = defaultdict(list)
     for key, observed, source, payload in db.execute("""
@@ -638,7 +672,7 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
         values = json.loads(payload)
         for field, value in values.items():
             if value is not None:
-                financial_vintages[(key, field)].append((day.isoformat(), stamp(when)))
+                financial_vintages[(key, provider, field)].append((day.isoformat(), stamp(when)))
         if not in_range(day):
             continue
         result = bucket(day, key, "financials", provider)
@@ -646,6 +680,7 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
             field_count = result["fields"].setdefault(field, dict(received=0, missing=0))
             field_count["received" if values.get(field) is not None else "missing"] += 1
         result["latest_financial_fields"] = values
+        result["financial_observed_at"] = stamp(when)
 
     for result in groups.values():
         if result["job"] != "financials":
@@ -653,13 +688,16 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
         latest = result.pop("latest_financial_fields", {})
         fields = result["expected_fields"]
         for field in sorted(CORE_FINANCIALS | latest.keys()):
-            received = int(latest.get(field) is not None)
-            trusted = next((stamp_at for day, stamp_at in reversed(financial_vintages[(result["issue_id"], field)])
+            observed = result.get("financial_observed_at")
+            in_window = not result.get("window_start") or (observed is not None and observed >= result["window_start"])
+            received = int(in_window and latest.get(field) is not None)
+            trusted = next((stamp_at for day, stamp_at in reversed(financial_vintages[(result["issue_id"], result["provider"], field)])
                             if day <= result["date_ist"]), None)
             fields[field] = dict(expected=1, received=received, missing=1-received, invalid=0,
-                                 stale=bool(trusted and not received), last_trusted_at=trusted)
+                                 stale=bool(trusted and not received), last_trusted_at=trusted,
+                                 last_observed_at=result.get("financial_observed_at"))
         result["expected"] = 1
-        result["missing_windows"] = int(not latest)
+        result["missing_windows"] = int(not any(field["received"] for field in fields.values()))
 
     previous = {}
     readings = [(when, canonical_issue(db, key, at), window, source, payload)
@@ -680,6 +718,25 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
             if field in before and (field not in values or values[field] < before[field]):
                 anomalies.append(dict(date_ist=day.isoformat(), issue_id=key, window=window, field=field,
                                       reason="possible_retraction" if field not in values else "decrease"))
+    for key, raw, ingested in db.execute(
+        "SELECT issue_id,payload,ingested_at FROM collection_evidence WHERE kind='observation' ORDER BY id"
+    ):
+        evidence = json.loads(raw)
+        checkpoint = evidence.get("checkpoint")
+        close = instant(evidence.get("session_close"))
+        known = instant(ingested)
+        if checkpoint not in CHECKPOINTS or not close or not known or (at and known > at):
+            continue
+        day = close.astimezone(calendar.IST).date()
+        if not in_range(day):
+            continue
+        result = bucket(day, canonical_issue(db, key, at), checkpoint, evidence["source"])
+        result.update(checkpoint=checkpoint, basis="confirmed_subscription")
+        field = result["fields"].setdefault(evidence["feature"], dict(received=0, last_observed_at=None))
+        field["received"] += 1
+        observed = stamp(instant(evidence["observed_at"]))
+        field["last_observed_at"] = max(field["last_observed_at"] or observed, observed)
+
     identity = [row["issue_id"] for row in identity_review(db, at) if row["status"] == "pending"]
     conflicts = [dict(issue_id=key, ingested_at=when) for key, when in db.execute(
         "SELECT issue_id,ingested_at FROM collection_evidence WHERE kind='confirmation_review' ORDER BY id")
@@ -691,20 +748,25 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
 def quality_report(db, jobs, at):
     day = at.astimezone(calendar.IST).date()
     coverage = coverage_report(db, at, day, day)
-    daily = daily_source_quality(db, coverage["opportunities"], day, day, at=at)
+    daily = daily_source_quality(db, coverage["opportunities"], day, day, at=at, jobs=jobs)
     fields = Counter()
+    missing = Counter()
+    invalid = Counter()
     count = 0
     for row in daily["sources"]:
         if row["job"] == "subscriptions":
             count += row["received"]
-            fields.update({field: values["received"] for field, values in row["fields"].items()})
+            fields.update({field: values["received"] for field, values in row["expected_fields"].items()})
+            missing.update({field: values["missing"] for field, values in row["expected_fields"].items()})
+            invalid.update({field: values["invalid"] for field, values in row["expected_fields"].items()})
     expected = Counter(row["job"] for row in jobs if row["status"] in ("due", "overdue", "done"))
     eligible = Counter(row["job"] for row in jobs if row["eligible_checkpoint"])
     return dict(date_ist=day.isoformat(), provisional=provisional_issues(db, at),
                 expected_current_window=dict(expected),
                 eligible_checkpoints=dict(eligible), subscription_snapshots_today=count,
                 received_subscription_fields=dict(fields),
-                missing_subscription_fields={field: count - fields[field] for field in SUB_COLS},
+                missing_subscription_fields={field: missing[field] for field in SUB_COLS},
+                invalid_subscription_fields={field: invalid[field] for field in SUB_COLS},
                 stale_or_pending=[row for row in jobs if row["status"] in ("overdue", "pending")],
                 decrease_review=[row for row in daily["subscription_anomalies"] if row["reason"] == "decrease"],
                 **daily)
