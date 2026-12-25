@@ -80,7 +80,7 @@ def parse_feed(payload):
         item["exchanges"] = str(row.get("Listing at") or "").upper()
         item["issue_size_cr"] = T.to_num(row.get("Issue Amount (Rs.cr.)"))
         ofs_pct = T.to_num(row.get("Offer for sale as % of Issue Amount"))
-        if ofs_pct is not None and 0 <= ofs_pct <= 100:
+        if ofs_pct is not None:
             item["ofs_share"] = ofs_pct / 100
         prices = T.numbers(str(row.get("Issue Price (Rs.)") or ""))
         if prices:

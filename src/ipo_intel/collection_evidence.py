@@ -6,7 +6,7 @@ import math
 
 from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
 from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features, valid_frozen_decision
-from .operations import canonical_issue, issue_aliases, review_job, save_subscription, stamp, tracked_issue, tracked_issues
+from .operations import canonical_issue, issue_aliases, present_fields, review_job, save_subscription, stamp, supplied_number, tracked_issue, tracked_issues
 
 
 def add_record(db, kind, record, at):
@@ -189,8 +189,8 @@ def accept_confirmation(db, record, values, at, *, correct=False, reason=None, p
         raise ValueError("Require the confirmed source publication time and revision after session close")
 
     normalized = {}
-    for field, value in values.items():
-        normalized[field] = feature_value(field, value)
+    for field, value in present_fields(values).items():
+        normalized[field] = supplied_number(value)
         if field not in SUBSCRIPTIONS or normalized[field] is None:
             raise ValueError("Missing or invalid subscription figures")
     if not normalized:
@@ -198,37 +198,11 @@ def accept_confirmation(db, record, values, at, *, correct=False, reason=None, p
     record = dict(record, issue_id=item["issue_id"], session_close=stamp(close), basis="confirmed_subscription",
                   published_at=stamp(times[0]), observed_at=stamp(times[1]),
                   source=record["source"].strip(), revision=record["revision"].strip())
-    prior = [entry for entry in records(db, item["issue_id"], "observation", at)
-             if entry.get("checkpoint") == checkpoint and instant(entry.get("session_close")) == close
-             and available_times(entry, at)]
-    latest = max(prior, key=lambda entry: (instant(entry["published_at"]), instant(entry["ingested_at"])),
-                 default=None)
-    same_revision = latest and (latest["source"], latest["revision"]) == (record["source"], record["revision"])
-    current = {}
-    for entry in sorted(prior, key=lambda row: (instant(row["published_at"]), instant(row["ingested_at"]))):
-        current[entry["feature"]] = entry["value"]
-    changed = {field: value for field, value in normalized.items()
-               if field in current and value != current[field]}
-    if same_revision and not changed and normalized.keys() <= current.keys():
-        return set() if per_field else 0
-    if correct and not latest:
-        raise ValueError("Correction requires an existing accepted confirmation")
-    if correct and same_revision and changed:
-        raise ValueError("Correction requires a new documented revision")
-    if latest and (changed or not same_revision):
-        if not correct or times[0] <= instant(latest["published_at"]):
-            conflict = dict(record, values=normalized, prior_revision=latest["revision"],
-                            prior_source=latest["source"])
-            conflict.pop("observed_at", None)
-            raise ConfirmationConflict(conflict)
-        add_record(db, "confirmation_correction", dict(record, values=normalized,
-                   prior_revision=latest["revision"], prior_source=latest["source"],
-                   prior_values=current, reason=reason.strip()), at)
-
     written = {field for field, value in normalized.items()
-               if (not same_revision or field not in current)
-               and add_record(db, "observation", dict(record, feature=field, value=value), at)}
-    save_subscription(db, item, normalized, at, record["source"], checkpoint)
+               if add_record(db, "observation", dict(record, feature=field, value=value), at)}
+    if written:
+        save_subscription(db, item, {field: normalized[field] for field in written},
+                          times[1], record["source"], checkpoint, ingested=at)
     return written if per_field else len(written)
 
 
@@ -253,7 +227,7 @@ def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=Non
             if kind == "observation":
                 feature = record.get("feature")
                 if (not isinstance(feature, str) or feature not in BASES or record.get("basis") != BASES[feature]
-                        or feature_value(feature, record.get("value")) is None):
+                        or supplied_number(record.get("value")) is None):
                     raise ValueError("Unsupported feature, basis or value")
                 if feature in SUBSCRIPTIONS:
                     metadata = {k: record[k] for k in ("issue_id", "source", "revision",
@@ -266,9 +240,9 @@ def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=Non
                                     revision=record["revision"].strip())
                     marker = json.dumps(metadata, sort_keys=True)
                     values, positions = confirmations.setdefault(marker, ({}, []))
-                    if feature in values and values[feature] != feature_value(feature, record["value"]):
+                    if feature in values and values[feature] != supplied_number(record["value"]):
                         raise ValueError("Conflicting duplicate confirmation fields in batch")
-                    values[feature] = feature_value(feature, record["value"])
+                    values[feature] = supplied_number(record["value"])
                     positions.append(dict(position, feature=feature))
                     return None
             elif not bidding_sessions(record):
@@ -280,7 +254,10 @@ def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=Non
                 if (not effective or not previous or effective > times[0] or previous == record["revision"]
                         or not any(row["revision"] == previous and available_times(row, at) for row in candidates)):
                     raise ValueError("Retrospective schedule correction requires a known prior revision and effective time")
-            return add_record(db, kind, {k: v for k, v in record.items() if k != "ingested_at"}, at)
+            excluded = {"ingested_at"}
+            if kind == "observation":
+                excluded.update(("checkpoint", "session_close"))
+            return add_record(db, kind, {k: v for k, v in record.items() if k not in excluded}, at)
 
         for field, kind in (("schedules", "schedule"), ("observations", "observation")):
             entries = bundle.get(field, [])
@@ -311,11 +288,7 @@ def select_schedule(schedules, at):
             available.append((times[0], row))
     if not available:
         return None
-    last_published = max(time for time, _ in available)
-    latest = [row for time, row in available if time == last_published]
-    schedules = {(instant(row["bid_open"]), tuple(map(instant, row["session_closes"])),
-                  tuple(map(instant, row.get("session_opens", [])))) for row in latest}
-    return min(latest, key=lambda row: (row["source"], row["revision"], row["ingested_at"])) if len(schedules) == 1 else None
+    return max(enumerate(available), key=lambda entry: (instant(entry[1][1]["observed_at"]), entry[0]))[1][1]
 
 
 def decode_payload(raw):

@@ -11,7 +11,7 @@ from .calendar import IST
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
 from .ml.features import SUB_COLS
-from .outcomes import benchmark, price
+from .outcomes import benchmark
 from .schema import FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS
 
 SCHEMA = """
@@ -23,6 +23,18 @@ CREATE TABLE IF NOT EXISTS refresh_log (
     success INTEGER, message TEXT
 );
 CREATE INDEX IF NOT EXISTS refresh_by_job ON refresh_log(job, issue_id, id);
+CREATE TABLE IF NOT EXISTS detail_receipts (
+    id INTEGER PRIMARY KEY,
+    issue_id TEXT NOT NULL, job TEXT NOT NULL, source TEXT NOT NULL,
+    observed_at TEXT NOT NULL, ingested_at TEXT NOT NULL, fields TEXT NOT NULL,
+    content_digest TEXT NOT NULL, UNIQUE(issue_id,job,source,observed_at,content_digest)
+);
+CREATE INDEX IF NOT EXISTS detail_receipts_by_issue ON detail_receipts(issue_id,job,observed_at);
+CREATE TABLE IF NOT EXISTS live_subscriptions (
+    issue_id TEXT NOT NULL, field TEXT NOT NULL, value REAL NOT NULL,
+    observed_at TEXT NOT NULL, ingested_at TEXT NOT NULL, source TEXT NOT NULL,
+    PRIMARY KEY(issue_id,field)
+);
 CREATE TABLE IF NOT EXISTS financial_snapshots (
     issue_id TEXT REFERENCES ipos(id), observed_at TEXT, source TEXT, data TEXT,
     PRIMARY KEY(issue_id, observed_at)
@@ -218,6 +230,12 @@ CREATE TABLE IF NOT EXISTS calendar_observations (
     data TEXT NOT NULL,
     PRIMARY KEY(issue_id, observed_at, data)
 );
+CREATE TABLE IF NOT EXISTS calendar_receipt_order (
+    id INTEGER PRIMARY KEY, issue_id TEXT NOT NULL, observed_at TEXT NOT NULL,
+    source TEXT NOT NULL, data TEXT NOT NULL,
+    UNIQUE(issue_id,observed_at,source,data)
+);
+CREATE INDEX IF NOT EXISTS calendar_receipt_by_issue ON calendar_receipt_order(issue_id,observed_at,id);
 CREATE TABLE IF NOT EXISTS calendar_observation_authority (
     issue_id TEXT NOT NULL,
     observed_at TEXT NOT NULL,
@@ -432,7 +450,7 @@ def valid_settlement(db, candidate):
     except (ValueError, TypeError):
         return False
     if (not when or day > when.astimezone(IST).date() or not isinstance(evidence, dict)
-            or not isinstance(source, str) or not source.strip() or not price(issue) or not price(opening)):
+            or not isinstance(source, str) or not source.strip() or supplied_number(issue) is None or supplied_number(opening) is None):
         return False
     history = canonical_calendar_history(db, original, when)
     if history:
@@ -442,24 +460,18 @@ def valid_settlement(db, candidate):
         row = db.execute("SELECT data,observed_at FROM ipos WHERE id=?", (original,)).fetchone()
         item = json.loads(row[0]) if row and not parse_time(row[1]) else {}
     known, supplied = benchmark(item.get("exchanges")), benchmark(evidence.get("exchanges"))
-    if not venue or venue != (known or supplied) or (known and supplied and known != supplied):
+    if not venue or venue != (supplied or known):
         return False
-    if item.get("closing_date") and listing <= item["closing_date"]:
-        return False
-    return all(field not in evidence or price(evidence[field]) == value
+    return all(field not in evidence or supplied_number(evidence[field]) == value
                for field, value in (("final_issue_price", issue), (venue.lower() + "_open", opening)))
 
 
 def settlement_at(db, key, at):
     candidates = settlement_candidates(db, key, at)
-    facts = {(row[1], *row[3:6]) for row in candidates}
-    if len(facts) > 1:
-        return None, "conflicting_alias_outcomes"
     if not candidates:
         return None, "outcome_pending"
-    if not all(valid_settlement(db, candidate) for candidate in candidates):
-        return None, "invalid_latest_outcome"
-    return max(candidates, key=lambda row: (parse_time(row[0]), row[2])), "verified"
+    latest = max(candidates, key=lambda row: (parse_time(row[0]), row[2]))
+    return (latest, "verified") if valid_settlement(db, latest) else (None, "invalid_latest_outcome")
 
 
 def _stored_issues(db):
@@ -519,8 +531,7 @@ def invalid_detail_identity(row):
     if not raw:
         return False
     url = calendar.detail_url(raw)
-    return not url or bool(row.get("source_id") and
-                           url.rstrip("/").rsplit("/", 1)[-1] != str(row["source_id"]))
+    return not url
 
 
 def resolve_calendar(db, key, revision, source, reason, at):
@@ -576,6 +587,11 @@ def calendar_history(db, issue_id, at, *, include_authority=False):
         """, (issue_id, issue_id, issue_id)))
     if row := legacy_projection(db, issue_id):
         entries.append((*row, 0))
+    received = {}
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='calendar_receipt_order'").fetchone():
+        for raw, payload in db.execute("""SELECT observed_at,data FROM calendar_receipt_order
+                WHERE issue_id=? AND observed_at<=? ORDER BY id""", (issue_id, stamp(at))):
+            received.setdefault(parse_time(raw), {}).update(present_fields(json.loads(payload)))
     for observed, payload, trusted in entries:
         when = parse_time(observed)
         if when and when <= at and (through is None or when > through):
@@ -588,6 +604,10 @@ def calendar_history(db, issue_id, at, *, include_authority=False):
                     prior and prior.get("calendar_authority") == "accepted"
                 ) else "dated_legacy"
             at_time[normalized] = decoded
+    for when, values in received.items():
+        if include_authority:
+            values["calendar_authority"] = "accepted"
+        by_time[when] = {"received": values}
     return [(when, next(iter(rows.values())) if len(rows) == 1 else
              {"source_status": "historical_unresolved"})
             for when, rows in sorted(by_time.items())]
@@ -616,24 +636,26 @@ def compatible_variant(rows):
                default=None)
 
 
+def present_fields(values):
+    return {key: value for key, value in values.items()
+            if value is not None and (not isinstance(value, str)
+                                      or value.strip().casefold() not in ("", "-", "n/a", "na", "—"))}
+
+
 def merged_calendar_history(entries):
-    """Apply dated facts after combining aliases. Missing dates convey no new evidence."""
-    revisions = {}
-    for when, payload in entries:
-        revisions.setdefault(when, []).append(payload)
+    """Project the latest supplied field values at each receipt."""
+    current = {}
     history = []
-    listing = authority = None
-    for when, rows in sorted(revisions.items()):
-        selected = compatible_variant(rows)
-        if selected is None:
-            history.append((when, {"source_status": "historical_unresolved"}))
+    for when, payload in sorted(entries, key=lambda entry: entry[0]):
+        if payload.get("source_status") == "historical_unresolved":
+            if not current:
+                history.append((when, payload))
             continue
-        row = dict(selected)
-        if row.get("listing_date"):
-            listing, authority = row["listing_date"], row.get("calendar_authority")
-        elif listing and row.get("source_status") != "historical_unresolved":
-            row.update(listing_date=listing, listing_date_authority=authority)
-        history.append((when, row))
+        values = present_fields(payload)
+        if "listing_date" in values:
+            values["listing_date_authority"] = values.get("calendar_authority")
+        current.update(values)
+        history.append((when, current.copy()))
     return history
 
 
@@ -646,8 +668,6 @@ def canonical_calendar_history(db, key, at):
 
 def tracked_issues(db, at=None):
     cutoff = at or calendar.now()
-    pending = {row["issue_id"]: row for row in identity_review(db, cutoff) if row["status"] == "pending"}
-    conflicts = calendar_conflicts_at(db, cutoff)
     stored = {item["issue_id"]: item for item in _stored_issues(db)}
     visibility = {}
     for key, when, visible in db.execute(
@@ -657,14 +677,9 @@ def tracked_issues(db, at=None):
             visibility[key] = False
         if datetime.fromisoformat(when) <= cutoff:
             visibility[key] = bool(visible)
-    provisional_matches = {candidate for key, review in pending.items()
-                           if visibility.get(key, stored.get(key, {}).get("visible"))
-                           for candidate in review["candidate_issue_ids"]}
     grouped = {}
     visible_keys = set()
     for key, item in stored.items():
-        if key in pending:
-            continue
         canonical = canonical_issue(db, key, cutoff)
         history = calendar_history(db, key, cutoff, include_authority=True)
         if not history:
@@ -689,10 +704,6 @@ def tracked_issues(db, at=None):
             if outcome:
                 item.update(source_status="listed", listing_date=outcome[1])
         item.setdefault("calendar_authority", "dated_legacy")
-        if canonical in provisional_matches:
-            item.update(visible=True, identity_review_required=True)
-        if canonical in conflicts:
-            item.update(visible=True, calendar_review_required=True, review_reasons=sorted(conflicts[canonical]))
         tracked[canonical] = item
     return list(tracked.values())
 
@@ -776,10 +787,6 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
             rows = getattr(fetcher, "calendar_rows", visible)
             source = getattr(fetcher, "calendar_source", "Chittorgarh JSON")
             warning = getattr(fetcher, "calendar_warning", None)
-            if warning and last and source == "Chittorgarh HTML":
-                raise FetchError(warning)
-            disputed = calendar_conflicts_at(db, instant)
-            established = {item["issue_id"]: item for item in tracked_issues(db, instant)}
             with db:
                 _record_calendar_sources(db, fetcher, instant, (
                     source, instant, "partial" if warning else "complete", warning or "", rows))
@@ -788,82 +795,23 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                 )}
                 if not warning:
                     db.execute("UPDATE ipos SET active=0")
-                groups = {}
                 for row in rows:
                     key = canonical_issue(db, calendar.identity(row), instant)
-                    groups.setdefault(key, {})[json.dumps(row, sort_keys=True)] = row
-                for key, variants in sorted(groups.items()):
-                    if warning:
-                        # An incomplete retrieval cannot open tickets, create an IPO
-                        # or change trusted facts. New names live in calendar_sources.
-                        if key in established:
-                            preserve_calendar_baseline(db, key)
-                            for payload in variants:
-                                save_calendar_observation(db, key, instant, source, payload, "partial")
-                        continue
-                    item = compatible_variant(variants.values())
-                    if item is None:
-                        record_calendar_conflict(db, key, instant, source, variants, "simultaneous_calendar_conflict")
-                        continue
-                    source_key = calendar.identity(item)
-                    known = key in established
-                    reviewed = db.execute("SELECT 1 FROM issue_identity_review WHERE issue_id=?",
-                                          (source_key,)).fetchone()
-                    candidates = []
-                    url = calendar.detail_url(item.get("detail_url") or "")
-                    provider = str(item["source_id"]) if item.get("source_id") else None
-                    url_conflict = invalid_detail_identity(item)
-                    if url_conflict and (known or key != source_key):
-                        record_calendar_conflict(db, key, instant, source, variants, "provider_url_conflict")
-                        continue
-                    if key == source_key and not known and not reviewed:
-                        matches = []
-                        for other, raw in established.items():
-                            prior = raw
-                            same_url = url and url == calendar.detail_url(prior.get("detail_url") or "")
-                            same_name = item["name"].casefold().strip() == prior["name"].casefold().strip()
-                            other_id = str(prior["source_id"]) if prior.get("source_id") else None
-                            if same_url or ((not provider or not other_id) and same_name):
-                                canonical = canonical_issue(db, other, instant)
-                                candidates.append(canonical)
-                                if same_url and not (provider and other_id and provider != other_id):
-                                    matches.append(canonical)
-                        candidates = sorted(set(candidates))
-                        if not url_conflict and len(candidates) == 1 and matches:
-                            key, candidates = candidates[0], []
-                            db.execute("INSERT OR IGNORE INTO identity_resolutions VALUES (?,?,?,?,?)",
-                                       (source_key, key, stamp(instant), source, "Exact validated detail URL"))
-                    prior = established.get(key, {})
-                    prior_listing = prior.get("listing_date")
-                    if prior_listing and item.get("listing_date") and prior_listing != item["listing_date"]:
-                        record_calendar_conflict(db, key, instant, source, variants, "listing_date_conflict")
-                        continue
-                    observation = json.dumps(item, sort_keys=True)
-                    if key in disputed:
-                        # Keep later readings as evidence without replacing the disputed projection.
-                        record_calendar_conflict(db, key, instant, source, variants, "pending_calendar_review")
-                        continue
-                    settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone()
                     preserve_calendar_baseline(db, key)
-                    if not settled:
-                        projection = dict(item)
-                        if prior_listing and not projection.get("listing_date"):
-                            projection["listing_date"] = prior_listing
+                    supplied = present_fields(row)
+                    previous = db.execute("SELECT data,observed_at FROM ipos WHERE id=?", (key,)).fetchone()
+                    projection = json.loads(previous[0]) if previous else {}
+                    if not previous or not parse_time(previous[1]) or parse_time(previous[1]) <= instant:
+                        projection.update(supplied)
                         db.execute("""INSERT INTO ipos VALUES (?,?,?,1)
                             ON CONFLICT(id) DO UPDATE SET data=excluded.data,
                             observed_at=excluded.observed_at,active=1""",
                             (key, json.dumps(projection), stamp(instant)))
-                    classification = "settled" if settled else "accepted"
-                    save_calendar_observation(db, key, instant, source, observation, classification)
-                    for payload in variants.keys() - {observation}:
-                        save_calendar_observation(db, key, instant, source, payload, "partial")
-                    if settled:
-                        continue
-                    if (candidates or (url_conflict and not known)) and key == source_key:
-                        db.execute("INSERT OR IGNORE INTO issue_identity_review VALUES (?,?)",
-                                   (key, json.dumps(sorted(candidates))))
-                        db.execute("INSERT OR IGNORE INTO identity_review_timestamps VALUES (?,?)",
-                                   (key, stamp(instant)))
+                    evidence = json.dumps(supplied, sort_keys=True)
+                    save_calendar_observation(db, key, instant, source, evidence, "partial" if warning else "accepted")
+                    db.execute("""INSERT OR IGNORE INTO calendar_receipt_order
+                        (issue_id,observed_at,source,data) VALUES (?,?,?,?)""",
+                        (key, stamp(instant), source, evidence))
                 for key, active in db.execute("SELECT id,active FROM ipos").fetchall():
                     prior = before_visibility.get(key)
                     if prior and datetime.fromisoformat(prior[0]) < instant:
@@ -890,26 +838,55 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
             "as_of": last[0] if last else None, "items": calendar.active(issues(db, instant), instant)}
 
 
-def save_subscription(db, item, data, instant, source, confirmation=None):
-    values, invalid = {}, []
-    for key in SUB_COLS:
-        value = data.get(key)
-        if value is None:
-            continue
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0:
-            values[key] = value
-        else:
-            invalid.append(key)
-    local = instant.astimezone(IST)
-    window = confirmation or stamp(local.replace(minute=local.minute // 30 * 30, second=0, microsecond=0))
-    if not confirmation and (values or invalid):
-        db.execute("INSERT OR IGNORE INTO subscription_observation_revisions VALUES (?,?,?,?,?,?)",
-                   (item["issue_id"], window, stamp(instant), source, json.dumps(values), json.dumps(invalid)))
-    if not values or (confirmation and invalid):
-        raise ValueError("Missing or invalid subscription figures")
-    return db.execute("INSERT OR IGNORE INTO subscription_snapshots VALUES(?,?,?,?,?,?)",
-                      (item["issue_id"], window, stamp(instant), source,
-                       json.dumps(values), confirmation)).rowcount
+def record_detail_receipt(db, key, job, source, observed, ingested, values):
+    digest = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+    return db.execute("""INSERT OR IGNORE INTO detail_receipts
+        (issue_id,job,source,observed_at,ingested_at,fields,content_digest) VALUES (?,?,?,?,?,?,?)""",
+        (key, job, source, stamp(observed), stamp(ingested), json.dumps(sorted(values)), digest)).rowcount
+
+
+def supplied_number(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+        return number if math.isfinite(number) else None
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def live_subscription_fields(db, key, at):
+    aliases = issue_aliases(db, key, at)
+    result = {}
+    for alias in aliases:
+        for field, value, observed, ingested, source in db.execute(
+                "SELECT field,value,observed_at,ingested_at,source FROM live_subscriptions WHERE issue_id=?",
+                (alias,)):
+            if parse_time(observed) <= at and parse_time(ingested) <= at:
+                if field not in result or observed > result[field]["observed_at"]:
+                    result[field] = dict(value=value, observed_at=observed, source=source)
+    return result
+
+
+def save_subscription(db, item, data, instant, source, confirmation=None, *, ingested=None):
+    key = item["issue_id"]
+    ingested = ingested or instant
+    values = {}
+    for field, raw in present_fields(data).items():
+        if field in SUB_COLS:
+            number = supplied_number(raw)
+            if number is None:
+                raise ValueError(f"Unreadable subscription field {field}")
+            values[field] = number
+    if not record_detail_receipt(db, key, "subscriptions", source, instant, ingested, values):
+        return 0
+    for field, value in values.items():
+        db.execute("""INSERT INTO live_subscriptions VALUES (?,?,?,?,?,?)
+            ON CONFLICT(issue_id,field) DO UPDATE SET value=excluded.value,
+            observed_at=excluded.observed_at,ingested_at=excluded.ingested_at,source=excluded.source
+            WHERE excluded.observed_at >= live_subscriptions.observed_at""",
+            (key, field, value, stamp(instant), stamp(ingested), source))
+    return len(values)
 
 
 def subscription_readings(db):
@@ -954,21 +931,46 @@ def financial_snapshot_at(db, key, at):
                key=lambda row: parse_time(row[1]), default=None)
 
 
+def financial_statement_complete(db, key, at):
+    rows = []
+    for alias in issue_aliases(db, key, at):
+        rows.extend((parse_time(observed), json.loads(raw)) for observed, raw in db.execute(
+            "SELECT observed_at,data FROM financial_snapshots WHERE issue_id=?", (alias,))
+            if parse_time(observed) and parse_time(observed) <= at)
+    if not rows:
+        return False
+    relevant = sorted(rows, key=lambda row: row[0])
+    latest = relevant[-1][1]
+
+    def statement(payload, field):
+        return (payload.get("financial_periods", {}).get(field) or payload.get("financial_period"),
+                payload.get("financial_basis"), payload.get("financial_units"))
+
+    latest_statements = [statement(latest, field) for field in CORE_FINANCIALS if field in latest]
+    known = [scope for scope in latest_statements if all(scope)]
+    if not known:
+        return (len({scope[0] for scope in latest_statements if scope[0]}) <= 1
+                and all(supplied_number(latest.get(field)) is not None for field in CORE_FINANCIALS))
+    if len(set(known)) != 1:
+        return False
+    scope = known[0]
+    return all(any(statement(values, field) == scope and supplied_number(values.get(field)) is not None
+                   for _, values in relevant) for field in CORE_FINANCIALS)
+
+
 def financial_refresh_window(db, item, at):
     latest = financial_snapshot_at(db, item["issue_id"], at)
     revision = financial_revision_at(db, item["issue_id"], at)
     local = at.astimezone(IST)
     day_start = local.replace(hour=0, minute=0, second=0, microsecond=0)
-    if not latest or not all(valid_core_financial(json.loads(latest[0]).get(field)) for field in CORE_FINANCIALS):
+    if not latest or not financial_statement_complete(db, item["issue_id"], at):
         return max(day_start, revision) if revision else day_start
     return revision if revision and revision > datetime.fromisoformat(latest[1]) else None
 
 
 def review_job(item):
     """Single gate for actions that need trusted IPO identity and calendar facts."""
-    if item.get("calendar_review_required"):
-        return "calendar_review"
-    if item.get("identity_review_required") or invalid_detail_identity(item):
+    if invalid_detail_identity(item):
         return "identity_review"
     return None
 
@@ -1059,12 +1061,14 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                         results[key] = str(exc)
                         continue
                 else:
-                    values = {k: data[k] for k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS if k in data}
-                    if not values:
-                        raise ValueError("No financial fields")
+                    values = {k: v for k, v in present_fields(data).items()
+                              if k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS
+                              or k in ("financial_period", "financial_basis", "financial_units", "financial_periods")}
+                    record_detail_receipt(db, key, job, url, observed, observed,
+                                          {k: v for k, v in values.items() if not k.startswith("financial_")})
                     encoded = json.dumps(values, sort_keys=True)
                     latest = financial_snapshot_at(db, key, observed)
-                    if not latest or latest[0] != encoded or CORE_FINANCIALS <= values.keys():
+                    if values and (not latest or latest[0] != encoded):
                         db.execute("INSERT OR IGNORE INTO financial_snapshots VALUES(?,?,?,?)",
                                    (key, stamp(observed), url, encoded))
                 log(db, job, observed, url, issue_id=key)

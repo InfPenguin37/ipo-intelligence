@@ -15,8 +15,8 @@ from .collection_evidence import (artifact_inventory, supports_decision, accept_
                                   evidence_batch, forecast_exclusion, freeze_decision)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import canonical_issue, issue_aliases, log, preserve_calendar_baseline, review_job, settlement_at, settlement_candidates, stamp, tracked_issue, tracked_issues
-from .outcomes import benchmark, opening_gain, price
+from .operations import canonical_issue, issue_aliases, log, preserve_calendar_baseline, review_job, settlement_at, settlement_candidates, stamp, supplied_number, tracked_issue, tracked_issues
+from .outcomes import benchmark, price
 
 def migrate_ledger(db, path, origin="legacy"):
     """Preserve original CSV evidence. Imports cannot become official forecasts."""
@@ -50,28 +50,30 @@ def record_outcome(db, row, instant, correct=False):
     listing = date.fromisoformat(row["listing_date"])
     if not source or listing > instant.astimezone(IST).date():
         raise ValueError("Require a sourced outcome on or after actual listing")
-    if item.get("closing_date") and listing.isoformat() <= item["closing_date"]:
-        raise ValueError("Listing must follow the subscription period")
     known, supplied = benchmark(item.get("exchanges")), benchmark(row.get("exchanges"))
-    if known and supplied and known != supplied:
-        raise ValueError("Exchange conflict requires review")
-    venue = known or supplied
+    venue = supplied or known
     if not venue:
         raise ValueError("Exchange eligibility unconfirmed")
     field = venue.lower() + "_open"
-    if row.get(field) in ("", None):
-        return f"Pending {venue} opening price"
-    issue = price(row["final_issue_price"])
-    opening = price(row[field])
-    gain, pct = opening_gain(issue, opening)
     prior = settlement_candidates(db, key, instant)
-    evidence = json.dumps(row, sort_keys=True)
-    if prior:
-        proposed = (listing.isoformat(), venue, issue, opening)
-        if all((entry[1], *entry[3:6]) == proposed for entry in prior) and settlement_at(db, key, instant)[0]:
-            return "Unchanged"
-        if not correct:
-            raise ValueError("Conflicting outcome. Review before using --correct")
+    previous = max(prior, key=lambda entry: (parse_instant(entry[0]), entry[2]), default=None)
+    previous = previous if previous and previous[1] == listing.isoformat() else None
+    issue = supplied_number(row.get("final_issue_price"))
+    opening = supplied_number(row.get(field))
+    if previous is not None:
+        if issue is None and row.get("final_issue_price") in ("", None):
+            issue = previous[4]
+        if opening is None and row.get(field) in ("", None) and previous[3] == venue:
+            opening = previous[5]
+    if opening is None:
+        return f"Pending {venue} opening price"
+    if issue is None:
+        return "Pending final issue price"
+    gain = opening - issue
+    pct = gain / issue * 100 if issue else None
+    evidence = json.dumps({**row, "final_issue_price": issue, field: opening}, sort_keys=True)
+    if previous and previous[0] == stamp(instant) and previous[6] == evidence and previous[7] == source:
+        return "Unchanged"
     with db:
         inserted = db.execute("""INSERT INTO listing_outcomes
             (issue_id,verified_at,listing_date,source,evidence,listing_open_exchange,final_issue_price,
@@ -304,7 +306,7 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
         key = canonical_issue(db, original, at)
         data = decode_payload(payload)
         outcome, day, opportunities, decision = contexts.get(key, (None, data.get("listing_date"), [], None))
-        actual = opening_gain(outcome[4], outcome[5])[1] if outcome else None
+        actual = (outcome[5] - outcome[4]) / outcome[4] * 100 if outcome and outcome[4] else None
         if not day or (start and day < start) or (end and day > end):
             continue
         rejection = forecast_exclusion(data, decision, checkpoint, day, when, at,
