@@ -14,7 +14,7 @@ from .collection_evidence import (accept_confirmation, checkpoint_inputs,
                                   evidence_batch, forecast_exclusion, freeze_decision)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import canonical_issue, issue_aliases, log, settlement_candidates, stamp, tracked_issue, tracked_issues
+from .operations import canonical_issue, issue_aliases, log, preserve_calendar_baseline, settlement_candidates, stamp, tracked_issue, tracked_issues
 from .outcomes import benchmark, opening_gain, price
 
 def migrate_ledger(db, path, origin="legacy"):
@@ -79,6 +79,7 @@ def record_outcome(db, row, instant, correct=False):
             (key, stamp(instant), listing.isoformat(), source, evidence, venue, issue, opening, gain, pct))
         db.executemany("INSERT INTO outcome_supersessions VALUES (?,?)",
                        ((inserted.lastrowid, earlier[2]) for earlier in prior))
+        preserve_calendar_baseline(db, key)
         db.execute("""INSERT OR IGNORE INTO calendar_observations
             SELECT id,observed_at,'Stored calendar',data FROM ipos WHERE id=?
             AND NOT EXISTS (SELECT 1 FROM calendar_observations WHERE issue_id=?)""", (key, key))

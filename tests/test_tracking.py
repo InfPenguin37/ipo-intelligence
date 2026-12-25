@@ -1241,3 +1241,58 @@ def test_mapping_audit_preserves_rejected_edge_and_dated_override(db):
     assert [edge["source"] for edge in late["mapping_history"]] == ["historical", "exchange"]
     assert operations.identity_review(db, AT - timedelta(seconds=1)) == []
     assert not db.execute("SELECT 1 FROM ipos WHERE id=?", (alias,)).fetchone()
+
+
+def test_legacy_baseline_survives_partial_first_and_later_settlement(db):
+    earlier = operations.tracked_issue(db, KEY, AT)
+    partial = AT + timedelta(minutes=8)
+    operations.save_calendar_observation(db, KEY, partial, "fixture", json.dumps(NEW_DATE), "partial")
+    assert operations.tracked_issue(db, KEY, AT) == earlier
+    assert operations.tracked_issue(db, KEY, partial)["listing_date"] == ITEM["listing_date"]
+    closure_refresh(db, 20, ITEM)
+    closure_refresh(db, 30, ITEM)
+    settled = AT + timedelta(days=6)
+    tracking.record_outcome(db, dict(issue_id=KEY, listing_date=ITEM["listing_date"],
+                                     final_issue_price=98, nse_open=120, outcome_source="NSE"), settled)
+    assert operations.tracked_issue(db, KEY, settled)["source_status"] == "listed"
+    assert operations.tracked_issue(db, KEY, AT) == earlier
+    assert db.execute("SELECT COUNT(*) FROM calendar_baselines WHERE issue_id=?", (KEY,)).fetchone() == (1,)
+
+
+def test_planning_is_invariant_to_future_attempts_and_future_discovery(db):
+    from ipo_intel.collection_evidence import schedule_at
+    from ipo_intel.observation_jobs import coverage_report, quality_report
+    schedule = schedule_at(db, KEY, AT)
+    schedule.update(revision="extension", published_at=AT.isoformat(), observed_at=AT.isoformat())
+    schedule["session_closes"][-1] = (AT + timedelta(hours=4)).isoformat()
+    import_evidence(db, dict(schema_version=1, schedules=[schedule]), AT)
+    at = AT + timedelta(minutes=68)
+
+    def reports():
+        plan = plan_jobs(db, at)
+        return plan, coverage_report(db, at), quality_report(db, plan, at)
+
+    before = reports()
+    assert next(row["missed_windows"] for row in before[0] if row["job"] == "subscriptions") == 2
+    future = at + timedelta(minutes=1)
+    for job, key in (("calendar", ""), ("subscriptions", KEY), ("financials", KEY)):
+        db.execute("INSERT INTO refresh_log(job,issue_id,attempted_at,source,success,message) VALUES (?,?,?,?,1,'')",
+                   (job, key, future.astimezone(timezone(timedelta(hours=-4))).isoformat(), "fixture"))
+    operations.save_calendar_observation(db, KEY, future, "fixture", json.dumps(ITEM), "accepted")
+    assert reports() == before
+
+
+def test_checkpoint_inputs_do_not_use_future_alias_approval(db):
+    from ipo_intel.collection_evidence import checkpoint_inputs
+
+    candidate = operations.calendar.identity(FALLBACK)
+    closure_refresh(db, 0, ITEM, FALLBACK)
+    at = AT + timedelta(minutes=1)
+    db.execute("UPDATE collection_evidence SET issue_id=? WHERE kind='observation'", (candidate,))
+
+    def inputs():
+        return checkpoint_inputs(db, operations.tracked_issue(db, KEY, at), "final_subscription", at)
+
+    before = inputs()
+    operations.resolve_identity(db, candidate, KEY, "notice", "Same", at + timedelta(minutes=2))
+    assert inputs() == before

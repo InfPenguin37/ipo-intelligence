@@ -19,7 +19,7 @@ def records(db, issue_id, kind, as_of=None):
     keys = issue_aliases(db, issue_id, as_of)
     return [dict(json.loads(payload), ingested_at=at) for key in keys for payload, at in db.execute(
         "SELECT payload,ingested_at FROM collection_evidence WHERE issue_id=? AND kind=? ORDER BY id", (key, kind)
-    )]
+    ) if as_of is None or (instant(at) and instant(at) <= as_of)]
 
 
 class ConfirmationConflict(ValueError):
@@ -119,7 +119,7 @@ def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
     if not normalized:
         raise ValueError("Missing or invalid subscription figures")
     record = dict(record, issue_id=item["issue_id"], session_close=stamp(close), basis="confirmed_subscription")
-    prior = [entry for entry in records(db, item["issue_id"], "observation")
+    prior = [entry for entry in records(db, item["issue_id"], "observation", at)
              if entry.get("checkpoint") == checkpoint and instant(entry.get("session_close")) == close
              and available_times(entry, at)]
     latest = max(prior, key=lambda entry: (instant(entry["published_at"]), instant(entry["ingested_at"])),
@@ -249,7 +249,7 @@ def checkpoint_inputs(db, item, checkpoint, at):
     if stored:
         return stored, stored["features"], "ready"
     grouped = defaultdict(list)
-    for record in records(db, item["issue_id"], "observation"):
+    for record in records(db, item["issue_id"], "observation", at):
         grouped[record["feature"]].append(record)
     features, _ = select_features(grouped, checkpoint, at, close)
     if not CORE <= features.keys():

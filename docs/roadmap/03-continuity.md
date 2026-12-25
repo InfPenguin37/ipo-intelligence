@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+After `ae80f5a`, A03/A17/A48/A51 — three failures reproduced. Planning now normalizes dated attempts and uses accepted discovery, checkpoint inputs filter aliases by cutoff, earlier stored baselines survive partial observations, and settlement visibility follows verification time. All 265 tests passed in 15.24s. Next validate detail requests at dispatch and receipt.
+
 After `beffd79`, A02/A42 — preserve each annual response, failed scope and fallback in `calendar_sources`. New partial names are provisional, outside IPO records and actions. Streamlit, CLI refresh and dry-run quality expose them. Three red tests passed after changes. Added adjacent-year outage and Streamlit checks. Full Conda suite passed 262 tests in 14.12s. Next cover time boundaries and receipt validation.
 
 Section 1 from `b9c0008` — A06–A07. Three failures reproduced before corrections. Identity approval now preserves a conflicting alias calendar in `alias_calendar_holds` and opens a separate dated review. The mapping audit retains prior edges. Tests cover both calendar decisions, a repeated approval, injected rollback and retry. The suite initially passed 256 with the April rehearsal failing on its placeholder URL. The corrected synthetic URL passed the focused rehearsal. Next cover provisional sources, cutoff consistency and collection timing.

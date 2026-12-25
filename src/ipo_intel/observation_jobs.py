@@ -8,21 +8,12 @@ from .checkpoints import CHECKPOINTS, bidding_sessions, checkpoint_event, decisi
 from .collection_evidence import applicable_decision, checkpoint_inputs, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, canonical_calendar_history, canonical_issue, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
+from .operations import (CORE_FINANCIALS, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
                          provisional_issues, refresh_details, settlement_at, stamp, subscription_readings, tracked_issues)
 
 
-def latest_attempt(db, job, key, at):
-    return db.execute("""SELECT attempted_at,success,message,source FROM refresh_log
-        WHERE job=? AND issue_id=? AND attempted_at<=? ORDER BY attempted_at DESC,id DESC LIMIT 1""", (job, key, stamp(at))).fetchone()
-
-
-def missed_windows(db, job, key, windows):
-    if not windows:
-        return 0
-    successes = [instant(row[0]) for row in db.execute(
-        """SELECT attempted_at FROM refresh_log
-           WHERE job=? AND issue_id=? AND success=1 AND message=''""", (job, key))]
+def missed_windows(attempts, windows):
+    successes = [instant(row[0]) for row in attempts if row[1] and not row[2]]
     return sum(not any(start <= stamp_at < end for stamp_at in successes)
                for start, end in windows)
 
@@ -81,27 +72,37 @@ def plan_jobs(db, at):
     slot = slot_floor(local)
     out = []
 
+    attempts = {}
+
+    def history(job, key):
+        if (job, key) not in attempts:
+            attempts[job, key] = dated_attempts(db, job, key, at)
+        return attempts[job, key]
+
+    def latest(job, key):
+        rows = history(job, key)
+        return rows[-1] if rows else None
+
     def add(job, key, status, reason, window=None, eligible=False, missed=0, end=None):
-        attempt = latest_attempt(db, job, key, at)
+        attempt = latest(job, key)
         if window and end is None:
             end = window + (HALF_HOUR if job == "subscriptions" else DAY)
-        success = db.execute("""SELECT MAX(julianday(attempted_at)), attempted_at FROM refresh_log
-                               WHERE job=? AND issue_id=? AND success=1 AND message='' AND attempted_at<=?""",
-                             (job, key, stamp(at))).fetchone()[1]
+        success = next((row[0] for row in reversed(history(job, key)) if row[1] and not row[2]), None)
         out.append(dict(job=job, issue_id=key, status=status, reason=reason,
                         window=stamp(window) if window else None, eligible_checkpoint=eligible,
                         window_start=stamp(window) if window else None, window_end=stamp(end) if end else None,
                         next_due_at=stamp(end) if end and end > at else None, missed_windows=missed,
                         last_attempt_at=attempt[0] if attempt else None, last_success_at=success))
 
-    first = db.execute("SELECT MIN(attempted_at) FROM refresh_log WHERE job='calendar'").fetchone()[0]
+    calendar_log = history("calendar", "")
+    first = calendar_log[0][0] if calendar_log else None
     window = calendar_window - DAY
     earlier = []
     while first and window + DAY > instant(first):
         earlier.append((window, window + DAY))
         window -= DAY
-    missed = missed_windows(db, "calendar", "", earlier)
-    state, reason = job_state(latest_attempt(db, "calendar", "", at), calendar_window, at, missed)
+    missed = missed_windows(calendar_log, earlier)
+    state, reason = job_state(latest("calendar", ""), calendar_window, at, missed)
     add("calendar", "", state, reason, calendar_window, missed=missed)
     add("market", "", "skipped", "No approved timestamped market source configured")
     for item in tracked_issues(db, at):
@@ -120,7 +121,7 @@ def plan_jobs(db, at):
         schedule = schedule_at(db, key, at)
         if item.get("detail_url") and (item["visible"] or schedule):
             window = financial_refresh_window(db, item, at)
-            state, reason = job_state(latest_attempt(db, "financials", key, at), window or day_start, at)
+            state, reason = job_state(latest("financials", key), window or day_start, at)
             if state != "disabled" and window is None:
                 state, reason = "skipped", "Complete financials without a material revision"
             add("financials", key, state, reason, window)
@@ -133,13 +134,13 @@ def plan_jobs(db, at):
             fallback = (not schedule and item["visible"] and local.weekday() < 5
                         and config.MONITOR_FROM <= local.strftime("%H:%M") < config.MONITOR_UNTIL)
             if current or fallback:
-                first_seen = db.execute("SELECT MIN(observed_at) FROM calendar_observations WHERE issue_id=?",
-                                        (key,)).fetchone()[0] or item["observed_at"]
-                known_since = max(instant(first_seen), instant(schedule["ingested_at"])) if schedule else at
+                revisions = canonical_calendar_history(db, key, at)
+                first_seen = revisions[0][0] if revisions else instant(item["observed_at"])
+                known_since = max(first_seen, instant(schedule["ingested_at"])) if schedule else at
                 earlier = [(start, end) for _, start, end, verified in windows
                            if verified and known_since < end <= slot]
-                missed = missed_windows(db, "subscriptions", key, earlier)
-                attempt = latest_attempt(db, "subscriptions", key, at)
+                missed = missed_windows(history("subscriptions", key), earlier)
+                attempt = latest("subscriptions", key)
                 state, reason = job_state(attempt, slot, at, missed)
                 if current and state == "done" and not any(
                     left <= instant(attempt[0]) < right for left, right in intervals

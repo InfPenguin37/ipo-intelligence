@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import calendar, config
 from .calendar import IST
+from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
 from .ml.features import SUB_COLS
 from .schema import FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS
@@ -221,12 +222,22 @@ CREATE TABLE IF NOT EXISTS calendar_observation_authority (
 
 
 def stamp(instant):
+    if instant.utcoffset() is None:
+        raise ValueError("An offset-aware instant is required")
     return instant.astimezone(timezone.utc).isoformat(timespec="microseconds")
 
 
 def log(db, job, instant, source, message="", success=True, issue_id=""):
     db.execute("INSERT INTO refresh_log(job,issue_id,attempted_at,source,success,message) VALUES(?,?,?,?,?,?)",
                (job, issue_id, stamp(instant), source, success, message))
+
+
+def dated_attempts(db, job, key, at):
+    """Order by actual instants, including historical offsets and exact cutoff ties."""
+    rows = db.execute("""SELECT attempted_at,success,message,source FROM refresh_log
+                       WHERE job=? AND issue_id=? ORDER BY id""", (job, key))
+    return sorted(((stamp(when), success, message, source) for raw, success, message, source in rows
+                   if (when := parse_time(raw)) and when <= at), key=lambda row: row[0])
 
 
 def conflicting_automatic_mapping(alias, canonical, reason):
@@ -425,7 +436,8 @@ def issues(db, at=None):
 def preserve_calendar_baseline(db, key):
     db.execute("""INSERT OR IGNORE INTO calendar_baselines
         SELECT id,observed_at,data FROM ipos WHERE id=?
-          AND NOT EXISTS (SELECT 1 FROM calendar_observations WHERE issue_id=?)""", (key, key))
+          AND NOT EXISTS (SELECT 1 FROM calendar_observations o WHERE o.issue_id=ipos.id
+                          AND julianday(o.observed_at)<=julianday(ipos.observed_at))""", (key,))
 
 
 def calendar_conflicts_at(db, at):
@@ -507,7 +519,8 @@ def calendar_history(db, issue_id, at, *, include_authority=False):
         )
         UNION ALL SELECT observed_at,data,0 FROM calendar_baselines WHERE issue_id=?
         UNION ALL SELECT observed_at,data,0 FROM ipos WHERE id=?
-            AND NOT EXISTS (SELECT 1 FROM calendar_observations WHERE issue_id=ipos.id)
+            AND NOT EXISTS (SELECT 1 FROM calendar_observations o WHERE o.issue_id=ipos.id
+                            AND julianday(o.observed_at)<=julianday(ipos.observed_at))
             AND NOT EXISTS (SELECT 1 FROM calendar_baselines WHERE issue_id=ipos.id)
         UNION ALL SELECT resolved_at,evidence,1 FROM calendar_conflict_resolutions WHERE issue_id=?
         """, (issue_id, issue_id, issue_id, issue_id)):
@@ -607,6 +620,9 @@ def tracked_issues(db, at=None):
             visible_keys.add(canonical)
         grouped.setdefault(canonical, []).extend(history)
 
+    settled_keys = {canonical_issue(db, key, cutoff) for key, verified in db.execute(
+        "SELECT issue_id,verified_at FROM listing_outcomes"
+    ) if (when := parse_time(verified)) and when <= cutoff}
     tracked = {}
     for canonical, entries in grouped.items():
         when, payload = merged_calendar_history(entries)[-1]
@@ -615,8 +631,10 @@ def tracked_issues(db, at=None):
             payload = dict(payload, name=original["name"])
         item = dict(payload, issue_id=canonical, observed_at=stamp(when),
                     visible=canonical in visible_keys)
-        if at is None and original.get("source_status") == "listed":
-            item.update(source_status="listed", listing_date=original.get("listing_date"))
+        if canonical in settled_keys:
+            outcome, _ = settlement_at(db, canonical, cutoff)
+            if outcome:
+                item.update(source_status="listed", listing_date=outcome[1])
         item.setdefault("calendar_authority", "dated_legacy")
         if canonical in provisional_matches:
             item.update(visible=True, identity_review_required=True)
@@ -656,9 +674,8 @@ def _record_calendar_sources(db, fetcher, at, fallback):
 
 def provisional_issues(db, at):
     """Return only new candidates from the last successful, incomplete retrieval."""
-    latest = db.execute("""SELECT attempted_at, message FROM refresh_log
-        WHERE job='calendar' AND success=1 AND attempted_at<=?
-        ORDER BY attempted_at DESC, id DESC LIMIT 1""", (stamp(at),)).fetchone()
+    latest = next(((when, message) for when, success, message, _ in
+                   reversed(dated_attempts(db, "calendar", "", at)) if success), None)
     if not latest or not latest[1]:
         return []
     known = {item["issue_id"] for item in tracked_issues(db, at)}
@@ -679,12 +696,10 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
     due = local.replace(hour=7, minute=0, second=0, microsecond=0)
     if local < due:
         due -= timedelta(days=1)
-    last = db.execute("""SELECT attempted_at,source FROM refresh_log WHERE job='calendar'
-                         AND success=1 AND message='' AND attempted_at<=?
-                         ORDER BY attempted_at DESC,id DESC LIMIT 1""", (stamp(instant),)).fetchone()
-    attempt = db.execute("""SELECT attempted_at,success,message FROM refresh_log
-                            WHERE job='calendar' AND attempted_at<=?
-                            ORDER BY attempted_at DESC,id DESC LIMIT 1""", (stamp(instant),)).fetchone()
+    attempts = dated_attempts(db, "calendar", "", instant)
+    last = next(((when, source) for when, success, message, source in reversed(attempts)
+                 if success and not message), None)
+    attempt = attempts[-1] if attempts else None
     failed = attempt and not attempt[1]
     partial = attempt and attempt[1] and attempt[2]
     retry = not attempt or instant - datetime.fromisoformat(attempt[0]) >= timedelta(minutes=5)
