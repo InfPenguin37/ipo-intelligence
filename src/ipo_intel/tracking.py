@@ -10,11 +10,11 @@ from statistics import mean, median
 from . import calendar
 from .calendar import IST
 from .checkpoints import CHECKPOINTS, instant as parse_instant, session_window
-from .collection_evidence import (accept_confirmation, applicable_decision, checkpoint_inputs,
-                                  evidence_batch, forecast_exclusion, freeze_decision, schedule_at)
+from .collection_evidence import (accept_confirmation, checkpoint_inputs,
+                                  evidence_batch, forecast_exclusion, freeze_decision)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import canonical_issue, issue_aliases, log, stamp, tracked_issue, tracked_issues
+from .operations import canonical_issue, issue_aliases, log, settlement_candidates, stamp, tracked_issue, tracked_issues
 from .outcomes import benchmark, opening_gain, price
 
 def migrate_ledger(db, path, origin="legacy"):
@@ -63,23 +63,22 @@ def record_outcome(db, row, instant, correct=False):
     issue = price(row["final_issue_price"])
     opening = price(row[field])
     gain, pct = opening_gain(issue, opening)
-    aliases = issue_aliases(db, key, instant)
-    prior_outcomes = (entry for alias in aliases for entry in db.execute("""
-        SELECT listing_date,listing_open_exchange,final_issue_price,listing_open_price,evidence,revision
-        FROM listing_outcomes WHERE issue_id=?""", (alias,)))
-    previous = max(prior_outcomes, key=lambda entry: entry[-1], default=None)
+    prior = settlement_candidates(db, key, instant)
     evidence = json.dumps(row, sort_keys=True)
-    if previous:
-        if previous[4] == evidence:
+    if prior:
+        proposed = (listing.isoformat(), venue, issue, opening)
+        if all((entry[1], *entry[3:6]) == proposed for entry in prior):
             return "Unchanged"
         if not correct:
             raise ValueError("Conflicting outcome. Review before using --correct")
     with db:
-        db.execute("""INSERT INTO listing_outcomes
+        inserted = db.execute("""INSERT INTO listing_outcomes
             (issue_id,verified_at,listing_date,source,evidence,listing_open_exchange,final_issue_price,
              listing_open_price,listing_open_gain_rupees,listing_open_gain_pct)
             VALUES(?,?,?,?,?,?,?,?,?,?)""",
             (key, stamp(instant), listing.isoformat(), source, evidence, venue, issue, opening, gain, pct))
+        db.executemany("INSERT INTO outcome_supersessions VALUES (?,?)",
+                       ((inserted.lastrowid, earlier[2]) for earlier in prior))
         db.execute("""INSERT OR IGNORE INTO calendar_observations
             SELECT id,observed_at,'Stored calendar',data FROM ipos WHERE id=?
             AND NOT EXISTS (SELECT 1 FROM calendar_observations WHERE issue_id=?)""", (key, key))
@@ -109,9 +108,9 @@ def import_outcomes(db, path, correct=False, instant=None):
     return results
 
 
-def confirm_subscriptions(db, rows, at, *, correct=False, reason=None):
+def confirm_subscriptions(db, rows, at, *, correct=False, reason=None, reconcile=None):
     results = []
-    with evidence_batch(db, at) as batch:
+    with evidence_batch(db, at, reconcile=reconcile) as batch:
         for index, row in enumerate(rows, 1):
             record = {key: row.get(key) for key in ("issue_id", "checkpoint", "published_at", "revision", "source")}
             record["observed_at"] = stamp(at)
@@ -215,7 +214,7 @@ def _forecast(db, item, checkpoint, at, models, decision):
 
 def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, start=None, end=None, *, as_of=None):
     """Read current outcomes, retaining one immutable forecast per model/checkpoint/IPO."""
-    from .observation_jobs import issue_expectations, outcome_as_of
+    from .observation_jobs import decision_for_opportunity, issue_expectations, outcome_as_of
 
     records = []
     counts = {}
@@ -238,13 +237,14 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
         day = listing or (item and item.get("listing_date")) or data.get("listing_date")
         if not day or (start and day < start) or (end and day > end):
             continue
-        schedule = schedule_at(db, key, at) if item else None
-        decision = applicable_decision(db, key, checkpoint, schedule, day, at)
+        opportunities = list(issue_expectations(db, item, at)) if item else []
+        decision = decision_for_opportunity(db, item, checkpoint, at, listing_date=day,
+                                            opportunities=opportunities) if item else None
         when = parse_instant(timestamp)
         rejection = forecast_exclusion(data, decision, checkpoint, day, when, at)
         if not rejection and not any(
             job == checkpoint and any(left <= when < right for left, right, _, _ in parts)
-            for job, _, _, _, _, _, parts in issue_expectations(db, item, at)
+            for job, _, _, _, _, _, parts in opportunities
         ):
             rejection = "inapplicable_opportunity"
         if rejection:

@@ -72,16 +72,18 @@ class EvidenceBatch:
 
 
 @contextmanager
-def evidence_batch(db, at):
+def evidence_batch(db, at, *, reconcile=None):
     batch = EvidenceBatch(db)
     db.execute("SAVEPOINT reviewed_evidence")
     try:
         yield batch
         if any("reason" in row for row in batch.rows):
             for row in batch.rows:
-                if row["status"] in ("accepted", "unchanged"):
+                if row["status"] == "accepted":
                     row["status"] = "rolled_back"
             raise EvidenceBatchError(batch.rows)
+        if reconcile:
+            reconcile(db, at)
     except Exception as exc:
         db.execute("ROLLBACK TO reviewed_evidence")
         if isinstance(exc, EvidenceBatchError):
@@ -150,14 +152,14 @@ def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
     return written
 
 
-def import_evidence(db, bundle, at, *, correct=False, reason=None):
+def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=None):
     validate_correction(correct, reason)
     if (not isinstance(bundle, dict) or type(bundle.get("schema_version")) is not int
             or bundle["schema_version"] != 1):
         raise ValueError("Expected collection evidence schema version 1")
     written = 0
     confirmations = {}
-    with evidence_batch(db, at) as batch:
+    with evidence_batch(db, at, reconcile=reconcile) as batch:
         def ingest(record, kind, position):
             if not isinstance(record, dict):
                 raise ValueError(f"Invalid {kind} record")
@@ -320,6 +322,7 @@ def freeze_decision(db, decision):
 
 def export_evidence(db, at=None):
     from .calendar import now
+    from .observation_jobs import decision_for_opportunity
 
     at = at or now()
     active, historical = [], []
@@ -334,9 +337,7 @@ def export_evidence(db, at=None):
             continue
         canonical = canonical_issue(db, key, at)
         item = items.get(canonical)
-        listing = item.get("listing_date") if item else None
-        schedule = schedule_at(db, canonical, at)
-        applicable = applicable_decision(db, canonical, cp, schedule, listing, at)
+        applicable = decision_for_opportunity(db, item, cp, at) if item else None
         destination = active if applicable == decision else historical
         destination.append(decision)
     return dict(schema_version=2, decisions=active, historical_decisions=historical,

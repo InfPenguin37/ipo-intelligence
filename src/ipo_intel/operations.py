@@ -57,6 +57,11 @@ CREATE TABLE IF NOT EXISTS listing_outcomes (
     final_issue_price REAL, listing_open_price REAL, listing_open_gain_rupees REAL,
     listing_open_gain_pct REAL
 );
+CREATE TABLE IF NOT EXISTS outcome_supersessions (
+    replacement INTEGER NOT NULL REFERENCES listing_outcomes(revision),
+    prior INTEGER NOT NULL REFERENCES listing_outcomes(revision),
+    PRIMARY KEY(replacement,prior)
+);
 CREATE INDEX IF NOT EXISTS latest_outcome ON listing_outcomes(issue_id, revision);
 CREATE TABLE IF NOT EXISTS collection_evidence (
     id INTEGER PRIMARY KEY,
@@ -274,6 +279,39 @@ def resolve_identity(db, candidate, canonical, source, reason, at):
     db.execute(f"INSERT INTO {table} VALUES (?,?,?,?,?)",
                (candidate, canonical, stamp(at), source.strip(), reason.strip()))
     return canonical
+
+
+def settlement_candidates(db, key, at):
+    """Latest evidence per original issue, minus explicitly reviewed supersessions."""
+    aliases = issue_aliases(db, key, at)
+    rows = []
+    for alias in aliases:
+        row = db.execute("""SELECT verified_at,listing_date,revision,listing_open_exchange,
+                                   final_issue_price,listing_open_price,evidence
+                            FROM listing_outcomes WHERE issue_id=? AND verified_at<=?
+                            ORDER BY verified_at DESC,revision DESC LIMIT 1""",
+                         (alias, stamp(at))).fetchone()
+        if row:
+            rows.append(row)
+    suppressed = set()
+    remaining = [row[2] for row in rows]
+    while remaining:
+        replacement = remaining.pop()
+        for (prior,) in db.execute("SELECT prior FROM outcome_supersessions WHERE replacement=?", (replacement,)):
+            if prior not in suppressed:
+                suppressed.add(prior)
+                remaining.append(prior)
+    return [row for row in rows if row[2] not in suppressed]
+
+
+def settlement_at(db, key, at):
+    candidates = settlement_candidates(db, key, at)
+    facts = {(row[1], *row[3:6]) for row in candidates}
+    if len(facts) > 1:
+        return None, "conflicting_alias_outcomes"
+    if not candidates:
+        return None, "outcome_pending"
+    return max(candidates, key=lambda row: (row[0], row[2])), "verified"
 
 
 def _stored_issues(db):

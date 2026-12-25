@@ -147,7 +147,10 @@ def _cmd_local(a):
                 raise ValueError("--correct requires --confirm")
             if a.confirm:
                 rows = pd.read_csv(a.confirm, dtype=str, keep_default_na=False).to_dict("records")
-                results = tracking.confirm_subscriptions(db, rows, calendar.now(), correct=a.correct, reason=a.reason)
+                results = tracking.confirm_subscriptions(
+                    db, rows, calendar.now(), correct=a.correct, reason=a.reason,
+                    reconcile=reconcile_expectations,
+                )
                 result = {"confirmed": sum(row["accepted"] for row in results), "rows": results}
             else:
                 jobs = plan_jobs(db, calendar.now())
@@ -156,9 +159,10 @@ def _cmd_local(a):
                 result = refresh_details(db, subscriptions=True, issue_ids=keys)
         elif a.cmd == "import-observation-evidence":
             at = calendar.now()
-            result = {"inserted": import_evidence(db, json.loads(a.path.read_text()), at, correct=a.correct, reason=a.reason)}
-            with db:
-                reconcile_expectations(db, at)
+            result = {"inserted": import_evidence(
+                db, json.loads(a.path.read_text()), at, correct=a.correct, reason=a.reason,
+                reconcile=reconcile_expectations,
+            )}
         elif a.cmd == "resolve-calendar":
             at = calendar.now()
             with db:

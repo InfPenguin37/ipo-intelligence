@@ -440,9 +440,13 @@ else:
 
 st.subheader("Listing-open performance")
 st.caption("Scheduled final-subscription forecasts · NSE opening price, or BSE for BSE-only listings.")
-revision = db.execute("""SELECT (SELECT MAX(rowid) FROM predictions WHERE origin='scheduled'),
-                        (SELECT MAX(revision) FROM listing_outcomes),
-                        (SELECT MAX(rowid) FROM forecast_opportunities)""").fetchone()
+# Each input can change a cohort even when no new forecast or outcome was written.
+revision = tuple(db.execute(f"SELECT MAX(rowid) FROM {table}").fetchone()[0] for table in (
+    "predictions", "listing_outcomes", "collection_decisions", "checkpoint_decision_revisions",
+    "collection_evidence", "identity_resolutions", "identity_resolution_overrides",
+    "reviewed_source_aliases", "calendar_observations", "calendar_baselines", "calendar_conflicts",
+    "calendar_conflict_resolutions", "outcome_supersessions",
+))
 cache_key = (str(db.execute("PRAGMA database_list").fetchone()[2]), revision)
 if st.session_state.get("performance_revision") != cache_key:
     st.session_state["performance"] = tracking.evaluate(db)

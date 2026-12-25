@@ -7,6 +7,9 @@ Baseline at `e62e49d` passed 124 tests in 6.48 seconds. Six focused regressions 
 - C02–C04 first state slice is `97347b0`. Six passing regressions cover partial identity promotion, known provider URL conflict, original discovery, legacy alias without an IPO row, future partial financial evidence and duplicate parser rows.
 - C04–C05 added a dated calendar review and resolution workflow, shared as-of tracking, planner and collection safeguards, and canonical Streamlit selection. Full suite passed 131 tests in 6.63 seconds. The state foundation still needs field-specific legacy corroboration, full visibility and historical lifecycle parity, and broader migration and UI evidence.
 
+- C04–C05 integration commit is `478bb69`.
+- C07/C09/C12 added shared opportunity membership to decision selection, alias-settlement conflict handling with immutable correction links, and atomic confirmation/evidence reconciliation. The equivalent-refresh fixture now checks frozen decision, evaluation and coverage together. Full validation and artifact denominators remain open.
+
 ## Historical handoff · independent review of corrective pass 3
 
 Sol started from `ee2c24e` on `review/phase-2-handoff`. The tracked remote remains at `d9dece9`. Follow the [pass 3 checklist](03B-corrections-3.md) and [review record](03B-review-3.md).

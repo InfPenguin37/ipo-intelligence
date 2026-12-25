@@ -210,7 +210,8 @@ def test_observation_runner_and_evidence_export(db, monkeypatch):
         earlier, feature="price_band_high", value=103, basis="published_upper_band",
         published_at=(AT + timedelta(minutes=1)).isoformat(), observed_at=observed.isoformat(),
     )]), observed)
-    report = build_dataset(db, export_evidence(db), "fixture")
+    evaluation_at = AT + timedelta(days=6)
+    report = build_dataset(db, export_evidence(db, evaluation_at), "fixture", as_of=evaluation_at)
     rows = report["timestamp_verified_historical"]["rows"]
     assert len(rows) == 1 and rows[0]["checkpoint"] == "final_subscription"
     assert rows[0]["features"]["price_band_high"]["value"] == 100
@@ -718,9 +719,16 @@ def test_known_identity_keeps_trusted_url_on_conflict(db):
     assert result["items"][0]["calendar_review_required"]
 
 
-def test_equivalent_refresh_retains_original_discovery(db):
+def test_equivalent_refresh_retains_original_discovery(db, monkeypatch):
     from ipo_intel.observation_jobs import coverage_report
 
+    cp = "final_subscription"
+    tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint=cp, source="notice",
+                                           sub_retail=2, **CONFIRMATION), AT)
+    monkeypatch.setattr(tracking, "load_models", lambda: dict(
+        available_at=AT.isoformat(), artifact_id="fixture", cutoff=5000, feature_contract="fixture"))
+    monkeypatch.setattr(tracking, "predict_one", lambda *args: dict(tier="small", q10=0, q50=1, q90=2))
+    assert tracking.record_predictions(db, cp, AT)[KEY] == "Recorded"
     before = coverage_report(db, AT)["opportunities"]
     assert before
     feed = ClosureFeed()
@@ -728,6 +736,11 @@ def test_equivalent_refresh_retains_original_discovery(db):
     operations.refresh_calendar(db, fetcher=feed, instant=AT + timedelta(hours=1))
     assert coverage_report(db, AT)["opportunities"] == before
     assert coverage_report(db, AT + timedelta(hours=2))["opportunities"][0]["window_start"] == before[0]["window_start"]
+
+    later = AT + timedelta(hours=2)
+    assert len(tracking.evaluate(db, as_of=later)["records"]) == 1
+    assert len(export_evidence(db, later)["decisions"]) == 1
+    assert coverage_report(db, later)["evaluation_counts"]["forecasts"] == 1
 
 
 def test_legacy_alias_without_ipo_row_can_be_resolved(db):
@@ -765,3 +778,54 @@ def test_simultaneous_calendar_conflict_keeps_trusted_state_until_review(db):
     assert not operations.calendar_review(db, later)
     assert len(operations.calendar_review(db, at)) == 2
     assert coverage_report(db, later)["opportunity_counts"]["final_subscription"]["eligible"] == 1
+
+
+def test_conflicting_alias_outcomes_remain_pending_until_reviewed(db):
+    from ipo_intel.observation_jobs import coverage_report
+
+    alias = "chittorgarh:567"
+    db.execute("INSERT INTO ipos VALUES (?,?,?,0)", (alias, json.dumps(ITEM), operations.stamp(AT)))
+    at = AT + timedelta(days=6)
+    outcome = dict(issue_id=KEY, listing_date=ITEM["listing_date"], final_issue_price=98,
+                   nse_open=120, outcome_source="NSE notice")
+    tracking.record_outcome(db, outcome, at)
+    tracking.record_outcome(db, dict(outcome, issue_id=alias, nse_open=124), at)
+    db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
+               (alias, KEY, operations.stamp(at), "notice", "Same IPO"))
+    assert operations.settlement_at(db, KEY, at)[1] == "conflicting_alias_outcomes"
+    assert coverage_report(db, at)["outcomes"][0]["status"] == "conflicting_alias_outcomes"
+    later = at + timedelta(minutes=1)
+    tracking.record_outcome(db, outcome, later, correct=True)
+    assert operations.settlement_at(db, KEY, later)[1] == "verified"
+    tracking.record_outcome(db, dict(outcome, nse_open=121), later, correct=True)
+    assert operations.settlement_at(db, KEY, later)[1] == "verified"
+    assert operations.settlement_at(db, KEY, at)[1] == "conflicting_alias_outcomes"
+    assert db.execute("SELECT COUNT(*) FROM listing_outcomes").fetchone()[0] == 4
+
+
+@pytest.mark.parametrize("entry_point", ["csv", "json"])
+def test_confirmation_and_reconciliation_roll_back_together(db, entry_point):
+    import sqlite3
+
+    row = dict(issue_id=KEY, checkpoint="final_subscription", source="notice",
+               sub_retail=2, **CONFIRMATION)
+
+    def fail(connection, at):
+        assert connection.execute("SELECT COUNT(*) FROM collection_evidence").fetchone()[0] == 4
+        raise sqlite3.IntegrityError("Injected projection failure")
+
+    def apply(reconcile):
+        if entry_point == "csv":
+            return tracking.confirm_subscriptions(db, [row], AT, reconcile=reconcile)
+        observation = {key: value for key, value in row.items() if key != "sub_retail"}
+        observation.update(observed_at=AT.isoformat(), session_close=AT.isoformat(), value=2,
+                           basis="confirmed_subscription", feature="sub_retail")
+        return import_evidence(db, dict(schema_version=1, observations=[observation]), AT,
+                               reconcile=reconcile)
+
+    with pytest.raises(sqlite3.IntegrityError, match="Injected projection failure"):
+        apply(fail)
+    assert db.execute("SELECT COUNT(*) FROM collection_evidence").fetchone()[0] == 3
+    assert not db.execute("SELECT 1 FROM subscription_snapshots").fetchone()
+    apply(None)
+    assert db.execute("SELECT COUNT(*) FROM collection_evidence").fetchone()[0] == 4

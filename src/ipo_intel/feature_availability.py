@@ -202,7 +202,7 @@ def prospective_inventory(db, labels):
     return {key: dict(count) for key, count in counts.items()}
 
 
-def build_dataset(db, evidence, evidence_digest):
+def build_dataset(db, evidence, evidence_digest, *, as_of=None):
     if (not isinstance(evidence, dict) or type(evidence.get("schema_version")) is not int
             or evidence["schema_version"] not in (1, 2)):
         raise ValueError("Expected evidence schema version 1 or 2")
@@ -210,7 +210,7 @@ def build_dataset(db, evidence, evidence_digest):
         records = evidence.get(key, [])
         if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
             raise ValueError(f"Evidence {key} must be an array of objects")
-    view = build_view(db)
+    view = build_view(db, as_of=as_of)
     labels = view["rows"]
     rows, exclusions, coverage, rejections = historical_candidates(labels, evidence)
     legacy = [row for row in rows if row["evidence_status"] == "legacy_unverified"]

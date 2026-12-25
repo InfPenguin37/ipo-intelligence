@@ -9,7 +9,7 @@ from .collection_evidence import applicable_decision, checkpoint_inputs, forecas
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import (CORE_FINANCIALS, calendar_history, canonical_issue, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
-                         refresh_details, stamp, subscription_readings, tracked_issues)
+                         refresh_details, settlement_at, stamp, subscription_readings, tracked_issues)
 
 
 def latest_attempt(db, job, key, at):
@@ -154,7 +154,7 @@ def plan_jobs(db, at):
         for checkpoint in CHECKPOINTS:
             decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
             if state != "Outside checkpoint window":
-                frozen = applicable_decision(db, key, checkpoint, schedule, listing, at)
+                frozen = decision_for_opportunity(db, item, checkpoint, at)
                 add(checkpoint, key, "done" if frozen else "due" if state == "ready" else "pending",
                     "Decision already recorded" if frozen else state, eligible=bool(decision))
     return out
@@ -237,6 +237,22 @@ def issue_expectations(db, item, at):
         return iter(())
     revisions, schedules = expectation_evidence(db, item, at)
     return derive_expectations(item, revisions, schedules, at)
+
+
+def decision_for_opportunity(db, item, checkpoint, at, *, listing_date=None, opportunities=None):
+    """Select a frozen decision whose cutoff belongs to an eligible opportunity."""
+    listing = listing_date or item.get("listing_date")
+    for job, event, _, _, basis, _, parts in (
+        issue_expectations(db, item, at) if opportunities is None else opportunities
+    ):
+        if job != checkpoint or basis != "verified":
+            continue
+        schedule = parts[-1][3]
+        decision = applicable_decision(db, item["issue_id"], checkpoint, schedule, listing, at)
+        cut = instant(decision["cutoff_at"]) if decision else None
+        if cut and any(left <= cut < right for left, right, _, _ in parts):
+            return decision
+    return None
 
 
 def opportunity_transitions(item, revisions, schedules, at):
@@ -330,11 +346,8 @@ def activity_report(db, at, start=None, end=None):
 
 
 def outcome_as_of(db, key, at):
-    keys = issue_aliases(db, key, at)
-    revisions = (row for alias in keys for row in db.execute(
-        "SELECT verified_at,listing_date,revision FROM listing_outcomes WHERE issue_id=?", (alias,)))
-    return max((row for row in revisions if instant(row[0]) and instant(row[0]) <= at),
-               key=lambda row: (instant(row[0]), row[2]), default=None)
+    row, _ = settlement_at(db, key, at)
+    return row[:3] if row else None
 
 
 def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
@@ -361,11 +374,13 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
             received = bool(reading and reading[2])
             reason = "received" if received else "missed_window" if last <= at else "pending"
         else:
-            schedule = parts[-1][3]
             listing = (last.astimezone(calendar.IST).date().isoformat()
                        if job == "final_subscription"
                        else items[key].get("listing_date"))
-            frozen = applicable_decision(db, key, job, schedule, listing, at)
+            frozen = decision_for_opportunity(
+                db, items[key], job, at, listing_date=listing,
+                opportunities=[(job, event, first, last, basis, revision, parts)],
+            )
             if frozen:
                 forecast_at = next((forecast_at for alias in issue_aliases(db, key, at)
                                     for forecast_at, payload in db.execute("""SELECT forecasted_at,payload
@@ -412,7 +427,7 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
             reason = "ambiguous_schedule" if any(instant(r["ingested_at"]) <= at for r in
                                                  records(db, key, "schedule", at)) else "missing_schedule"
             unresolved.append(dict(issue_id=key, reason=reason))
-        settled = outcome_as_of(db, key, at)
+        settled, settlement_status = settlement_at(db, key, at)
         listing = settled[1] if settled else item.get("listing_date")
         if not listing or (not settled and lifecycle in ("suspended", "withdrawn", "postponed")):
             continue
@@ -421,7 +436,7 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
             continue
         outcomes.append(dict(issue_id=key, listing_date=listing, verified_at=settled[0] if settled else None,
                              revision=settled[2] if settled else None,
-                             status="verified" if settled else "outcome_pending"))
+                             status=settlement_status))
     verified = sum(row["status"] == "verified" for row in outcomes)
     applicable_forecasts = [row for row in values if row["forecasted_at"]]
     evaluation_total = len(applicable_forecasts)

@@ -11,16 +11,36 @@ import sqlite3
 
 import pandas as pd
 
-from . import config
+from . import calendar, config
 from .history_audit import FEATURES, history_frame, issuer_key, listing_day, table_columns
+from .operations import canonical_issue, settlement_at
 from .outcomes import EVIDENCE, benchmark, price, verified_history
 
 
-def operational_rows(db):
+def operational_rows(db, as_of=None, exclusions=None):
     required = {"revision", "issue_id", "verified_at", "listing_date", "source", "evidence",
                 "listing_open_exchange", "final_issue_price", "listing_open_price"}
     if not required <= table_columns(db, "listing_outcomes") or not {"id", "data"} <= table_columns(db, "ipos"):
         return []
+    if table_columns(db, "outcome_supersessions"):
+        at = as_of or calendar.now()
+        keys = {canonical_issue(db, key, at) for (key,) in db.execute(
+            "SELECT DISTINCT issue_id FROM listing_outcomes WHERE issue_id IS NOT NULL"
+        )}
+        rows = []
+        for key in sorted(keys):
+            selected, status = settlement_at(db, key, at)
+            if not selected:
+                if exclusions is not None:
+                    exclusions.append({"issue_id": key, "reason": status})
+                continue
+            rows.append(db.execute("""
+                SELECT ?,o.revision,i.data,o.listing_date,o.source,o.verified_at,o.evidence,
+                       o.listing_open_exchange,o.final_issue_price,o.listing_open_price
+                FROM listing_outcomes o LEFT JOIN ipos i ON i.id=?
+                WHERE o.revision=?
+                """, (key, key, selected[2])).fetchone())
+        return rows
     return db.execute("""
         SELECT o.issue_id, o.revision, i.data, o.listing_date, o.source, o.verified_at,
                o.evidence, o.listing_open_exchange, o.final_issue_price, o.listing_open_price
@@ -29,7 +49,7 @@ def operational_rows(db):
     """).fetchall()
 
 
-def build_view(db):
+def build_view(db, as_of=None):
     """Keep outcome revisions distinct from unresolved feature provenance."""
     history = history_frame(db)
     groups = defaultdict(list)
@@ -43,7 +63,7 @@ def build_view(db):
             continue
         groups[(name, day)].append(dict(row, listing_date=day, issue_id=local_id, outcome_revision=None))
 
-    for issue_id, revision, raw, raw_date, source, verified_at, evidence, venue, issue, opening in operational_rows(db):
+    for issue_id, revision, raw, raw_date, source, verified_at, evidence, venue, issue, opening in operational_rows(db, as_of, exclusions):
         item = json.loads(raw or "{}")
         recorded = json.loads(evidence or "{}")
         exchanges = recorded.get("exchanges") or item.get("exchanges")
@@ -68,22 +88,32 @@ def build_view(db):
         group = groups[key]
         history_rows = [row for row in group if row["outcome_revision"] is None]
         tracked = [row for row in group if row["outcome_revision"] is not None]
-        labels = {(row["listing_open_exchange"].upper(), price(row["final_issue_price"]),
-                   price(row["listing_open_price"])) for row in group}
-        if len(history_rows) > 1 or len(tracked) > 1 or len(labels) != 1:
+        if len(tracked) > 1 and table_columns(db, "outcome_supersessions"):
             exclusions.extend({"issue_id": row["issue_id"], "reason": "ambiguous_or_disputed_overlap"}
-                              for row in group)
-            continue
-        winner = (tracked or history_rows)[0]
-        fields = ("issue_id", "name", "listing_date", "outcome_revision", "listing_open_gain_pct", *EVIDENCE)
-        result = {field: winner[field] for field in fields}
-        result["matched_issue_ids"] = sorted(row["issue_id"] for row in group)
-        result["legacy_features"] = {
-            feature: None if pd.isna(history_rows[0].get(feature)) else history_rows[0][feature]
-            for feature in FEATURES
-        } if history_rows else {}
-        result["feature_availability_status"] = "unverified"
-        output.append(result)
+                              for row in history_rows)
+            independent = [[row] for row in tracked]
+        else:
+            independent = [group]
+        for group in independent:
+            history_rows = [row for row in group if row["outcome_revision"] is None]
+            tracked = [row for row in group if row["outcome_revision"] is not None]
+            labels = {(row["listing_open_exchange"].upper(), price(row["final_issue_price"]),
+                       price(row["listing_open_price"])) for row in group}
+            if len(history_rows) > 1 or len(tracked) > 1 or len(labels) != 1:
+                exclusions.extend({"issue_id": row["issue_id"], "reason": "ambiguous_or_disputed_overlap"}
+                                  for row in group)
+                continue
+            winner = (tracked or history_rows)[0]
+            fields = ("issue_id", "name", "listing_date", "outcome_revision", "listing_open_gain_pct", *EVIDENCE)
+            result = {field: winner[field] for field in fields}
+            result["matched_issue_ids"] = sorted(row["issue_id"] for row in group)
+            result["legacy_features"] = {
+                feature: None if pd.isna(history_rows[0].get(feature)) else history_rows[0][feature]
+                for feature in FEATURES
+            } if history_rows else {}
+            result["feature_availability_status"] = "unverified"
+            output.append(result)
+
     return {
         "schema_version": 1,
         "purpose": "verified_labels_for_research",
