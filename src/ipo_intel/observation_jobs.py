@@ -5,7 +5,7 @@ import json
 
 from . import calendar, config
 from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, instant
-from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
+from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, confirmation_reviews, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import (CORE_FINANCIALS, calendar_refresh_deadline, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
@@ -738,9 +738,9 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None, jo
         field["last_observed_at"] = max(field["last_observed_at"] or observed, observed)
 
     identity = [row["issue_id"] for row in identity_review(db, at) if row["status"] == "pending"]
-    conflicts = [dict(issue_id=key, ingested_at=when) for key, when in db.execute(
-        "SELECT issue_id,ingested_at FROM collection_evidence WHERE kind='confirmation_review' ORDER BY id")
-        if (at is None or instant(when) <= at) and in_range(instant(when).astimezone(calendar.IST).date())]
+    conflicts = [row for row in confirmation_reviews(db, at)
+                 if in_range(instant(row["ingested_at"]).astimezone(calendar.IST).date())
+                 or (row["resolved_at"] and in_range(instant(row["resolved_at"]).astimezone(calendar.IST).date()))]
     return dict(sources=[groups[key] for key in sorted(groups)], subscription_anomalies=anomalies,
                 identity_review=identity, confirmation_review=conflicts)
 

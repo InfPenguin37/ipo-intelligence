@@ -1841,3 +1841,86 @@ def test_quality_shows_unattempted_financial_work_and_stale_calendar(db):
     closure_refresh(db, 0, ITEM)
     report = quality_report(db, plan_jobs(db, AT), AT)
     assert not next(r for r in report["sources"] if r["job"] == "calendar")["stale"]
+
+
+@pytest.mark.parametrize("route", ["csv", "json"])
+def test_mixed_confirmation_classifies_existing_and_tentative_duplicates(db, route):
+    from ipo_intel.collection_evidence import EvidenceBatchError
+
+    base = dict(issue_id=KEY, checkpoint="final_subscription", source="notice",
+                sub_retail=0, **CONFIRMATION)
+    tracking.confirm_subscription(db, base, AT)
+    when = AT + timedelta(minutes=1)
+    if route == "csv":
+        submit = lambda: tracking.confirm_subscriptions(
+            db, [base, dict(base, sub_nii=1), dict(base, sub_nii=1),
+                 dict(base, session_close=when.isoformat()), dict(base, sub_retail="nan")], when)
+    else:
+        metadata = dict(base, session_close=AT.isoformat(), observed_at=AT.isoformat(),
+                        basis="confirmed_subscription")
+        rows = [dict(metadata, feature="sub_retail", value=0),
+                dict(metadata, feature="sub_nii", value=1),
+                dict(metadata, feature="sub_nii", value=1, observed_at=when.isoformat()),
+                dict(metadata, feature="sub_retail", value=0, session_close=when.isoformat()),
+                dict(metadata, feature="sub_qib", value="nan")]
+        submit = lambda: import_evidence(db, dict(schema_version=1, observations=rows), when)
+    with pytest.raises(EvidenceBatchError) as caught:
+        submit()
+    statuses = [row["status"] for row in caught.value.rows]
+    assert statuses == ["unchanged", "rolled_back", "rolled_back", "invalid", "invalid"]
+    assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='observation'").fetchone() == (3,)
+
+
+def test_confirmation_review_resolution_is_dated_and_matches_proposed_values(db):
+    from ipo_intel.collection_evidence import EvidenceBatchError, confirmation_reviews
+
+    base = dict(issue_id=KEY, checkpoint="final_subscription", source="notice", sub_retail=1, **CONFIRMATION)
+    tracking.confirm_subscription(db, base, AT)
+    proposed = AT + timedelta(minutes=1)
+    for value in (9, 8, 9):
+        with pytest.raises(EvidenceBatchError):
+            tracking.confirm_subscription(db, dict(base, sub_retail=value, revision=f"p{value}",
+                                                   published_at=proposed.isoformat()), proposed)
+    corrected = proposed + timedelta(minutes=1)
+    tracking.confirm_subscription(db, dict(base, sub_retail=9, revision="checked",
+                                           published_at=corrected.isoformat()), corrected, correct=True, reason="Checked")
+    assert [row["status"] for row in confirmation_reviews(db, proposed)] == ["pending", "pending"]
+    reviews = confirmation_reviews(db, corrected)
+    assert [row["status"] for row in reviews] == ["resolved", "pending"]
+    assert reviews[0]["replacement_revision"] == "checked"
+
+
+def test_review_write_failure_rolls_back_all_review_events_and_can_retry(db):
+    import sqlite3
+    from ipo_intel.collection_evidence import EvidenceBatchError, confirmation_reviews
+
+    base = dict(issue_id=KEY, checkpoint="final_subscription", source="notice", sub_retail=1, **CONFIRMATION)
+    tracking.confirm_subscription(db, base, AT)
+    at = AT + timedelta(minutes=1)
+    rows = [dict(base, sub_retail=value, revision=str(value), published_at=at.isoformat()) for value in (2, 3)]
+    db.execute("""CREATE TEMP TRIGGER fail_second_review BEFORE INSERT ON collection_evidence
+               WHEN NEW.kind='confirmation_review' AND json_extract(NEW.payload,'$.revision')='3'
+               BEGIN SELECT RAISE(ABORT,'fixture review failure'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match="fixture review failure"):
+        tracking.confirm_subscriptions(db, rows, at)
+    assert not confirmation_reviews(db, at)
+    db.execute("DROP TRIGGER fail_second_review")
+    with pytest.raises(EvidenceBatchError):
+        tracking.confirm_subscriptions(db, rows, at)
+    assert len(confirmation_reviews(db, at)) == 2
+
+
+def test_json_batch_can_confirm_schedule_from_same_bundle(db):
+    from ipo_intel.collection_evidence import schedule_at
+
+    close = AT + timedelta(minutes=5)
+    schedule = schedule_at(db, KEY, AT)
+    schedule.update(revision="new close", published_at=AT.isoformat(), observed_at=AT.isoformat())
+    schedule["session_closes"][-1] = close.isoformat()
+    confirmation = dict(issue_id=KEY, checkpoint="final_subscription", source="notice", revision="reported",
+                        published_at=close.isoformat(), observed_at=close.isoformat(), session_close=close.isoformat(),
+                        basis="confirmed_subscription", feature="sub_qib", value=0)
+    result = import_evidence(db, dict(schema_version=1, schedules=[schedule],
+                                     observations=[confirmation, confirmation]), close, report=True)
+    assert result["inserted"] == 2
+    assert [row["status"] for row in result["rows"]] == ["accepted", "accepted", "unchanged"]

@@ -48,7 +48,7 @@ class EvidenceBatch:
     def __init__(self, db):
         self.db = db
         self.rows = []
-        self.conflicts = []
+        self.recheck = []
 
     def apply(self, positions, operation):
         self.db.execute("SAVEPOINT evidence_row")
@@ -56,19 +56,74 @@ class EvidenceBatch:
             count = operation()
         except ValueError as exc:
             self.db.execute("ROLLBACK TO evidence_row")
-            if isinstance(exc, ConfirmationConflict):
-                self.conflicts.append(exc.evidence)
             status = "conflict" if isinstance(exc, ConfirmationConflict) else "invalid"
-            self.rows.extend(dict(position, status=status, reason=str(exc)) for position in positions)
+            results = [dict(position, status=status, reason=str(exc)) for position in positions]
+            self.rows.extend(results)
+            if status == "conflict":
+                self.recheck.append((operation, [(row, None) for row in results]))
             return 0
         else:
             if count is None:
                 return 0
-            self.rows.extend(dict(position, status="accepted" if count else "unchanged")
-                             for position in positions)
-            return count
+            written = count.copy() if isinstance(count, set) else None
+            results = []
+            pending = []
+            for position in positions:
+                row = {key: value for key, value in position.items() if key != "feature"}
+                field = position.get("feature")
+                accepted = field in written if written is not None else bool(count)
+                row["status"] = "accepted" if accepted else "unchanged"
+                if accepted and written is not None:
+                    written.remove(field)
+                if not accepted:
+                    pending.append((row, field))
+                results.append(row)
+            self.rows.extend(results)
+            if pending:
+                self.recheck.append((operation, pending))
+            return len(count) if isinstance(count, set) else count
         finally:
             self.db.execute("RELEASE evidence_row")
+
+
+def confirmation_key(db, key, row, at):
+    return (canonical_issue(db, key, at), row.get("checkpoint"), instant(row.get("session_close")),
+            row.get("prior_source"), row.get("prior_revision"))
+
+
+def confirmation_reviews(db, at=None):
+    """Return first-seen conflicts and the matching reviewed resolution at a cutoff."""
+    corrections = defaultdict(list)
+    reviews = {}
+    rows = db.execute("""SELECT id,issue_id,kind,ingested_at,payload FROM collection_evidence
+                         WHERE kind IN ('confirmation_review','confirmation_correction') ORDER BY id""")
+    for event_id, key, kind, raw_time, payload in rows:
+        when = instant(raw_time)
+        if when is None or (at is not None and when > at):
+            continue
+        row = json.loads(payload)
+        scope = confirmation_key(db, key, row, at)
+        if kind == "confirmation_correction":
+            corrections[scope].append((when, event_id, row))
+        else:
+            proposal = (scope, row.get("source"), row.get("revision"), instant(row.get("published_at")),
+                        json.dumps(row.get("values", {}), sort_keys=True))
+            existing = reviews.get(proposal)
+            if existing is None or (when, event_id) < existing[:2]:
+                reviews[proposal] = (when, event_id, row)
+    result = []
+    for (scope, *_), (when, event_id, row) in sorted(reviews.items(), key=lambda pair: pair[1][:2]):
+        values = row.get("values", {})
+        match = min(((t, i, correction) for t, i, correction in corrections[scope]
+                     if (t, i) > (when, event_id) and values and
+                     all(correction.get("values", {}).get(f) == v for f, v in values.items())),
+                    default=None)
+        result.append(dict(issue_id=scope[0], review_id=event_id, checkpoint=scope[1],
+                           ingested_at=stamp(when), status="resolved" if match else "pending",
+                           resolved_at=stamp(match[0]) if match else None,
+                           replacement_revision=match[2]["revision"] if match else None,
+                           resolution_reason=match[2].get("reason") if match else None))
+    return result
 
 
 @contextmanager
@@ -87,17 +142,39 @@ def evidence_batch(db, at, *, reconcile=None):
     except Exception as exc:
         db.execute("ROLLBACK TO reviewed_evidence")
         if isinstance(exc, EvidenceBatchError):
-            for evidence in batch.conflicts:
-                add_record(db, "confirmation_review", evidence, at)
+            try:
+                for operation, rows in batch.recheck:
+                    db.execute("SAVEPOINT classify_original")
+                    conflict = None
+                    try:
+                        original = operation()
+                    except ValueError as original_error:
+                        original = None
+                        if isinstance(original_error, ConfirmationConflict):
+                            conflict = original_error.evidence
+                    finally:
+                        db.execute("ROLLBACK TO classify_original")
+                        db.execute("RELEASE classify_original")
+                    if conflict is not None and rows[0][0]["status"] == "conflict":
+                        add_record(db, "confirmation_review", conflict, at)
+                    for row, field in rows:
+                        unchanged = field not in original if isinstance(original, set) else original == 0
+                        if not unchanged and row["status"] == "unchanged":
+                            row["status"] = "rolled_back"
+            except Exception:
+                db.execute("ROLLBACK TO reviewed_evidence")
+                raise
         raise
     finally:
         db.execute("RELEASE reviewed_evidence")
 
 
-def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
+def accept_confirmation(db, record, values, at, *, correct=False, reason=None, per_field=False):
     """Append an accepted confirmation inside the caller's evidence transaction."""
     validate_correction(correct, reason)
-    item = tracked_issue(db, record.get("issue_id"), at)
+    if not isinstance(record.get("issue_id"), str) or not isinstance(record.get("checkpoint"), str):
+        raise ValueError("Confirmation requires an issue ID and checkpoint")
+    item = tracked_issue(db, record["issue_id"], at)
     times = documented_times(record)
     checkpoint = record.get("checkpoint")
     if not item or review_job(item) or not times or times[1] > at or not item.get("listing_date"):
@@ -118,7 +195,9 @@ def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
             raise ValueError("Missing or invalid subscription figures")
     if not normalized:
         raise ValueError("Missing or invalid subscription figures")
-    record = dict(record, issue_id=item["issue_id"], session_close=stamp(close), basis="confirmed_subscription")
+    record = dict(record, issue_id=item["issue_id"], session_close=stamp(close), basis="confirmed_subscription",
+                  published_at=stamp(times[0]), observed_at=stamp(times[1]),
+                  source=record["source"].strip(), revision=record["revision"].strip())
     prior = [entry for entry in records(db, item["issue_id"], "observation", at)
              if entry.get("checkpoint") == checkpoint and instant(entry.get("session_close")) == close
              and available_times(entry, at)]
@@ -131,7 +210,7 @@ def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
     changed = {field: value for field, value in normalized.items()
                if field in current and value != current[field]}
     if same_revision and not changed and normalized.keys() <= current.keys():
-        return 0
+        return set() if per_field else 0
     if correct and not latest:
         raise ValueError("Correction requires an existing accepted confirmation")
     if correct and same_revision and changed:
@@ -139,20 +218,21 @@ def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
     if latest and (changed or not same_revision):
         if not correct or times[0] <= instant(latest["published_at"]):
             conflict = dict(record, values=normalized, prior_revision=latest["revision"],
-                            prior_source=latest["source"], prior_values=current)
+                            prior_source=latest["source"])
             conflict.pop("observed_at", None)
             raise ConfirmationConflict(conflict)
         add_record(db, "confirmation_correction", dict(record, values=normalized,
                    prior_revision=latest["revision"], prior_source=latest["source"],
                    prior_values=current, reason=reason.strip()), at)
 
-    written = sum(add_record(db, "observation", dict(record, feature=field, value=value), at)
-                  for field, value in normalized.items() if not same_revision or field not in current)
+    written = {field for field, value in normalized.items()
+               if (not same_revision or field not in current)
+               and add_record(db, "observation", dict(record, feature=field, value=value), at)}
     save_subscription(db, item, normalized, at, record["source"], checkpoint)
-    return written
+    return written if per_field else len(written)
 
 
-def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=None):
+def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=None, report=False):
     validate_correction(correct, reason)
     if (not isinstance(bundle, dict) or type(bundle.get("schema_version")) is not int
             or bundle["schema_version"] != 1):
@@ -166,24 +246,30 @@ def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=Non
             times = documented_times(record)
             if not times or times[1] > at:
                 raise ValueError("Require source, revision and valid publication and observation times")
-            if not db.execute("SELECT 1 FROM ipos WHERE id=?", (record.get("issue_id"),)).fetchone():
+            if not isinstance(record.get("issue_id"), str) or not db.execute(
+                "SELECT 1 FROM ipos WHERE id=?", (record.get("issue_id"),)
+            ).fetchone():
                 raise ValueError("Evidence must refer to an existing issue ID")
             if kind == "observation":
                 feature = record.get("feature")
-                if (feature not in BASES or record.get("basis") != BASES[feature]
+                if (not isinstance(feature, str) or feature not in BASES or record.get("basis") != BASES[feature]
                         or feature_value(feature, record.get("value")) is None):
                     raise ValueError("Unsupported feature, basis or value")
                 if feature in SUBSCRIPTIONS:
                     metadata = {k: record[k] for k in ("issue_id", "source", "revision",
                                 "published_at", "observed_at", "checkpoint", "session_close") if k in record}
-                    if not metadata.get("session_close"):
+                    close = instant(metadata.get("session_close"))
+                    if not close:
                         raise ValueError("Confirmation requires a documented session close")
+                    metadata.update(session_close=stamp(close), published_at=stamp(times[0]),
+                                    observed_at=stamp(times[1]), source=record["source"].strip(),
+                                    revision=record["revision"].strip())
                     marker = json.dumps(metadata, sort_keys=True)
                     values, positions = confirmations.setdefault(marker, ({}, []))
-                    if feature in values and values[feature] != record["value"]:
+                    if feature in values and values[feature] != feature_value(feature, record["value"]):
                         raise ValueError("Conflicting duplicate confirmation fields in batch")
-                    values[feature] = record["value"]
-                    positions.append(position)
+                    values[feature] = feature_value(feature, record["value"])
+                    positions.append(dict(position, feature=feature))
                     return None
             elif not bidding_sessions(record):
                 raise ValueError("Require an ordered issue-specific bidding schedule")
@@ -202,13 +288,15 @@ def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=Non
                 raise ValueError(f"{field} must be an array")
             for index, record in enumerate(entries, 1):
                 position = dict(section=field, row=index)
-                written += batch.apply([position], lambda: ingest(record, kind, position))
+                written += batch.apply([position], lambda record=record, kind=kind, position=position: ingest(record, kind, position))
         if correct and not confirmations and not any("reason" in row for row in batch.rows):
             raise ValueError("Correction requires confirmed subscription evidence")
         for metadata, (values, positions) in confirmations.items():
-            written += batch.apply(positions, lambda: accept_confirmation(
-                db, json.loads(metadata), values, at, correct=correct, reason=reason))
-    return written
+            written += batch.apply(positions, lambda metadata=metadata, values=values: accept_confirmation(
+                db, json.loads(metadata), values, at, correct=correct, reason=reason, per_field=True))
+    return dict(inserted=written, rows=sorted(
+        batch.rows, key=lambda row: (row["section"] != "schedules", row["row"])
+    )) if report else written
 
 
 def schedule_at(db, issue_id, at):

@@ -111,16 +111,22 @@ def import_outcomes(db, path, correct=False, instant=None):
 
 
 def confirm_subscriptions(db, rows, at, *, correct=False, reason=None, reconcile=None):
-    results = []
     with evidence_batch(db, at, reconcile=reconcile) as batch:
         for index, row in enumerate(rows, 1):
-            record = {key: row.get(key) for key in ("issue_id", "checkpoint", "published_at", "revision", "source")}
-            record["observed_at"] = stamp(at)
-            values = {key: row[key] for key in SUB_COLS if row.get(key) not in ("", None)}
-            count = batch.apply([dict(row=index, issue_id=record["issue_id"])], lambda: accept_confirmation(
-                db, record, values, at, correct=correct, reason=reason))
-            results.append(dict(row=index, issue_id=record["issue_id"], accepted=bool(count)))
-    return results
+            position = dict(row=index, issue_id=row.get("issue_id") if isinstance(row, dict) else None)
+
+            def apply(row=row):
+                if not isinstance(row, dict):
+                    raise ValueError("Invalid confirmation row")
+                record = {key: row.get(key) for key in ("issue_id", "checkpoint", "published_at", "revision", "source")}
+                if row.get("session_close"):
+                    record["session_close"] = row["session_close"]
+                record["observed_at"] = row.get("observed_at") or stamp(at)
+                values = {key: row[key] for key in SUB_COLS if row.get(key) not in ("", None)}
+                return accept_confirmation(db, record, values, at, correct=correct, reason=reason)
+
+            batch.apply([position], apply)
+    return [dict(row, accepted=row["status"] == "accepted") for row in batch.rows]
 
 
 def confirm_subscription(db, row, instant, *, correct=False, reason=None):

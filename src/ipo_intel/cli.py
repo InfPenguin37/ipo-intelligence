@@ -159,10 +159,10 @@ def _cmd_local(a):
                 result = refresh_details(db, subscriptions=True, issue_ids=keys)
         elif a.cmd == "import-observation-evidence":
             at = calendar.now()
-            result = {"inserted": import_evidence(
+            result = import_evidence(
                 db, json.loads(a.path.read_text()), at, correct=a.correct, reason=a.reason,
-                reconcile=reconcile_expectations,
-            )}
+                reconcile=reconcile_expectations, report=True,
+            )
         elif a.cmd == "resolve-calendar":
             at = calendar.now()
             with db:
