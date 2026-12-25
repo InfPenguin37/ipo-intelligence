@@ -10,7 +10,7 @@ from statistics import mean, median
 
 from . import calendar
 from .calendar import IST
-from .checkpoints import CHECKPOINTS, instant as parse_instant, session_window
+from .checkpoints import CHECKPOINTS, checkpoint_event, instant as parse_instant, session_window
 from .collection_evidence import (artifact_inventory, supports_decision, accept_confirmation, checkpoint_inputs, decode_payload,
                                   evidence_batch, forecast_exclusion, freeze_decision)
 from .ml import load_models, predict_one
@@ -135,7 +135,17 @@ def in_window(item, checkpoint, instant, schedule=None):
     return session_window(dict(schedule, checkpoint=checkpoint), instant, item["listing_date"])[0]
 
 
+def decision_portions(opportunities, decision, checkpoint):
+    if not decision:
+        return []
+    event = checkpoint_event(decision, checkpoint)
+    return next((parts for job, when, _, _, basis, _, parts in opportunities
+                 if job == checkpoint and basis == "verified" and when == event), [])
+
+
 def record_predictions(db, checkpoint, instant=None):
+    from .observation_jobs import issue_expectations
+
     models = load_models()
     results = {}
     at = instant or calendar.now()
@@ -176,26 +186,25 @@ def record_predictions(db, checkpoint, instant=None):
                     or not supports_decision(entry, tier, decision, at)):
                 results[key] = "Artifact inventory does not support this forecast"
             else:
-                prior = [(artifact, timestamp, decode_payload(payload))
-                         for alias in issue_aliases(db, key, at)
-                         for artifact, timestamp, payload in db.execute("""
-                             SELECT artifact_id,forecasted_at,payload FROM predictions
-                             WHERE issue_id=? AND checkpoint=? AND origin='scheduled'""",
-                             (alias, checkpoint))]
-                if any(forecast_exclusion(payload, decision, checkpoint, item["listing_date"],
-                                          parse_instant(timestamp), at)
-                       for _, timestamp, payload in prior):
+                portions = decision_portions(issue_expectations(db, item, at), decision, checkpoint)
+                prior = [row for alias in issue_aliases(db, key, at) for row in db.execute("""
+                    SELECT artifact_id,forecasted_at,payload,tier,model_version FROM predictions
+                    WHERE issue_id=? AND checkpoint=? AND origin='scheduled'""", (alias, checkpoint))]
+                if any(forecast_exclusion(decode_payload(payload), decision, checkpoint, item["listing_date"],
+                                          parse_instant(timestamp), at, artifact=digest, tier=size_tier,
+                                          contract=version, inventory=inventory, portions=portions)
+                       for digest, timestamp, payload, size_tier, version in prior):
                     results[key] = "Earlier forecast requires schedule review"
-                elif any(artifact == models["artifact_id"] for artifact, _, _ in prior):
+                elif any(row[0] == models["artifact_id"] for row in prior):
                     results[key] = "Already recorded"
                 else:
-                    results[key] = _forecast(db, item, checkpoint, at, models, decision)
+                    results[key] = _forecast(db, item, checkpoint, at, models, decision, portions, inventory)
         with db:
             log(db, "forecast", at, checkpoint, results[key], results[key] in ("Recorded", "Already recorded"), key)
     return results
 
 
-def _forecast(db, item, checkpoint, at, models, decision):
+def _forecast(db, item, checkpoint, at, models, decision, portions, inventory):
     features = decision["features"]
     key = item["issue_id"]
     values = {field: evidence["value"] for field, evidence in features.items()}
@@ -212,7 +221,7 @@ def _forecast(db, item, checkpoint, at, models, decision):
     tier = "large" if values["issue_size_cr"] >= models["cutoff"] else "small"
     rejection = forecast_exclusion(payload, decision, checkpoint, item["listing_date"], at, at,
                                    artifact=artifact, tier=tier, contract=models["feature_contract"],
-                                   inventory=artifact_inventory(db, at))
+                                   inventory=inventory, portions=portions)
     if rejection:
         return rejection
     with db:
@@ -293,13 +302,8 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
         if not day or (start and day < start) or (end and day > end):
             continue
         rejection = forecast_exclusion(data, decision, checkpoint, day, when, at,
-                                       artifact=digest, tier=size, contract=version, inventory=inventory)
-        if not rejection and not any(
-            job == checkpoint and basis == "verified" and any(left <= when < right and trust == "verified"
-                                      for left, right, trust, _ in parts)
-            for job, _, _, _, basis, _, parts in opportunities
-        ):
-            rejection = "inapplicable_opportunity"
+                                       artifact=digest, tier=size, contract=version, inventory=inventory,
+                                       portions=decision_portions(opportunities, decision, checkpoint))
         if rejection:
             exclusions[rejection] += 1
             continue

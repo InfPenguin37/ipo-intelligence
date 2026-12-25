@@ -1738,3 +1738,42 @@ def test_same_name_same_day_labels_remain_independent(db):
     labels = build_view(db, at)["rows"]
     assert {row["issue_id"]: row["listing_open_price"] for row in labels} == {KEY: 120, "chittorgarh:88": 122}
     assert coverage_report(db, at)["outcome_counts"]["verified"] == 2
+
+
+@pytest.mark.parametrize("damage", ["missing", "boolean", "order", "infinite", "artifact", "contract", "gap"])
+def test_invalid_official_forecast_never_counts_or_blocks_as_fulfilled(db, monkeypatch, damage):
+    from ipo_intel.collection_evidence import freeze_decision
+    from ipo_intel.observation_jobs import coverage_report
+
+    model = fixture_model(monkeypatch)
+    decision = freeze_decision(db, confirmed_decision(db))
+    cp = decision["checkpoint"]
+    payload = dict(name=ITEM["name"], q10=-1, q50=1, q90=3, decision_id=decision["decision_id"],
+                   decision_digest=decision["decision_digest"], artifact_available_at=AT.isoformat(),
+                   tier="small", feature_contract="fixture", artifact_id="fixture",
+                   inputs={k: v["value"] for k, v in decision["features"].items()},
+                   provenance=decision["features"])
+    if damage == "missing":
+        del payload["artifact_available_at"]
+    elif damage == "boolean":
+        payload.update(q50=True)
+    elif damage == "order":
+        payload.update(q10=10)
+    elif damage == "infinite":
+        payload.update(q90=float("inf"))
+    elif damage == "artifact":
+        payload.update(artifact_id="unknown")
+    elif damage == "contract":
+        payload.update(feature_contract="other")
+    else:
+        closure_refresh(db, 10, dict(ITEM, source_status="suspended"))
+        closure_refresh(db, 20, ITEM)
+    raw = json.dumps(payload)
+    db.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)",
+               ("archive", KEY, "scheduled", operations.stamp(AT + timedelta(minutes=15)), cp,
+                "fixture", model["artifact_id"], "small", raw))
+    at = AT + timedelta(minutes=25)
+    assert tracking.evaluate(db, cp, as_of=at)["opportunities"]["forecasts"] == 0
+    assert coverage_report(db, at)["evaluation_counts"]["forecasts"] == 0
+    assert tracking.record_predictions(db, cp, at)[KEY] == "Earlier forecast requires schedule review"
+    assert db.execute("SELECT payload FROM predictions").fetchall() == [(raw,)]

@@ -359,7 +359,7 @@ def supports_decision(entry, tier, decision, forecast_at=None):
 
 
 def forecast_exclusion(payload, decision, checkpoint, listing_date, forecast_at, as_of,
-                       *, artifact=None, tier=None, contract=None, inventory=None):
+                       *, artifact, tier, contract, inventory, portions):
     """Classify immutable forecast provenance consistently for recording and reports."""
     if not payload.get("decision_digest"):
         return "missing_decision_digest"
@@ -378,16 +378,17 @@ def forecast_exclusion(payload, decision, checkpoint, listing_date, forecast_at,
         dict(decision, checkpoint=checkpoint), forecast_at, listing_date
     )[0]:
         return "outside_forecast_window"
-    if inventory is not None:
-        if (not artifact or tier not in ("small", "large") or not contract
-                or payload.get("feature_contract") != contract or payload.get("tier") != tier
-                or payload.get("artifact_id", artifact) != artifact
-                or payload.get("model_version", contract) != contract):
-            return "artifact_contract_mismatch"
-        entry = inventory.get((artifact, tier))
-        if entry and (entry["contract"] != contract or entry["available"] != available
-                      or not supports_decision(entry, tier, decision, forecast_at)):
-            return "ineligible_artifact"
+    if not any(left <= forecast_at < right and trust == "verified" for left, right, trust, _ in portions):
+        return "inapplicable_opportunity"
+    if (not artifact or tier not in ("small", "large") or not contract
+            or payload.get("feature_contract") != contract or payload.get("tier") != tier
+            or payload.get("artifact_id", artifact) != artifact
+            or payload.get("model_version", contract) != contract):
+        return "artifact_contract_mismatch"
+    entry = inventory.get((artifact, tier))
+    if entry and (entry["contract"] != contract or entry["available"] != available
+                  or not supports_decision(entry, tier, decision, forecast_at)):
+        return "ineligible_artifact"
     values = [payload.get(field) for field in ("q10", "q50", "q90")]
     if not all(type(value) in (int, float) and math.isfinite(value) for value in values):
         return "invalid_forecast_values"

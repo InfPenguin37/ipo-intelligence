@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+Final C07 parity check after `3d641e7` — the recording path incorrectly returned Already recorded for a mismatched model, contract or a forecast inside a suspension. Those three red tests pass after using the same forecast validation and eligible portions across issuance, coverage and evaluation. Seven archive cases preserve payloads. Full suite passed 321 tests in 16.84s.
+
 C09 after `f0d7502` — five failures reproduced, including an alias label lost from research and incorrect cached gains accepted in evaluation. Outcome selection now verifies primary prices and exchange and preserves original source and decision IDs. Tests cover positive, negative and flat openings, missing NSE, BSE-only, same name/day, alias conflicts, corrections and unchanged stored bytes. Full suite passed 313 tests in 15.69s followed by seven targeted passes including same-name isolation. Next run final parity checks and record the Section 2 register.
 
 C08 after `1fc3c54` — independently dated artifact eligibility is tied to opportunity revision and decision ID. Synthetic E/D/M/F/S of 10/8/6/4/3 yielded 80%, 40%, 66.67%, 75%. Two artifacts count once per IPO. Expired or malformed inventory blocks issuance. The full suite passed 308 tests in 16.09s. Follow-up checks passed for five eligible with no issuance and UI invalidation after schedule, identity and settlement changes. Production artifact inventory remains unconfigured. Next C09 canonical labels and settlement validation.

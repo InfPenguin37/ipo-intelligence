@@ -454,24 +454,22 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
             received = bool(reading and reading[2])
             reason = "received" if received else "missed_window" if last <= at else "pending"
         else:
-            listing = (last.astimezone(calendar.IST).date().isoformat()
-                       if job == "final_subscription"
-                       else items[key].get("listing_date"))
+            listing = items[key].get("listing_date")
             frozen = decision_for_opportunity(
                 db, items[key], job, at, listing_date=listing,
                 opportunities=[(job, event, first, last, basis, revision, parts)],
             )
             if frozen:
-                forecast_at = next((forecast_at for alias in issue_aliases(db, key, at)
-                                    for forecast_at, payload, artifact, tier, contract in db.execute("""SELECT forecasted_at,payload,artifact_id,tier,model_version
-                                    FROM predictions WHERE issue_id=? AND checkpoint=? AND origin='scheduled'
-                                    ORDER BY forecasted_at""", (alias, job))
-                                    if instant(forecast_at) and any(
-                                        left <= instant(forecast_at) < right and trust == "verified"
-                                        for left, right, trust, _ in parts
-                                    ) and not forecast_exclusion(decode_payload(payload), frozen, job, listing,
-                                                                 instant(forecast_at), at, artifact=artifact,
-                                                                 tier=tier, contract=contract, inventory=inventory)), None)
+                forecast_at = next((
+                    timestamp for alias in issue_aliases(db, key, at)
+                    for timestamp, payload, artifact, tier, contract in db.execute("""
+                        SELECT forecasted_at,payload,artifact_id,tier,model_version FROM predictions
+                        WHERE issue_id=? AND checkpoint=? AND origin='scheduled'
+                        ORDER BY forecasted_at""", (alias, job))
+                    if not forecast_exclusion(decode_payload(payload), frozen, job, listing, instant(timestamp), at,
+                                              artifact=artifact, tier=tier, contract=contract,
+                                              inventory=inventory, portions=parts)
+                ), None)
             forecast = forecast_at is not None
             reason = ("unverified_legacy" if basis == "unverified_legacy" else
                       "forecast_recorded" if forecast else "model_withheld" if frozen else
