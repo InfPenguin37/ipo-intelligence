@@ -6,7 +6,7 @@ import re
 
 from . import config
 from .fetchers import ChittorgarhFetcher, FetchError, IPOWatchFetcher, PoliteSession, ScreenerFetcher
-from .fetchers.tables import name_matches
+from .fetchers.tables import name_matches, norm
 from .ml import load_models, predict_one
 from .schema import ALL_KEYS, FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS, Snapshot, coerce
 from .scoring import long_term, short_verdict
@@ -85,6 +85,40 @@ def save_manual(name: str, values: dict) -> None:
 
 
 # ------------------------------------------------------------------ collect
+def _live_selection(db, name, issue):
+    """Resolve the current selection before allowing any provider to search by name."""
+    from . import calendar, operations
+
+    at = calendar.now()
+    target = norm(name)
+    matches = {row["issue_id"]: row for row in operations.tracked_issues(db, at)
+               if norm(row.get("name", "")) == target}
+    disputed = {operations.canonical_issue(db, row["issue_id"], at)
+                for row in operations.calendar_review(db, at)
+                if norm(row["evidence"].get("name", "")) == target}
+    candidates = matches.keys() | disputed
+    selected = (issue or {}).get("issue_id")
+    if selected:
+        key = operations.canonical_issue(db, selected, at)
+        if key not in matches:
+            return None, False, "Live collection paused. Review the current IPO selection."
+        issue = matches[key]
+    elif len(candidates) > 1:
+        return None, False, "Ambiguous IPO name. Select an individual issue before live collection."
+    elif matches:
+        issue = next(iter(matches.values()))
+
+    current = issue or {}
+    if (current.get("calendar_review_required") or current.get("identity_review_required")
+            or current.get("issue_id") in disputed or (disputed and not selected)):
+        return issue, False, "Live collection is paused while the IPO is under review."
+    if len(candidates) > 1:
+        if not calendar.detail_url(current.get("detail_url") or ""):
+            return issue, False, "Ambiguous IPO name. A confirmed detail URL is required."
+        return issue, True, None
+    return issue, False, None
+
+
 def collect(
     name: str,
     *,
@@ -98,13 +132,27 @@ def collect(
     snap = Snapshot(name)
 
     if scrape:
-        if (issue or {}).get("calendar_review_required"):
-            snap.warnings.append("Live collection is paused while the calendar conflict is under review.")
+        warning = None
+        direct_only = False
+        if config.scrapers_enabled():
+            snapshot = Store.read_snapshot(config.DB_PATH) if store is None else None
+            try:
+                issue, direct_only, warning = _live_selection((store or snapshot).con, name, issue)
+            finally:
+                if snapshot is not None:
+                    snapshot.con.close()
+        if warning:
+            snap.warnings.append(warning)
         elif not config.scrapers_enabled():
             snap.warnings.append("Live fetch requested but disabled by IPO_ENABLE_SCRAPERS=0; skipped.")
         else:
             http = PoliteSession()
-            for fetcher in (ChittorgarhFetcher(http), IPOWatchFetcher(http)):
+            providers = [ChittorgarhFetcher(http)]
+            if direct_only:
+                snap.warnings.append("Duplicate IPO name. Only the selected issue’s detail URL will be fetched.")
+            else:
+                providers.append(IPOWatchFetcher(http))
+            for fetcher in providers:
                 try:
                     url = (issue or {}).get("detail_url")
                     data = fetcher.fetch(name, url) if url and isinstance(fetcher, ChittorgarhFetcher) else fetcher.fetch(name)
@@ -113,7 +161,7 @@ def collect(
                     continue
                 for key, value in data.items():
                     snap.set(key, value, fetcher.name)
-            if screener_url:
+            if screener_url and not direct_only:
                 try:
                     data = ScreenerFetcher(http).fetch(name, screener_url)
                 except FetchError as e:
@@ -204,11 +252,6 @@ def run(
     issue: dict | None = None,
 ) -> dict:
     store = Store()
-    if scrape and not issue:
-        from .operations import issues
-        matches = [item for item in issues(store.con) if item["name"].casefold() == name.strip().casefold()]
-        if len(matches) == 1:
-            issue = matches[0]
     if save and overrides:
         save_manual(name, overrides)
     snap = collect(name, scrape=scrape, screener_url=screener_url, overrides=overrides, store=store, issue=issue)

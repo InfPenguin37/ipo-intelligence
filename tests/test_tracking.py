@@ -1148,3 +1148,37 @@ def test_missing_date_does_not_promote_legacy_authority(db):
     at = closure_refresh(db, 10, dict(ITEM, listing_date=None))
     assert operations.tracked_issue(db, KEY, at)["calendar_authority"] == "dated_legacy"
     assert operations.canonical_calendar_history(db, KEY, at)[-1][1]["calendar_authority"] == "dated_legacy"
+
+
+def test_ambiguous_live_name_cannot_bypass_review(db, monkeypatch):
+    from ipo_intel import pipeline
+    other = dict(ITEM, source_id="43", detail_url="https://www.chittorgarh.com/ipo/company/43/")
+    closure_refresh(db, 0, ITEM, other)
+    at = closure_refresh(db, 10, NEW_DATE, other)
+    monkeypatch.setattr(operations.calendar, "now", lambda: at)
+    calls = []
+    def fetch(self, *args):
+        calls.append(args)
+        return {}
+    for provider in (pipeline.ChittorgarhFetcher, pipeline.IPOWatchFetcher):
+        monkeypatch.setattr(provider, "fetch", fetch)
+    rep = pipeline.run("Company", scrape=True)
+    assert not calls
+    assert any("ambiguous" in warning.lower() for warning in rep["warnings"])
+    pipeline.collect("Company", scrape=True, issue=operations.tracked_issue(db, "chittorgarh:43", at))
+    assert calls == [("Company", other["detail_url"])]
+
+
+def test_direct_collection_rechecks_stale_selection_and_unresolved_names(db, monkeypatch):
+    from ipo_intel import pipeline
+
+    closure_refresh(db, 0, ITEM)
+    stale = operations.tracked_issue(db, KEY, AT)
+    first = dict(ITEM, name="Cold start", source_id="88", detail_url=None)
+    at = closure_refresh(db, 10, NEW_DATE, first, dict(first, listing_date="2027-01-01"))
+    monkeypatch.setattr(operations.calendar, "now", lambda: at)
+    monkeypatch.setattr(pipeline, "PoliteSession", lambda: pytest.fail("Unexpected live request"))
+    for name, selection in [("Company", stale), (" Cold   Start ", None)]:
+        snapshot = pipeline.collect(name, issue=selection, scrape=True, overrides={"sub_retail": 0})
+        assert snapshot.get("sub_retail") == 0
+        assert any("review" in warning for warning in snapshot.warnings)
