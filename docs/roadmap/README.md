@@ -1,5 +1,7 @@
 # IPO Intelligence roadmap
 
+**Read the [final collection decisions](03B-owner-decisions.md) first.** The next implementation, once authorized, starts with the shared state changes in the closure order. Prior verification covers the older build.
+
 **Next is [Phase 3B structural closure](03B-closure.md).** See the [acceptance register](03B-acceptance.md) and [continuity](03-continuity.md).
 
 **[ML development is deferred by Joy](02-ml-deferred.md).** Keep forecasts withheld. No historical cleaning, EDA, feature engineering, training, tuning, replacement or publication. Only Joy can restart this work in a dedicated joint session. The approved order allows observation-only automation, hosting and website work with separate approval at every milestone.

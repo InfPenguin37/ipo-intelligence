@@ -1,5 +1,17 @@
 # Phase 3B structural closure
 
+Read Joy’s [final collection decisions](03B-owner-decisions.md) first. The next authorized implementation starts at step 1 below, even though earlier versions of Sections 1–3 ran. Keep the current closure branch and preserve prior evidence. Do not repeat superseded corrective plans.
+
+## Execution after the Section 3 review
+
+1. Record the baseline, then write regression examples from the decisions. Update C01–C05 to use a single per-field latest-receipt rule, including partial feeds and automatic amendments. Preserve stable IDs, migration history and read-only access.
+2. Align C06–C09 with actual milestones and latest outcomes. Keep forecast eligibility tests isolated, with no real ML work. Remove review gates and retrospective collection accounting from active paths.
+3. Complete [C10–C12](03B-closure-03-quality.md) in order. Cover collection, storage, reporting, UI and imports. Keep separate logical commits and update continuity after each subsection.
+4. Run C13–C17 against the revised expectations. Preserve the 96-case structure. Fix any violation of the agreed behaviour within this effort. No further product design pass is required.
+5. Reconcile C18–C19 with test evidence and run both register checks. Stop for independent review and owner acceptance. No remote changes, merge or Phase 3C.
+
+## Section index
+
 The independent review at `e62e49d` requested further corrections. This extends corrective pass 3. Use this plan as the active implementation reference. Preserve all prior review evidence.
 
 | Order | Sections | Required result |

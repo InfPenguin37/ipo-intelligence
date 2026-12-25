@@ -1,5 +1,7 @@
 # Phase 3 · Automated collection and outcome tracking
 
+Apply the [final collection decisions](03B-owner-decisions.md) throughout. The original 3A–3B notes are background wherever superseded.
+
 Follow the [master order](README.md#schedule-and-review-points). Complete [structural closure](03B-closure.md) and its [acceptance register](03B-acceptance.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
 
 Use the [continuity log](03-continuity.md) for implementation status, commands and remaining evidence.
@@ -41,11 +43,11 @@ Use one evidenced session rule for all paths, including manual confirmations. If
 
 - [ ] Inventory source URLs, supplied fields, units, publication lag, access and redistribution terms. Verify one legitimate live sample per enabled path if allowed. Keep sanitized fixtures for offline tests. Disable unproven fallbacks. An HTML challenge or a changed schema is a failed refresh.
 - [ ] Keep one stable issue ID through name changes, revised dates and calendar expiry. Preserve inactive and closed issues awaiting outcomes. Retain the last successful schedule on outage and partial refresh, and show its true age. Ensure legitimate empty schedules clear current items without losing prior records.
-- [ ] Separate subscription retrieval from expensive financial parsing where the source permits. Deduplicate network requests, preserve immutable data vintages, and retain distinct observed, published and ingested times. Never turn missing categories into zeros. Detect retractions and decreasing counts as review events.
+- [ ] Separate subscription retrieval from expensive financial parsing where the source permits. Deduplicate network requests, preserve immutable data vintages, and retain distinct observed, published and ingested times. Never turn missing categories into zeros. Apply decreases directly. Retain the live state and selected milestones only for new subscription readings.
 - [ ] Confirm checkpoints only from explicitly labeled source snapshots or sourced operator input. Preserve the original checkpoint and record revisions separately. Require terms, model and inputs available at prediction time. A missing compatible model records a skipped opportunity while collection continues. Track total eligible issues even when a job never ran.
-- [ ] Validate an official exchange or authorized feed for both actual open and final issue price. Match stable identifiers and actual listing date. Check the benchmark rules in `outcomes.py`. Resolve disagreements through a review queue. Missing NSE for a dual issue remains pending. Retain manual CSV verification if automated evidence is insufficient and mark that route as operator-assisted.
+- [ ] Validate an official exchange or authorized feed for both actual open and final issue price. Match stable identifiers and actual listing date. Check the benchmark rules in `outcomes.py`. Apply the latest received value for each benchmark field automatically. Missing NSE for a dual issue remains pending. Retain manual CSV verification if automated evidence is insufficient and mark that route as operator-assisted.
 
-- [ ] Produce a daily quality report per source and field. Count expected issues, received observations, missing categories, stale values, rejected matches and last successful retrieval. Derive eligible issues independently of forecast attempts. Preserve the denominator even if model availability is zero.
+- [ ] Produce a daily quality report per source and field. Report actual attempts, successes, missing categories, carried fields and source errors. Derive eligible issues independently of forecast attempts. Preserve the denominator even if model availability is zero.
 - [ ] Provide a local observation-only runner with idempotent window keys. Exercise calendar, financials, permitted market observations and subscriptions against isolated storage. A missing model must allow all observation jobs to run. Keep unattended production activation in 3C.
 
 ## Stop after 3B
@@ -56,8 +58,8 @@ Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test
 
 - [ ] Use a unique issue/job/window key, short transaction or lease, bounded network timeouts, rate limits, retry backoff and recovery after a crashed worker. Avoid transactions held across network calls. Reject stale responses that would overwrite newer data. Keep jobs resumable after partial batch failures.
 - [ ] Distinguish successful empty, partial, source unavailable, rate limited, invalid, stale, pending, disabled and terminal states in structured output. Record job ID, attempt number, source, duration, rows changed and next retry. Redact messages. Make failure visible to the scheduler through exit status.
-- [ ] Compute a revision from all contributing records for each evaluation. Confirm corrected outcomes update scores, while page views and unrelated changes do not rerun evaluation. Preserve prior evidence. Document coverage denominators for missed jobs and model unavailability.
-- [ ] Prepare a local schedule example and an explicit disable procedure. Keep actual job activation subject to owner approval. Plan catch-up on restart for observable data only. Never create an earlier forecast from later snapshots.
+- [ ] Compute a revision from all contributing records for each evaluation. Confirm corrected outcomes update scores, while page views and unrelated changes do not rerun evaluation. Preserve prior evidence. Keep model availability separate from actual retrieval history.
+- [ ] Prepare a local schedule example and an explicit disable procedure. Keep actual job activation subject to owner approval. On restart resume current work only. Never create an earlier forecast from later snapshots.
 
 ## Stop after 3C
 

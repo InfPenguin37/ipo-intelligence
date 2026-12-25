@@ -2,6 +2,12 @@
 
 ## Active checkpoint · structural closure
 
+Joy finalized the [final collection decisions](03B-owner-decisions.md) after reviewing Section 3 at `e2ae992`. Documentation only. The old implementation still uses review gates, historical slot accounting and intraday storage. Start at step 1 of [structural closure](03B-closure.md) once implementation is authorized. Use the [register](03B-acceptance.md). Do not start directly at C13 or extend A55 with reconstructed demand.
+
+The independent review reran 331 tests successfully on the older rules. It also reproduced misrouted offer terms, divergent grouped imports and lost repeated financial receipts. Keep these as regression inputs under the new expected results. The fourth finding about unattempted windows is retired by Q7. No tests yet certify the new contract. Preserve all runtime data, keep ML deferred and stop before 3C.
+
+## Historical checkpoint before owner decisions
+
 Section 3 C10–C12 is implemented locally through `125c3e9`. The full Conda suite passed 331 tests in 17.35 seconds. Six criteria have local verification. A55 has entry-point parity evidence and remains open for historical missed demand. The quality report shows due but unattempted financial work and calendar freshness at the selected cutoff. It does not reconstruct every earlier unattempted calendar or financial window. Use the existing dated calendar and identity history when extending this under C11/C13. Keep the opportunity denominator separate from raw observations and activity.
 
 The normal acceptance checker passes. The strict checker still reports 13 outstanding implementation criteria. Keep the branch local, keep forecasts withheld and leave ML deferred. C13–C17 remains the next validation section after any necessary follow-through on A55. Do not advance to Phase 3C until closure, independent review and owner acceptance.
