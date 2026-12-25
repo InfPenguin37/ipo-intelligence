@@ -50,7 +50,7 @@ def parse_feed(payload):
         payload.get("totalRecords") not in (None, 0, "0") or payload.get("error")
     )):
         raise FetchError("Invalid mainboard schedule response")
-    issues = {}
+    issues = []
     for row in rows:
         if not isinstance(row, dict):
             raise FetchError("Invalid schedule row")
@@ -86,10 +86,11 @@ def parse_feed(payload):
         if prices:
             item["price_band_low"], item["price_band_high"] = min(prices), max(prices)
         item["source_id"] = url.rstrip("/").split("/")[-1] if url else None
-        issues[identity(item)] = item
+        if item not in issues:
+            issues.append(item)
     if rows and not issues:
         raise FetchError("No mainboard rows in the mainboard feed")
-    return list(issues.values())
+    return issues
 
 
 def identity(item):

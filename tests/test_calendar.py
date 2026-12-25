@@ -60,3 +60,13 @@ def test_stale_cache_survives_failure_and_valid_empty_replaces_it(monkeypatch):
     source.rows = []
     empty = refresh_calendar(db, True, source, instant + timedelta(hours=2))
     assert empty["items"] == [] and empty["state"] == "live"
+
+
+def test_parser_preserves_conflicting_duplicate_rows():
+    day_one = {"~IPO": "Example", "Opening Date": "22-Dec-2026",
+               "Company": '<a href="/ipo/example/42/">Example</a>',
+               "Listing Date": "30-Dec-2026"}
+    day_two = dict(day_one, **{"Listing Date": "01-Jan-2027"})
+    for candidates in ([day_one, day_two], [day_two, day_one]):
+        rows = calendar.parse_feed({"reportTableData": candidates})
+        assert {item["listing_date"] for item in rows} == {"2026-12-30", "2027-01-01"}

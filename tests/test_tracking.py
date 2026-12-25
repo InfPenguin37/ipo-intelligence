@@ -685,3 +685,64 @@ def test_legacy_auto_merge_of_conflicting_ids_requires_review(db):
     operations.resolve_identity(db, other, other, "exchange notice", "Separate offer", later)
     assert operations.identity_review(db)[0]["status"] == "resolved"
     assert db.execute("SELECT * FROM identity_resolutions").fetchone() == row
+
+
+class ClosureFeed:
+    calendar_warning = None
+
+    def fetch_active_ipo_schedule(self):
+        return self.rows
+
+
+def test_partial_discovery_cannot_establish_duplicate_identity(db):
+    feed = ClosureFeed()
+    fallback = dict(ITEM, name="New offer", source_id=None, detail_url=None)
+    provider = dict(fallback, source_id="567", detail_url="https://www.chittorgarh.com/ipo/new/567/")
+    feed.rows = [ITEM, fallback]
+    operations.refresh_calendar(db, fetcher=feed, instant=AT)
+    feed.rows = [ITEM, provider]
+    for minutes, warning in [(10, "Partial"), (20, None)]:
+        feed.calendar_warning = warning
+        at = AT + timedelta(minutes=minutes)
+        operations.refresh_calendar(db, force=True, fetcher=feed, instant=at)
+        assert {item["issue_id"] for item in operations.tracked_issues(db, at)} == {
+            KEY, operations.calendar.identity(fallback)}
+    assert operations.identity_review(db)[0]["issue_id"] == "chittorgarh:567"
+
+
+def test_known_identity_keeps_trusted_url_on_conflict(db):
+    feed = ClosureFeed()
+    feed.rows = [dict(ITEM, detail_url="https://www.chittorgarh.com/ipo/other/567/")]
+    result = operations.refresh_calendar(db, fetcher=feed, instant=AT + timedelta(minutes=10))
+    assert result["items"][0]["detail_url"] == ITEM["detail_url"]
+    assert result["items"][0]["calendar_review_required"]
+
+
+def test_equivalent_refresh_retains_original_discovery(db):
+    from ipo_intel.observation_jobs import coverage_report
+
+    before = coverage_report(db, AT)["opportunities"]
+    assert before
+    feed = ClosureFeed()
+    feed.rows = [ITEM]
+    operations.refresh_calendar(db, fetcher=feed, instant=AT + timedelta(hours=1))
+    assert coverage_report(db, AT)["opportunities"] == before
+    assert coverage_report(db, AT + timedelta(hours=2))["opportunities"][0]["window_start"] == before[0]["window_start"]
+
+
+def test_legacy_alias_without_ipo_row_can_be_resolved(db):
+    alias = "chittorgarh:567"
+    db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
+               (alias, KEY, operations.stamp(AT), "fixture", "Exact validated detail URL"))
+    assert operations.resolve_identity(db, alias, KEY, "notice", "Confirmed same issue", AT) == KEY
+    assert operations.canonical_issue(db, alias) == KEY
+    assert not db.execute("SELECT 1 FROM ipos WHERE id=?", (alias,)).fetchone()
+
+
+def test_future_partial_calendar_cannot_change_financial_window(db):
+    item = dict(ITEM, issue_id=KEY)
+    db.execute("INSERT INTO financial_snapshots VALUES (?,?,?,?)",
+               (KEY, operations.stamp(AT), "fixture", json.dumps(dict.fromkeys(operations.CORE_FINANCIALS, 1))))
+    assert operations.financial_refresh_window(db, item, AT) is None
+    operations.save_calendar_observation(db, KEY, AT + timedelta(hours=1), "fixture", "{}", "partial")
+    assert operations.financial_refresh_window(db, item, AT) is None

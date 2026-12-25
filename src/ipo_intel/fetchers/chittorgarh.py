@@ -436,11 +436,12 @@ class ChittorgarhFetcher(Fetcher):
         return names
 
     def fetch_active_ipo_schedule(self) -> list[dict]:
-        from ..calendar import IST, active, identity, now, parse_feed
+        from ..calendar import IST, active, now, parse_feed
 
         instant = now()
         today = instant.astimezone(IST).date()
-        issues = {}
+        issues = []
+        self.calendar_rows = []
         self.calendar_source = "Chittorgarh JSON"
         self.calendar_warning = None
         years = [today.year]
@@ -458,10 +459,12 @@ class ChittorgarhFetcher(Fetcher):
                     continue
                 self.calendar_source = "Chittorgarh HTML"
                 self.calendar_warning = str(error)
-                return parse_active_ipo_schedule({}, self.fetch_active_ipo_names())
+                self.calendar_rows = parse_active_ipo_schedule({}, self.fetch_active_ipo_names())
+                return self.calendar_rows
             for row in rows:
-                issues.setdefault(identity(row), row)
-        self.calendar_rows = list(issues.values())
+                if row not in issues:
+                    issues.append(row)
+        self.calendar_rows = issues
         return active(self.calendar_rows, instant)
 
     def _page(self, ipo_name: str) -> str:

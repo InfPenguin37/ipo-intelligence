@@ -2,7 +2,7 @@
 
 ## Active checkpoint · structural closure
 
-Start at `e62e49d` on `review/phase-2-handoff`. Use the [closure plan](03B-closure.md) and [acceptance register](03B-acceptance.md). Start with C01–C05. Use disposable data and the existing Conda environment. Phase 3C and ML remain gated.
+Baseline at `e62e49d` passed 124 tests in 6.48 seconds. Six focused regressions failed on the baseline and pass with the first state changes. Full suite passed 130 tests in 6.62 seconds. Starting checkout was `e62e49d` on `review/phase-2-handoff`. Use the [closure plan](03B-closure.md) and [acceptance register](03B-acceptance.md). Start with C01–C05. Use disposable data and the existing Conda environment. Phase 3C and ML remain gated.
 
 ## Historical handoff · independent review of corrective pass 3
 
