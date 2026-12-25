@@ -2,6 +2,16 @@
 
 ## Active checkpoint · structural closure
 
+**Section 1 reviewed locally through `aa19dc3`** on `review/phase-2-handoff`. Nine state and collection criteria now have local verification in the [register](03B-acceptance.md). The full offline suite passed 283 tests in 14.82 seconds. No live verification, publishing, merge or independent acceptance. Keep ML deferred and stay in Phase 3B.
+
+**Resume with C06–C09, eligibility and accounting**, following the [closure order](03B-closure.md). Start with opportunity provenance and reinstatement, then frozen decision validation, denominator checks and canonical labels. The remaining groups are C10–C12 collection quality and imports, C13–C17 combined validation and recovery, then C18–C19 final evidence. Recheck the register at each handoff. Section numbering in chat is descriptive. The C numbers and register control dependencies.
+
+Reproduce with the existing `ipo-intel` Conda environment, `PYTHONPATH=src`, `OMP_NUM_THREADS=1` and `OPENBLAS_NUM_THREADS=1`. Run `python -m pytest -q --tb=short`, `python scripts/check_3b_acceptance.py`, then add `--require-closure`. The strict check still blocks on 31 criteria. A34 and A35 remain separate review and owner decisions.
+
+See [source coverage](../SOURCE_COVERAGE.md) for the two additive tables, expected behavior and operational limitations. Existing records were not rewritten. The earlier dated checkpoints below describe intermediate results only.
+
+## Historical checkpoints · Section 1
+
 Following `2693953`, A17 — the legacy inventory regression failed with a later history row and forecast counted before their timestamps. Explicit cutoffs now exclude undated and later records. The undated inventory still reports archived records. Synthetic fixtures only. Full Conda suite passed 283 tests in 14.82s.
 
 After `60de564`, A03/A17/A51 — exact offset-aware cutoffs for financial, calendar and settlement history, read compatibility before the hold table exists, and cutoff-specific issuer details. Three red tests passed after correction. All six original schema fixtures passed baseline interruption, retry, amendment and repeated reopen checks. Full Conda suite passed 282 tests in 14.98s.
@@ -16,7 +26,7 @@ After `beffd79`, A02/A42 — preserve each annual response, failed scope and fal
 
 Section 1 from `b9c0008` — A06–A07. Three failures reproduced before corrections. Identity approval now preserves a conflicting alias calendar in `alias_calendar_holds` and opens a separate dated review. The mapping audit retains prior edges. Tests cover both calendar decisions, a repeated approval, injected rollback and retry. The suite initially passed 256 with the April rehearsal failing on its placeholder URL. The corrected synthetic URL passed the focused rehearsal. Next cover provisional sources, cutoff consistency and collection timing.
 
-Latest tested code and tests at `0d5de44`. All six R20–R25 regressions failed at `7f0e832` and passed after correction. No schema migration or data rewrite. Previously overwritten dates without recoverable evidence cannot be reconstructed automatically. No live verification or independent sign-off. Resume with open C03–C05 cases including legacy shapes, conflicting evidence already present at identity approval, and timing changes during fetch. Continue in [closure order](03B-closure.md). Keep ML and 3C gated. The older checkpoints below describe intermediate results.
+Prior handoff at `0d5de44`. All six R20–R25 regressions failed at `7f0e832` and passed after correction. No schema migration or data rewrite. Previously overwritten dates without recoverable evidence cannot be reconstructed automatically. No live verification or independent sign-off. Resume with open C03–C05 cases including legacy shapes, conflicting evidence already present at identity approval, and timing changes during fetch. Continue in [closure order](03B-closure.md). Keep ML and 3C gated. The older checkpoints below describe intermediate results.
 
 Reproduce with the ipo-intel Conda environment and `PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1` exported. Run `python -m pytest -q --tb=short`, `python scripts/check_3b_acceptance.py` and the same checker with `--require-closure`. The strict check remains blocked by 40 outstanding criteria.
 
