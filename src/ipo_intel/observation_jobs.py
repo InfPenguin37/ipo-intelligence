@@ -5,7 +5,7 @@ import json
 
 from . import calendar, config
 from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, instant
-from .collection_evidence import applicable_decision, checkpoint_inputs, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
+from .collection_evidence import applicable_decision, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import (CORE_FINANCIALS, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
@@ -395,8 +395,8 @@ def activity_report(db, at, start=None, end=None):
         ("forecast", "SELECT issue_id,forecasted_at,artifact_id FROM predictions WHERE origin='scheduled'"),
         ("identity_resolution", "SELECT alias,recorded_at,source FROM identity_resolutions"),
         ("outcome_verification", "SELECT issue_id,verified_at,source FROM listing_outcomes"),
-        ("decision", """SELECT issue_id,json_extract(payload,'$.cutoff_at'),checkpoint FROM collection_decisions
-            UNION SELECT issue_id,json_extract(payload,'$.cutoff_at'),checkpoint FROM checkpoint_decision_revisions"""),
+        ("decision", """SELECT issue_id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.cutoff_at') END,checkpoint FROM collection_decisions
+            UNION SELECT issue_id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.cutoff_at') END,checkpoint FROM checkpoint_decision_revisions"""),
         ("evidence", "SELECT issue_id,ingested_at,kind FROM collection_evidence"),
     )
     streams = [(job, db.execute(query)) for job, query in sources]
@@ -468,7 +468,7 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                                     if instant(forecast_at) and any(
                                         left <= instant(forecast_at) < right and trust == "verified"
                                         for left, right, trust, _ in parts
-                                    ) and not forecast_exclusion(json.loads(payload), frozen, job, listing,
+                                    ) and not forecast_exclusion(decode_payload(payload), frozen, job, listing,
                                                                  instant(forecast_at), at)), None)
             forecast = forecast_at is not None
             reason = ("unverified_legacy" if basis == "unverified_legacy" else

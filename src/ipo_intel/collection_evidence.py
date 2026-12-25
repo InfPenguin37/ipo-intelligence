@@ -4,8 +4,8 @@ from contextlib import contextmanager
 import json
 import math
 
-from .checkpoints import available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
-from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features
+from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
+from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features, valid_frozen_decision
 from .operations import canonical_issue, issue_aliases, review_job, save_subscription, stamp, tracked_issue, tracked_issues
 
 
@@ -230,13 +230,33 @@ def select_schedule(schedules, at):
     return min(latest, key=lambda row: (row["source"], row["revision"], row["ingested_at"])) if len(schedules) == 1 else None
 
 
+def decode_payload(raw):
+    """Unreadable historical rows remain archived, never eligible."""
+    try:
+        value = json.loads(raw)
+        if isinstance(value, dict):
+            json.dumps(value, allow_nan=False)
+            return value
+    except (TypeError, ValueError):
+        pass
+    return {"archive_reason": "invalid_payload", "raw_payload": raw}
+
+
+def selected_at(db, key, checkpoint, at, close):
+    grouped = defaultdict(list)
+    for record in records(db, key, "observation", at):
+        if record.get("feature") in BASES:
+            grouped[record["feature"]].append(record)
+    return select_features(grouped, checkpoint, at, close)[0]
+
+
 def checkpoint_inputs(db, item, checkpoint, at):
     if review_job(item) or item.get("source_status") in ("withdrawn", "postponed", "suspended", "listed"):
         return None, {}, "Issue unavailable"
     schedule = schedule_at(db, item["issue_id"], at)
     if not schedule or not item.get("listing_date"):
         return None, {}, "Unresolved session evidence"
-    from .observation_jobs import listing_date_supported
+    from .observation_jobs import listing_date_supported, decision_for_opportunity, issue_expectations
 
     if not listing_date_supported(item, schedule, item["listing_date"]):
         return None, {}, "Listing date evidence requires corroboration"
@@ -245,13 +265,23 @@ def checkpoint_inputs(db, item, checkpoint, at):
     if not eligible:
         return None, {}, "Outside checkpoint window"
     event = checkpoint_event(schedule, checkpoint)
-    stored = applicable_decision(db, item["issue_id"], checkpoint, schedule, item["listing_date"], at)
+    opportunities = [row for row in issue_expectations(db, item, at)
+                     if row[0] == checkpoint and row[1] == event and row[4] == "verified"]
+    if not any(left <= at < right and trust == "verified"
+               for row in opportunities for left, right, trust, _ in row[6]):
+        return None, {}, "Outside checkpoint window"
+    stored = decision_for_opportunity(db, item, checkpoint, at, opportunities=opportunities)
     if stored:
         return stored, stored["features"], "ready"
-    grouped = defaultdict(list)
-    for record in records(db, item["issue_id"], "observation", at):
-        grouped[record["feature"]].append(record)
-    features, _ = select_features(grouped, checkpoint, at, close)
+    for owner in issue_aliases(db, item["issue_id"], at):
+        if db.execute("""SELECT 1 FROM checkpoint_decision_revisions
+                         WHERE issue_id=? AND checkpoint=? AND event_at=?""",
+                      (owner, checkpoint, stamp(event))).fetchone():
+            return None, {}, "Frozen checkpoint requires review"
+        original = frozen_decision(db, owner, checkpoint)
+        if original and checkpoint_event(original, checkpoint) in (event, None):
+            return None, {}, "Frozen checkpoint requires review"
+    features = selected_at(db, item["issue_id"], checkpoint, at, close)
     if not CORE <= features.keys():
         return decision, features, "Awaiting independently sourced offer terms"
     if close and not (SUBSCRIPTIONS & features.keys()):
@@ -266,21 +296,21 @@ def checkpoint_inputs(db, item, checkpoint, at):
 def frozen_decision(db, issue_id, checkpoint):
     row = db.execute("SELECT payload FROM collection_decisions WHERE issue_id=? AND checkpoint=?",
                      (issue_id, checkpoint)).fetchone()
-    return json.loads(row[0]) if row else None
+    return decode_payload(row[0]) if row else None
 
 
-def decision_applies(decision, schedule, listing_date, at):
-    """Match the applicable event and validate the original decision time and payload."""
-    cp = decision.get("checkpoint")
+def decision_applies(db, decision, owner, checkpoint, schedule, listing_date, at):
     cutoff = instant(decision.get("cutoff_at"))
-    if not cutoff or cutoff > at or not listing_date or not schedule:
+    if not cutoff or cutoff > at or not listing_date or not schedule or decision.get("checkpoint") != checkpoint:
         return False
-    return (checkpoint_event(decision, cp) == checkpoint_event(schedule, cp)
-            and session_window(decision, cutoff, listing_date)[0]
-            and type(decision.get("decision_schema_version")) is int
-            and decision["decision_schema_version"] == 2
-            and bool(decision.get("features"))
-            and decision.get("decision_digest") == decision_digest(decision))
+    if checkpoint_event(decision, checkpoint) != checkpoint_event(schedule, checkpoint):
+        return False
+    valid, close = session_window(decision, cutoff, listing_date)
+    original = schedule_at(db, owner, cutoff)
+    if not valid or not original or any(decision.get(k) != v for k, v in original.items() if k != "issue_id"):
+        return False
+    features = selected_at(db, owner, checkpoint, cutoff, close)
+    return valid_frozen_decision(decision, owner, checkpoint, cutoff, features)
 
 
 def applicable_decision(db, issue_id, checkpoint, schedule, listing_date, at):
@@ -291,8 +321,8 @@ def applicable_decision(db, issue_id, checkpoint, schedule, listing_date, at):
         row = db.execute("""SELECT payload FROM checkpoint_decision_revisions
                             WHERE issue_id=? AND checkpoint=? AND event_at=?""",
                          (key, checkpoint, stamp(event))).fetchone()
-        stored = json.loads(row[0]) if row else frozen_decision(db, key, checkpoint)
-        if stored and decision_applies(stored, schedule, listing_date, at):
+        stored = decode_payload(row[0]) if row else frozen_decision(db, key, checkpoint)
+        if stored and decision_applies(db, stored, key, checkpoint, schedule, listing_date, at):
             candidates.append(stored)
     return candidates[0] if len(candidates) == 1 else None
 
@@ -305,6 +335,9 @@ def forecast_exclusion(payload, decision, checkpoint, listing_date, forecast_at,
         return "inapplicable_decision"
     if payload["decision_digest"] != decision["decision_digest"]:
         return "decision_digest_mismatch"
+    if (not payload.get("name") or payload.get("provenance") != decision["features"]
+            or payload.get("inputs") != {field: value["value"] for field, value in decision["features"].items()}):
+        return "forecast_input_mismatch"
     available = instant(payload.get("artifact_available_at"))
     cutoff = instant(decision.get("cutoff_at"))
     if not available or not cutoff or available > cutoff:
@@ -322,12 +355,24 @@ def forecast_exclusion(payload, decision, checkpoint, listing_date, forecast_at,
 
 
 def freeze_decision(db, decision):
-    event = stamp(checkpoint_event(decision, decision["checkpoint"]))
+    from .observation_jobs import issue_expectations
+
+    cutoff = instant(decision.get("cutoff_at"))
+    owner, cp = decision.get("issue_id"), decision.get("checkpoint")
+    item = tracked_issue(db, owner, cutoff) if cutoff and owner else None
+    if (not item or item["issue_id"] != owner or cp not in CHECKPOINTS
+            or not decision_applies(db, decision, owner, cp, schedule_at(db, owner, cutoff),
+                                    item.get("listing_date"), cutoff)
+            or not any(job == cp and basis == "verified" and event_at == checkpoint_event(decision, cp)
+                       and any(left <= cutoff < right and trust == "verified" for left, right, trust, _ in parts)
+                       for job, event_at, _, _, basis, _, parts in issue_expectations(db, item, cutoff))):
+        raise ValueError("Cannot freeze an unverified checkpoint")
+    event = stamp(checkpoint_event(decision, cp))
     payload = json.dumps(decision, sort_keys=True, allow_nan=False)
     key = (decision["issue_id"], decision["checkpoint"])
     db.execute("INSERT OR IGNORE INTO checkpoint_decision_revisions VALUES (?,?,?,?)", (*key, event, payload))
     db.execute("INSERT OR IGNORE INTO collection_decisions VALUES (?,?,?)", (*key, payload))
-    return json.loads(db.execute("""SELECT payload FROM checkpoint_decision_revisions
+    return decode_payload(db.execute("""SELECT payload FROM checkpoint_decision_revisions
                        WHERE issue_id=? AND checkpoint=? AND event_at=?""", (*key, event)).fetchone()[0])
 
 
@@ -342,7 +387,7 @@ def export_evidence(db, at=None):
                             UNION SELECT issue_id, checkpoint, payload FROM checkpoint_decision_revisions
                             ORDER BY issue_id, checkpoint, payload""")
     for key, cp, payload in payloads:
-        decision = json.loads(payload)
+        decision = decode_payload(payload)
         cutoff = instant(decision.get("cutoff_at"))
         if cutoff and cutoff > at:
             continue

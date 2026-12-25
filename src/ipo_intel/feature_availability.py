@@ -82,6 +82,29 @@ def tier_for(size):
     return "unknown" if size is None else "large" if size >= config.LARGE_CUTOFF_CR else "small"
 
 
+def valid_frozen_decision(record, owner, checkpoint, cutoff, selected):
+    """Verify both generations of v2 IDs against an independent feature selection."""
+    event = checkpoint_event(record, checkpoint)
+    if (type(record.get("decision_schema_version")) is not int or record["decision_schema_version"] != 2
+            or record.get("issue_id") != owner or record.get("checkpoint") != checkpoint
+            or not event or not available_times(record, cutoff) or not CORE <= selected.keys()
+            or (checkpoint != "pre_open" and not SUBSCRIPTIONS.intersection(selected))
+            or any(not available_times(value, cutoff) for value in selected.values())):
+        return False
+    expected = f"{owner}/{checkpoint}"
+    if "opportunity_event_at" in record:
+        if instant(record["opportunity_event_at"]) != event:
+            return False
+        expected += f"/{event.isoformat(timespec='microseconds')}"
+    try:
+        return (record.get("decision_id") == expected
+                and record.get("decision_digest") == decision_digest(record)
+                and json.dumps(record.get("features"), sort_keys=True, allow_nan=False)
+                == json.dumps(selected, sort_keys=True, allow_nan=False))
+    except (ValueError, TypeError):
+        return False
+
+
 def historical_candidates(labels, evidence):
     label_by_id = {row["issue_id"]: row for row in labels}
     observations = defaultdict(lambda: defaultdict(list))
@@ -116,24 +139,12 @@ def historical_candidates(labels, evidence):
             decision = group[0] if len(group) == 1 else None
             cutoff = instant(decision.get("cutoff_at")) if decision else None
             valid, close = session_window(decision, cutoff, label["listing_date"]) if cutoff else (False, None)
-            if valid and decision.get("decision_schema_version") == 2:
-                event = checkpoint_event(decision, checkpoint)
-                expected = f"{issue_id}/{checkpoint}"
-                if "opportunity_event_at" in decision:
-                    linked_event = instant(decision["opportunity_event_at"])
-                    valid = linked_event is not None and linked_event == event
-                    expected += f"/{event.isoformat(timespec='microseconds')}"
-                valid = valid and bool(available_times(decision, cutoff)) and decision["decision_id"] == expected
             features = {}
             if valid:
                 features, rejected = select_features(observations[issue_id], checkpoint, cutoff, close)
                 reasons.update(rejected)
                 if decision.get("decision_schema_version") == 2:
-                    try:
-                        valid = (decision.get("decision_digest") == decision_digest(decision)
-                                 and decision.get("features") == features)
-                    except (ValueError, TypeError):
-                        valid = False
+                    valid = valid_frozen_decision(decision, decision["issue_id"], checkpoint, cutoff, features)
                     if not valid:
                         reasons["invalid_frozen_decision"] += 1
             size = features.get("issue_size_cr", {}).get("value")

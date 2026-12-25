@@ -10,7 +10,7 @@ from statistics import mean, median
 from . import calendar
 from .calendar import IST
 from .checkpoints import CHECKPOINTS, instant as parse_instant, session_window
-from .collection_evidence import (accept_confirmation, checkpoint_inputs,
+from .collection_evidence import (accept_confirmation, checkpoint_inputs, decode_payload,
                                   evidence_batch, forecast_exclusion, freeze_decision)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
@@ -170,7 +170,7 @@ def record_predictions(db, checkpoint, instant=None):
             elif not available or not cutoff or not available <= cutoff <= at:
                 results[key] = "Model availability at cutoff unproven"
             else:
-                prior = [(artifact, timestamp, json.loads(payload))
+                prior = [(artifact, timestamp, decode_payload(payload))
                          for alias in issue_aliases(db, key, at)
                          for artifact, timestamp, payload in db.execute("""
                              SELECT artifact_id,forecasted_at,payload FROM predictions
@@ -271,7 +271,7 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
         if when and when > at:
             continue
         key = canonical_issue(db, original, at)
-        data = json.loads(payload)
+        data = decode_payload(payload)
         outcome, day, opportunities, decision = contexts.get(key, (None, data.get("listing_date"), [], None))
         actual = (db.execute("SELECT listing_open_gain_pct FROM listing_outcomes WHERE revision=?",
                              (outcome[2],)).fetchone()[0] if outcome else None)

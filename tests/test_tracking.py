@@ -1522,3 +1522,67 @@ def test_suspension_gap_excludes_readings_inside_only(db):
     row = next(row for row in report["opportunities"] if row["job"] == "subscriptions")
     assert row["observed_fields"] == {"sub_retail": 0}
     assert len(row["eligible_portions"]) == 2
+
+
+def fixture_model(monkeypatch, artifact="fixture", available=AT.isoformat()):
+    model = dict(available_at=available, artifact_id=artifact, cutoff=5000, feature_contract="fixture")
+    monkeypatch.setattr(tracking, "load_models", lambda: model)
+    monkeypatch.setattr(tracking, "predict_one", lambda *args: dict(tier="small", q10=-5, q50=5, q90=10))
+    return model
+
+
+def confirmed_decision(db):
+    from ipo_intel.collection_evidence import checkpoint_inputs
+
+    cp = "final_subscription"
+    tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint=cp, source="notice",
+                                           sub_retail=0, **CONFIRMATION), AT)
+    return checkpoint_inputs(db, operations.tracked_issue(db, KEY, AT), cp, AT)[0]
+
+
+@pytest.mark.parametrize("mutation", ["identity", "id", "event", "terms", "value", "schedule",
+                                      "version", "digest", "naive", "corrupt"])
+def test_invalid_frozen_input_is_archived_across_consumers(db, monkeypatch, mutation):
+    from ipo_intel.checkpoints import decision_digest
+    from ipo_intel.observation_jobs import coverage_report
+
+    decision = confirmed_decision(db)
+    cp, event = decision["checkpoint"], decision["opportunity_event_at"]
+    if mutation == "terms":
+        del decision["features"]["price_band_high"]
+    elif mutation == "value":
+        decision["features"]["issue_size_cr"]["value"] = 999
+    elif mutation == "identity":
+        decision["issue_id"] = "other"
+    elif mutation == "event":
+        decision["opportunity_event_at"] = (AT + timedelta(hours=1)).isoformat()
+    elif mutation == "id":
+        decision["decision_id"] = "wrong"
+    elif mutation == "schedule":
+        decision["revision"] = "unfounded"
+    elif mutation == "version":
+        decision["decision_schema_version"] = True
+    elif mutation == "naive":
+        decision["cutoff_at"] = AT.replace(tzinfo=None).isoformat()
+    decision["decision_digest"] = "incorrect" if mutation == "digest" else decision_digest(decision)
+    raw = "broken" if mutation == "corrupt" else json.dumps(decision)
+    db.execute("INSERT INTO checkpoint_decision_revisions VALUES (?,?,?,?)", (KEY, cp, event, raw))
+    fixture_model(monkeypatch)
+    assert tracking.record_predictions(db, cp, AT)[KEY] != "Recorded"
+    assert not db.execute("SELECT * FROM predictions").fetchall()
+    assert db.execute("SELECT payload FROM checkpoint_decision_revisions").fetchone()[0] == raw
+    assert not export_evidence(db, AT)["decisions"]
+    assert not tracking.evaluate(db, as_of=AT)["records"]
+    assert not any(r["job"] == cp and r["status"] == "done" for r in plan_jobs(db, AT))
+    assert coverage_report(db, AT)["opportunity_counts"][cp]["ready"] == 0
+
+
+@pytest.mark.parametrize("available,expected", [
+    (None, False), ("bad", False), ("2026-12-24T06:00:00", False),
+    ((AT + timedelta(microseconds=1)).isoformat(), False),
+    (AT.isoformat(), True), ((AT - timedelta(days=1)).isoformat(), True)])
+def test_cutoff_time_matrix(db, monkeypatch, available, expected):
+    fixture_model(monkeypatch, available=available)
+    cp = confirmed_decision(db)["checkpoint"]
+    assert (tracking.record_predictions(db, cp, AT)[KEY] == "Recorded") == expected
+    assert bool(tracking.evaluate(db, as_of=AT)["records"]) == expected

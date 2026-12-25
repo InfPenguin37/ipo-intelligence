@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+C07 after `e24484a` — nine failing negative cases corrected. Shared frozen-decision validation checks the actual source schedule, selected evidence, event, IDs, version, cutoff, digest and eligible intervals. Invalid payloads remain archived and cannot be reused. The availability boundary matrix passed. Full offline suite passed 302 tests in 15.47s. Next C08 independent artifact cohorts and semantic cache tests.
+
 Section 2 C06 from `e55af58` — transition evidence now links prior and replacement events, revisions, source references and processing time. Linked corrections restore disputed completed intervals. Coverage exposes segmented windows. Three focused failures reproduced and corrected. Full Conda suite passed 286 tests in 15.30s including replay comparisons of the new evidence. Next C07, frozen decision and forecast validation. Keep ML deferred.
 
 **Section 1 reviewed locally through `aa19dc3`** on `review/phase-2-handoff`. Nine state and collection criteria now have local verification in the [register](03B-acceptance.md). The full offline suite passed 283 tests in 14.82 seconds. No live verification, publishing, merge or independent acceptance. Keep ML deferred and stay in Phase 3B.
