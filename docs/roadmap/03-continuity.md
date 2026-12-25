@@ -10,6 +10,9 @@ Baseline at `e62e49d` passed 124 tests in 6.48 seconds. Six focused regressions 
 - C04–C05 integration commit is `478bb69`.
 - C07/C09/C12 added shared opportunity membership to decision selection, alias-settlement conflict handling with immutable correction links, and atomic confirmation/evidence reconciliation. The equivalent-refresh fixture now checks frozen decision, evaluation and coverage together. Full validation and artifact denominators remain open.
 
+- C07/C09/C12 slice is `cb0e411`. Full suite passed 134 tests.
+- C08/C14/C15 in the current validation slice adds independently recorded artifact eligibility, 96 parametrized replay cases, and source SQL upgrade/restore fixtures for six historical revisions. The replay suite passed all 96 tests, and the upgrade/rehearsal module passed 18 tests. Full suite verification follows. Real artifact inventory remains unconfigured.
+
 ## Historical handoff · independent review of corrective pass 3
 
 Sol started from `ee2c24e` on `review/phase-2-handoff`. The tracked remote remains at `d9dece9`. Follow the [pass 3 checklist](03B-corrections-3.md) and [review record](03B-review-3.md).

@@ -51,6 +51,17 @@ CREATE TABLE IF NOT EXISTS forecast_opportunities (
     issue_id TEXT, checkpoint TEXT, artifact_id TEXT, tier TEXT, listing_date TEXT,
     PRIMARY KEY(issue_id, checkpoint, artifact_id)
 );
+CREATE TABLE IF NOT EXISTS artifact_availability_evidence (
+    artifact_id TEXT NOT NULL,
+    feature_contract TEXT NOT NULL,
+    tier TEXT NOT NULL CHECK(tier IN ('small','large')),
+    tier_cutoff_cr REAL NOT NULL CHECK(tier_cutoff_cr>0),
+    available_at TEXT NOT NULL,
+    unavailable_at TEXT,
+    recorded_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    PRIMARY KEY(artifact_id,tier,recorded_at)
+);
 CREATE TABLE IF NOT EXISTS listing_outcomes (
     revision INTEGER PRIMARY KEY, issue_id TEXT REFERENCES ipos(id), verified_at TEXT,
     listing_date TEXT, source TEXT, evidence TEXT, listing_open_exchange TEXT,

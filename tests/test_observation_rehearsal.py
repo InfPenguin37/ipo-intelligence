@@ -184,3 +184,53 @@ def test_quality_cli_and_export_leave_database_intact(tmp_path):
     assert writer.execute("SELECT id FROM ipos").fetchall() == [("wal-issue",)]
     assert writer.execute("SELECT COUNT(*) FROM observation_expectations").fetchone()[0] == 0
     writer.close()
+
+
+@pytest.mark.parametrize("revision", ["8d30ecb", "4bf30b2", "6d2f6cd", "d9dece9", "ee2c24e", "e62e49d"])
+def test_original_schema_restart_and_independent_restore(tmp_path, revision):
+    from pathlib import Path
+
+    path = tmp_path / "original.sqlite"
+    restored = tmp_path / "restored.sqlite"
+    historical_sql = Path(__file__).with_name("fixtures") / "observation_schemas" / f"{revision}.sql"
+    payload = json.dumps({"name": "Historical issuer", "source_id": "42", "exchanges": "NSE",
+                          "opening_date": "2026-04-06", "closing_date": "2026-04-09",
+                          "listing_date": "2026-04-10"})
+    original = sqlite3.connect(path)
+    original.execute("PRAGMA foreign_keys=ON")
+    original.executescript(historical_sql.read_text())
+    original.execute("INSERT INTO ipos VALUES (?,?,?,1)", ("chittorgarh:42", payload, operations.stamp(when(5, "12:00"))))
+    forecast = ("fixture", "chittorgarh:42", "legacy", None, None, None, None, None, "{}")
+    original.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)", forecast)
+    alias = ("chittorgarh:567", "chittorgarh:42", operations.stamp(when(5, "12:00")),
+             "old provider", "Exact validated detail URL")
+    has_alias = original.execute("SELECT 1 FROM sqlite_master WHERE name='identity_resolutions'").fetchone()
+    if has_alias:
+        original.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)", alias)
+    original.commit()
+    target = sqlite3.connect(restored)
+    original.backup(target)
+    target.close()
+    original.close()
+    outputs = []
+    for copy in (path, restored):
+        for repeat in range(2):
+            with sqlite3.connect(copy) as _:
+                store = Store(copy)
+                connection = store.con
+                assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+                assert not connection.execute("PRAGMA foreign_key_check").fetchall()
+                assert connection.execute("SELECT * FROM predictions").fetchone() == forecast
+                assert connection.execute("SELECT data FROM ipos").fetchone() == (payload,)
+                if has_alias:
+                    assert connection.execute("SELECT * FROM identity_resolutions").fetchone() == alias
+                    if repeat == 0:
+                        with connection:
+                            operations.resolve_identity(connection, alias[0], alias[1],
+                                                        "reviewed notice", "Same IPO", when(5, "13:00"))
+                    assert operations.canonical_issue(connection, alias[0]) == alias[1]
+                connection.close()
+        connection = sqlite3.connect(copy)
+        outputs.append(list(connection.iterdump()))
+        connection.close()
+    assert outputs[0] == outputs[1]

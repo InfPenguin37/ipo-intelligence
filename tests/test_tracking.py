@@ -829,3 +829,152 @@ def test_confirmation_and_reconciliation_roll_back_together(db, entry_point):
     assert not db.execute("SELECT 1 FROM subscription_snapshots").fetchone()
     apply(None)
     assert db.execute("SELECT COUNT(*) FROM collection_evidence").fetchone()[0] == 4
+
+
+REPLAY_SCENARIOS = (
+    "unchanged", "extended", "shortened", "extension_shortening", "reversion",
+    "suspension", "withdrawal", "partial", "identity_alternation", "identity_mapping",
+    "confirmation_correction", "settlement_correction",
+)
+REPLAY_STRATEGIES = ("final_only", "per_event", "hourly", "daily", "restart", "duplicate", "restore", "failure_retry")
+
+
+@pytest.mark.parametrize("scenario", REPLAY_SCENARIOS)
+@pytest.mark.parametrize("strategy", REPLAY_STRATEGIES)
+def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
+    import sqlite3
+
+    from ipo_intel.collection_evidence import schedule_at
+    from ipo_intel.observation_jobs import coverage_report, reconcile_expectations
+
+    def events():
+        def refresh(connection, at, rows, warning=None):
+            feed = ClosureFeed()
+            feed.rows, feed.calendar_warning = rows, warning
+            operations.refresh_calendar(connection, force=True, fetcher=feed, instant=at)
+
+        def amend(connection, at, hours):
+            schedule = schedule_at(connection, KEY, AT)
+            schedule.update(revision=at.isoformat(), published_at=at.isoformat(), observed_at=at.isoformat())
+            schedule["session_closes"][-1] = (AT + timedelta(hours=hours)).isoformat()
+            import_evidence(connection, dict(schema_version=1, schedules=[schedule]), at)
+
+        if scenario in {"unchanged", "extended", "shortened", "extension_shortening", "reversion"}:
+            yield AT, lambda c, t: refresh(c, t, [ITEM])
+            revisions = {"unchanged": (), "extended": (4,), "shortened": (4, 1),
+                         "extension_shortening": (4, 2), "reversion": (4, 2, 4)}
+            for index, hours in enumerate(revisions[scenario], 1):
+                yield AT + timedelta(minutes=10 * index), lambda c, t, hours=hours: amend(c, t, hours)
+        elif scenario in {"suspension", "withdrawal", "partial"}:
+            yield AT + timedelta(minutes=1), lambda c, t: amend(c, t, 3)
+            state = {"suspension": "suspended", "withdrawal": "withdrawn", "partial": "withdrawn"}[scenario]
+            yield AT + timedelta(minutes=10), lambda c, t: refresh(
+                c, t, [dict(ITEM, source_status=state)], "partial" if scenario == "partial" else None
+            )
+            if scenario == "suspension":
+                yield AT + timedelta(minutes=20), lambda c, t: refresh(c, t, [ITEM])
+        elif scenario in {"identity_alternation", "identity_mapping"}:
+            fallback = dict(ITEM, name="Alternate", source_id=None, detail_url=None)
+            provider = dict(fallback, source_id="567", detail_url="https://www.chittorgarh.com/ipo/alternate/567/")
+            yield AT, lambda c, t: refresh(c, t, [ITEM, fallback])
+            yield AT + timedelta(minutes=10), lambda c, t: refresh(c, t, [ITEM, provider], "partial")
+            yield AT + timedelta(minutes=20), lambda c, t: refresh(c, t, [ITEM, provider])
+            if scenario == "identity_mapping":
+                def resolve(c, t):
+                    operations.resolve_identity(c, "chittorgarh:567", operations.calendar.identity(fallback),
+                                                "notice", "Same IPO", t)
+                    c.commit()
+                yield AT + timedelta(minutes=30), resolve
+            else:
+                yield AT + timedelta(minutes=30), lambda c, t: refresh(c, t, [ITEM, fallback])
+        elif scenario == "confirmation_correction":
+            base = dict(issue_id=KEY, checkpoint="final_subscription", source="notice")
+            yield AT, lambda c, t: tracking.confirm_subscription(c, dict(base, sub_retail=1, **CONFIRMATION), t)
+            yield AT + timedelta(minutes=10), lambda c, t: tracking.confirm_subscription(
+                c, dict(base, sub_retail=2, revision="corrected", published_at=t.isoformat()),
+                t, correct=True, reason="Fixture notice")
+        else:
+            base = dict(issue_id=KEY, listing_date=ITEM["listing_date"], final_issue_price=98, outcome_source="NSE")
+            yield AT + timedelta(days=6), lambda c, t: tracking.record_outcome(c, dict(base, nse_open=120), t)
+            yield AT + timedelta(days=7), lambda c, t: tracking.record_outcome(c, dict(base, nse_open=121), t, correct=True)
+
+    end = AT + timedelta(days=8)
+    script = list(events())
+
+    def replay(mode, filename):
+        path = tmp_path / filename
+        connection = sqlite3.connect(path)
+        db.backup(connection)
+        interval = timedelta(days=1) if mode == "daily" else timedelta(hours=1)
+        tick = AT
+        for index, (at, apply) in enumerate(script):
+            if mode in {"hourly", "daily"}:
+                while tick < at:
+                    reconcile_expectations(connection, tick)
+                    tick += interval
+            apply(connection, at)
+            if mode == "duplicate":
+                apply(connection, at)
+            if mode == "restart":
+                connection.commit()
+                connection.close()
+                connection = sqlite3.connect(path)
+            if mode == "restore" and index == 0:
+                restored = sqlite3.connect(tmp_path / (filename + ".restored"))
+                connection.backup(restored)
+                connection.close()
+                connection = restored
+            if mode in {"per_event", "restart", "duplicate", "restore", "failure_retry"}:
+                if mode == "failure_retry" and index == 0:
+                    connection.execute("""CREATE TEMP TRIGGER fail_replay BEFORE INSERT ON observation_expectations
+                                          BEGIN SELECT RAISE(ABORT, 'fixture interrupted'); END""")
+                    prior = connection.execute("SELECT COUNT(*) FROM opportunity_transitions").fetchone()
+                    with pytest.raises(sqlite3.IntegrityError, match="fixture interrupted"):
+                        reconcile_expectations(connection, at)
+                    assert connection.execute("SELECT COUNT(*) FROM opportunity_transitions").fetchone() == prior
+                    connection.execute("DROP TRIGGER fail_replay")
+                reconcile_expectations(connection, at)
+        if mode in {"hourly", "daily"}:
+            while tick < end:
+                reconcile_expectations(connection, tick)
+                tick += interval
+        reconcile_expectations(connection, end)
+        report = coverage_report(connection, end)
+        transitions = connection.execute("""
+            SELECT issue_id,effective_at,job,event_at,prior_revision,replacement_revision,reason
+            FROM opportunity_transitions ORDER BY 1,2,3,4,5,7""").fetchall()
+        result = report, transitions, export_evidence(connection, end), [
+            (item["issue_id"], item.get("listing_date")) for item in operations.tracked_issues(connection, end)
+        ]
+        connection.close()
+        return result
+
+    actual = replay(strategy, "variant.db")
+    assert actual == replay("final_only", "reference.db")
+    if scenario == "extension_shortening":
+        assert actual[0]["opportunity_counts"]["subscriptions"]["eligible"] == 4
+    if scenario == "settlement_correction":
+        assert actual[0]["outcome_counts"]["verified"] == 1
+    if scenario.startswith("identity"):
+        assert actual[0]["outcome_counts"]["due"] == 2  # Independent Company and Alternate.
+
+
+def test_artifact_issuance_has_independent_denominator(db, monkeypatch):
+    cp = "final_subscription"
+    tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint=cp, source="notice",
+                                           sub_retail=2, **CONFIRMATION), AT)
+    monkeypatch.setattr(tracking, "load_models", lambda: None)
+    tracking.record_predictions(db, cp, AT)
+    assert not tracking.evaluate(db, as_of=AT)["summary"]
+    db.execute("INSERT INTO artifact_availability_evidence VALUES (?,?,?,?,?,?,?,?)",
+               ("a", "fixture", "small", 5000, operations.stamp(AT), None,
+                operations.stamp(AT), "synthetic dated inventory"))
+    summary = tracking.evaluate(db, as_of=AT)["summary"][0]
+    assert summary["eligible"] == 1 and summary["forecast_coverage"] == 0
+    assert summary["settlement_coverage"] is None
+    monkeypatch.setattr(tracking, "load_models", lambda: dict(
+        artifact_id="a", cutoff=5000, available_at=AT.isoformat(), feature_contract="fixture"))
+    monkeypatch.setattr(tracking, "predict_one", lambda *args: dict(tier="small", q10=0, q50=1, q90=2))
+    assert tracking.record_predictions(db, cp, AT)[KEY] == "Recorded"
+    summary = tracking.evaluate(db, as_of=AT)["summary"][0]
+    assert summary["eligible"] == 1 and summary["forecast_coverage"] == 1

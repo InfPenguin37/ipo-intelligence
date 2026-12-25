@@ -445,7 +445,7 @@ revision = tuple(db.execute(f"SELECT MAX(rowid) FROM {table}").fetchone()[0] for
     "predictions", "listing_outcomes", "collection_decisions", "checkpoint_decision_revisions",
     "collection_evidence", "identity_resolutions", "identity_resolution_overrides",
     "reviewed_source_aliases", "calendar_observations", "calendar_baselines", "calendar_conflicts",
-    "calendar_conflict_resolutions", "outcome_supersessions",
+    "calendar_conflict_resolutions", "outcome_supersessions", "artifact_availability_evidence",
 ))
 cache_key = (str(db.execute("PRAGMA database_list").fetchone()[2]), revision)
 if st.session_state.get("performance_revision") != cache_key:
