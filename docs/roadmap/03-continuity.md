@@ -2,6 +2,12 @@
 
 ## Active checkpoint · structural closure
 
+Section 3 C10–C12 is implemented locally through `125c3e9`. The full Conda suite passed 331 tests in 17.35 seconds. Six criteria have local verification. A55 has entry-point parity evidence and remains open for historical missed demand. The quality report shows due but unattempted financial work and calendar freshness at the selected cutoff. It does not reconstruct every earlier unattempted calendar or financial window. Use the existing dated calendar and identity history when extending this under C11/C13. Keep the opportunity denominator separate from raw observations and activity.
+
+The normal acceptance checker passes. The strict checker still reports 13 outstanding implementation criteria. Keep the branch local, keep forecasts withheld and leave ML deferred. C13–C17 remains the next validation section after any necessary follow-through on A55. Do not advance to Phase 3C until closure, independent review and owner acceptance.
+
+## Historical checkpoints · Section 3
+
 Section 3 verification — invalid core financial values no longer satisfy collection completeness and are counted separately from missing fields. Full Conda suite passed 331 tests in 17.35s. Six targeted criteria have local evidence. A55 has shared entry-point evidence for the selected window and remains open for reconstruction of unattempted historical calendar and financial demand.
 
 C12 after `1a12cd3` — CSV and JSON share transaction and confirmation validation. Mixed batches report original rows, classify stored and tentative duplicates separately, and preserve only conflicts reproducible against committed evidence. A matched correction resolves a dated review entry while retaining the original event. Injected failures during reconciliation and review persistence rolled back and retried. Full Conda suite passed 330 tests in 16.85s.
@@ -9,6 +15,8 @@ C12 after `1a12cd3` — CSV and JSON share transaction and confirmation validati
 C11 after `f00805d` — shared quality counts wholly missed verified slots, separates invalid fields and tracks per-field receipt times. Planner demand surfaces unattempted financial work and the last complete calendar deadline. CLI activity, opportunity, dry run and runner paths use the same quality calculation. Focused tests covered six of ten slots, missed fields, timestamps and freshness. Next C12 mixed import failures and review resolution.
 
 Section 3 C10 — planner and calendar refresh share the 07:00 IST deadline and preserve an in-window complete refresh through later partial results. Financial demand distinguishes accepted material terms from missing fields and cosmetic revisions. Added two regressions. Full suite passed 323 tests. Next C11 quality reporting.
+
+## Historical handoff · Section 2
 
 **Section 2 completed locally through `465f19b` on `review/phase-2-handoff`.** Twelve eligibility and accounting criteria have local evidence in the [acceptance register](03B-acceptance.md). No independent sign-off, PR update, merge or activation. ML remains deferred. No real training data or models were used. See the [operating notes](../FORECAST_HISTORY.md) for the additive evidence table and coverage definitions.
 
