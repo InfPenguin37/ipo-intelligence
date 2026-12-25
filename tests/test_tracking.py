@@ -40,6 +40,8 @@ def db(monkeypatch):
 
 
 def test_batches_are_repeatable_and_retain_zero(db):
+    extend_session(db)
+
     class Source:
         def fetch(self, name, url):
             return {"sub_retail": 0, "pe": 18}
@@ -1296,3 +1298,71 @@ def test_checkpoint_inputs_do_not_use_future_alias_approval(db):
     before = inputs()
     operations.resolve_identity(db, candidate, KEY, "notice", "Same", at + timedelta(minutes=2))
     assert inputs() == before
+
+
+def extend_session(db):
+    from ipo_intel.collection_evidence import schedule_at
+
+    schedule = schedule_at(db, KEY, AT)
+    schedule.update(revision="extended", published_at=AT.isoformat(), observed_at=AT.isoformat())
+    schedule["session_closes"][-1] = (AT + timedelta(hours=1)).isoformat()
+    import_evidence(db, dict(schema_version=1, schedules=[schedule]), AT)
+
+
+@pytest.mark.parametrize("subscriptions", [False, True])
+@pytest.mark.parametrize("change", ["conflict", "url"])
+def test_detail_receipt_rechecks_calendar_and_source(db, monkeypatch, subscriptions, change):
+    import sqlite3
+
+    closure_refresh(db, 0, ITEM)
+    extend_session(db)
+    now = AT + timedelta(minutes=5)
+    monkeypatch.setattr(operations.calendar, "now", lambda: now)
+    path = db.execute("PRAGMA database_list").fetchone()[2]
+
+    class Source:
+        def fetch(self, name, url):
+            nonlocal now
+            assert not db.in_transaction
+            updated = NEW_DATE if change == "conflict" else dict(
+                ITEM, detail_url="https://www.chittorgarh.com/ipo/renamed/42/")
+            with sqlite3.connect(path) as other:
+                now = closure_refresh(other, 10, updated)
+            return {"sub_retail": 10, "pe": 15}
+
+    result = operations.refresh_details(db, subscriptions, Source(), issue_ids={KEY})
+    assert result[KEY] != "ok"
+    assert not db.execute("SELECT * FROM financial_snapshots").fetchall()
+    assert not db.execute("SELECT * FROM subscription_snapshots").fetchall()
+    assert db.execute("SELECT attempted_at,success FROM refresh_log WHERE issue_id=?", (KEY,)).fetchone() == (
+        operations.stamp(now), 0)
+
+
+def test_direct_subscription_respects_known_close_and_future_cooldown(db):
+    class Source:
+        def fetch(self, name, url):
+            return {"sub_retail": 0}
+
+    assert not operations.refresh_details(db, True, Source(), AT)
+    extend_session(db)
+    operations.log(db, "subscriptions", AT + timedelta(minutes=15), "fixture", "future", False, KEY)
+    db.commit()
+    assert operations.refresh_details(db, True, Source(), AT)[KEY] == "ok"
+
+
+def test_pipeline_discards_live_data_if_review_opens_during_fetch(db, monkeypatch):
+    from ipo_intel import pipeline
+
+    now = closure_refresh(db, 0, ITEM)
+    monkeypatch.setattr(operations.calendar, "now", lambda: now)
+
+    def change(self, name, url):
+        nonlocal now
+        now = closure_refresh(db, 10, NEW_DATE)
+        return {"sub_retail": 20}
+
+    monkeypatch.setattr(pipeline.ChittorgarhFetcher, "fetch", change)
+    monkeypatch.setattr(pipeline.IPOWatchFetcher, "fetch", lambda *a: pytest.fail("Unexpected fallback"))
+    snap = pipeline.collect("Company", scrape=True)
+    assert snap.get("sub_retail") is None
+    assert any("review" in message for message in snap.warnings)

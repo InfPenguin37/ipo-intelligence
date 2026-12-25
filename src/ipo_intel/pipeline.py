@@ -113,7 +113,7 @@ def _live_selection(db, name, issue):
         issue = next(iter(matches.values()))
 
     current = issue or {}
-    if (current.get("calendar_review_required") or current.get("identity_review_required")
+    if (operations.invalid_detail_identity(current) or current.get("calendar_review_required") or current.get("identity_review_required")
             or current.get("issue_id") in disputed or (disputed and not selected)):
         return issue, False, "Live collection is paused while the IPO is under review."
     if len(candidates) > 1:
@@ -135,44 +135,51 @@ def collect(
     """Merge sources in priority order: live scrapers, seed data, manual file, overrides."""
     snap = Snapshot(name)
 
-    if scrape:
-        warning = None
-        direct_only = False
-        if config.scrapers_enabled():
-            snapshot = Store.read_snapshot(config.DB_PATH) if store is None else None
-            try:
-                issue, direct_only, warning = _live_selection((store or snapshot).con, name, issue)
-            finally:
-                if snapshot is not None:
-                    snapshot.con.close()
+    def selection():
+        if store is not None:
+            if store.con.in_transaction:
+                return issue, False, "Finish pending database writes before live retrieval."
+            return _live_selection(store.con, name, issue)
+        snapshot = Store.read_snapshot(config.DB_PATH)
+        try:
+            return _live_selection(snapshot.con, name, issue)
+        finally:
+            snapshot.con.close()
+
+    if scrape and not config.scrapers_enabled():
+        snap.warnings.append("Live fetch requested but disabled by IPO_ENABLE_SCRAPERS=0; skipped.")
+    elif scrape:
+        issue, direct_only, warning = selection()
         if warning:
             snap.warnings.append(warning)
-        elif not config.scrapers_enabled():
-            snap.warnings.append("Live fetch requested but disabled by IPO_ENABLE_SCRAPERS=0; skipped.")
         else:
             http = PoliteSession()
-            providers = [ChittorgarhFetcher(http)]
+            url = (issue or {}).get("detail_url")
+            providers = [(ChittorgarhFetcher(http), url)]
             if direct_only:
                 snap.warnings.append("Duplicate IPO name. Only the selected issue’s detail URL will be fetched.")
             else:
-                providers.append(IPOWatchFetcher(http))
-            for fetcher in providers:
+                providers.append((IPOWatchFetcher(http), None))
+                if screener_url:
+                    providers.append((ScreenerFetcher(http), screener_url))
+            collected = []
+            for fetcher, address in providers:
                 try:
-                    url = (issue or {}).get("detail_url")
-                    data = fetcher.fetch(name, url) if url and isinstance(fetcher, ChittorgarhFetcher) else fetcher.fetch(name)
-                except FetchError as e:
-                    snap.warnings.append(f"{fetcher.name}: {e}")
-                    continue
-                for key, value in data.items():
-                    snap.set(key, value, fetcher.name)
-            if screener_url and not direct_only:
-                try:
-                    data = ScreenerFetcher(http).fetch(name, screener_url)
-                except FetchError as e:
-                    snap.warnings.append(f"{ScreenerFetcher.name}: {e}")
+                    data = fetcher.fetch(name, address) if address else fetcher.fetch(name)
+                except FetchError as exc:
+                    snap.warnings.append(f"{fetcher.name}: {exc}")
                 else:
-                    for key, value in data.items():
-                        snap.set(key, value, ScreenerFetcher.name)
+                    collected.append((fetcher.name, data))
+                # Validate again before accepting results or starting another provider.
+                current, restricted, warning = selection()
+                if warning or current != issue or restricted != direct_only:
+                    collected.clear()
+                    snap.warnings.append(warning or "IPO selection changed during retrieval. Refresh and retry.")
+                    issue = current
+                    break
+            for source, data in collected:
+                for key, value in data.items():
+                    snap.set(key, value, source)
 
             chitt_repayment = snap.get("chittorgarh_debt_repayment_cr")
             ipowatch_repayment = snap.get("ipowatch_debt_repayment_cr")

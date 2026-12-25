@@ -898,81 +898,106 @@ def financial_refresh_window(db, item, at):
     return revision if revision and revision > datetime.fromisoformat(latest[1]) else None
 
 
+def detail_window(db, item, at, subscriptions, force):
+    """Use the same eligibility rules immediately before dispatch and at receipt."""
+    from .collection_evidence import schedule_at
+    from .observation_jobs import applicable_subscription_intervals, slot_floor
+
+    if (not item or item.get("calendar_review_required") or item.get("identity_review_required")
+            or not item.get("detail_url") or invalid_detail_identity(item)):
+        return None
+    local = at.astimezone(IST)
+    state = calendar.status(item, at)
+    listing = item.get("listing_date")
+    if (state in ("withdrawn", "postponed", "suspended", "listed", "awaiting dates")
+            or (listing and local.date().isoformat() >= listing) or (not listing and state == "closed")):
+        return None
+    key = item["issue_id"]
+    schedule = schedule_at(db, key, at)
+    if not item["visible"] and not schedule:
+        return None
+    if not subscriptions:
+        since = financial_refresh_window(db, item, at)
+        if since is None and not force:
+            return None
+        return since, [(since, at + timedelta(microseconds=1))]
+    since = slot_floor(local)
+    if schedule:
+        portions = applicable_subscription_intervals(db, item, at)
+        return (since, portions) if portions else None
+    if (local.weekday() >= 5 or state not in ("open", "closing today")
+            or not config.MONITOR_FROM <= local.strftime("%H:%M") < config.MONITOR_UNTIL):
+        return None
+    return since, [(since, since + timedelta(minutes=30))]
+
+
 def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None, force=False):
-    """The caller schedules market-hour jobs. Final snapshots require explicit confirmation."""
+    """Collect once per eligible window without holding a database lock during I/O."""
     if not config.scrapers_enabled():
         raise ValueError("Live collection disabled")
     fetcher = fetcher or ChittorgarhFetcher()
     job = "subscriptions" if subscriptions else "financials"
     results = {}
-    at = instant or calendar.now()
-    for item in tracked_issues(db, at) if issue_ids is not None else issues(db, at):
-        local = at.astimezone(IST)
-        day = local.date().isoformat()
-        key, url = item["issue_id"], item.get("detail_url")
-        if issue_ids is not None and key not in issue_ids:
+    initial = instant or calendar.now()
+    keys = issue_ids if issue_ids is not None else {row["issue_id"] for row in issues(db, initial)}
+    for key in sorted(keys):
+        at = instant or calendar.now()
+        item = tracked_issue(db, key, at)
+        if not item or item["issue_id"] != key:
             continue
-        if item.get("calendar_review_required") or not url or calendar.status(item, at) in ("withdrawn", "postponed", "suspended", "listed", "awaiting dates"):
+        window = detail_window(db, item, at, subscriptions, force)
+        if not window:
             continue
-        if (item.get("listing_date") and day >= item["listing_date"]) or (
-            not item.get("listing_date") and calendar.status(item, at) == "closed"
-        ):
+        since, allowed = window
+        url = item["detail_url"]
+        attempts = dated_attempts(db, job, key, at)
+        if attempts and not attempts[-1][1] and at - parse_time(attempts[-1][0]) < timedelta(minutes=5):
             continue
-        if subscriptions:
-            from .collection_evidence import schedule_at
-            from .observation_jobs import applicable_subscription_intervals, slot_floor
-
-            schedule = schedule_at(db, key, at) if issue_ids is not None else None
-            since = slot_floor(local)
-            if schedule:
-                intervals = applicable_subscription_intervals(db, item, at)
-                if not intervals:
-                    continue
-                window_end = next(right for left, right in intervals if left <= at < right)
-            else:
-                if (not item.get("visible", True) or local.weekday() >= 5
-                        or calendar.status(item, at) not in ("open", "closing today")
-                        or not config.MONITOR_FROM <= local.strftime("%H:%M") < config.MONITOR_UNTIL):
-                    continue
-                window_end = since + timedelta(minutes=30)
-        else:
-            since = financial_refresh_window(db, item, at)
-            if not force and since is None:
-                continue
-        attempt = db.execute("""SELECT attempted_at,success FROM refresh_log WHERE job=? AND issue_id=?
-                                ORDER BY id DESC LIMIT 1""", (job, key)).fetchone()
-        if attempt and not attempt[1] and at - datetime.fromisoformat(attempt[0]) < timedelta(minutes=5):
+        if not force and any(success and source == url and any(
+            left <= parse_time(when) < right for left, right in allowed
+        ) for when, success, _, source in attempts):
             continue
-        if not force:
-            successes = db.execute("""SELECT attempted_at FROM refresh_log WHERE job=? AND issue_id=?
-                AND success=1 AND julianday(attempted_at)>=julianday(?)""", (job, key, stamp(since)))
-            allowed = intervals if subscriptions and schedule else [(since, at + timedelta(microseconds=1))]
-            if any(any(left <= datetime.fromisoformat(when) < right for left, right in allowed)
-                   for when, in successes if datetime.fromisoformat(when) <= at):
-                continue
+        if db.in_transaction:
+            raise ValueError("Finish pending database writes before live retrieval")
+        observed = None
         try:
             method = "fetch_subscriptions" if subscriptions else "fetch_financials"
             fetch = getattr(fetcher, method, None) or fetcher.fetch
             data = fetch(item["name"], url)
             observed = instant or calendar.now()
-            if subscriptions:
-                if not since <= observed < window_end:
-                    raise ValueError("Reading arrived after its requested window")
-                save_subscription(db, item, data, observed, url)
-            else:
-                values = {k: data[k] for k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS if k in data}
-                if not values:
-                    raise ValueError("No financial fields")
-                encoded = json.dumps(values, sort_keys=True)
-                latest = db.execute("""SELECT data FROM financial_snapshots WHERE issue_id=?
-                    ORDER BY observed_at DESC LIMIT 1""", (key,)).fetchone()
-                if not latest or latest[0] != encoded or CORE_FINANCIALS <= values.keys():
-                    db.execute("INSERT OR IGNORE INTO financial_snapshots VALUES(?,?,?,?)",
-                               (key, stamp(observed), url, encoded))
-            log(db, job, observed, url, issue_id=key)
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                current = tracked_issue(db, key, observed)
+                receipt = detail_window(db, current, observed, subscriptions, force)
+                if (observed < at or not receipt or current["issue_id"] != key
+                        or current.get("detail_url") != url or receipt[0] != since
+                        or current.get("observed_at") != item.get("observed_at")):
+                    raise ValueError("Issue, source or eligibility changed during collection")
+                if subscriptions:
+                    if not all(any(left <= at <= observed < right for left, right in portions)
+                               for portions in (allowed, receipt[1])):
+                        raise ValueError("Reading arrived outside the requested interval")
+                    try:
+                        save_subscription(db, current, data, observed, url)
+                    except ValueError as exc:
+                        # Retain the eligible raw invalid-field evidence for quality reporting.
+                        log(db, job, observed, url, str(exc), False, key)
+                        results[key] = str(exc)
+                        continue
+                else:
+                    values = {k: data[k] for k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS if k in data}
+                    if not values:
+                        raise ValueError("No financial fields")
+                    encoded = json.dumps(values, sort_keys=True)
+                    latest = db.execute("""SELECT data FROM financial_snapshots WHERE issue_id=?
+                        AND observed_at<=? ORDER BY observed_at DESC LIMIT 1""", (key, stamp(observed))).fetchone()
+                    if not latest or latest[0] != encoded or CORE_FINANCIALS <= values.keys():
+                        db.execute("INSERT OR IGNORE INTO financial_snapshots VALUES(?,?,?,?)",
+                                   (key, stamp(observed), url, encoded))
+                log(db, job, observed, url, issue_id=key)
             results[key] = "ok"
         except (FetchError, ValueError) as exc:
-            log(db, job, at, url, str(exc), False, key)
+            with db:
+                log(db, job, observed or instant or calendar.now(), url, str(exc), False, key)
             results[key] = str(exc)
-        db.commit()
     return results

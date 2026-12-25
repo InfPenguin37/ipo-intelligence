@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+After `3109628`, A54 — six red cases now pass. Before and after provider requests the runner validates identity, current source and eligible interval. Direct subscription collection now honors documented closes. Interactive provider calls discard results on selection changes. Full Conda suite passed 271 tests in 14.90s. Next check review consistency across planner, UI, evidence and settlement.
+
 After `ae80f5a`, A03/A17/A48/A51 — three failures reproduced. Planning now normalizes dated attempts and uses accepted discovery, checkpoint inputs filter aliases by cutoff, earlier stored baselines survive partial observations, and settlement visibility follows verification time. All 265 tests passed in 15.24s. Next validate detail requests at dispatch and receipt.
 
 After `beffd79`, A02/A42 — preserve each annual response, failed scope and fallback in `calendar_sources`. New partial names are provisional, outside IPO records and actions. Streamlit, CLI refresh and dry-run quality expose them. Three red tests passed after changes. Added adjacent-year outage and Streamlit checks. Full Conda suite passed 262 tests in 14.12s. Next cover time boundaries and receipt validation.
