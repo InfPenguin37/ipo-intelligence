@@ -406,3 +406,44 @@ def test_streamlit_separates_provisional_names_from_selection(monkeypatch):
     assert app.dataframe[0].value["Provisional IPO"].tolist() == ["Provisional example"]
     assert not any(box.label == "IPO name" for box in app.selectbox)
     assert app.text_input[0].label == "IPO name"
+
+
+def test_performance_cache_tracks_semantic_changes(monkeypatch):
+    from ipo_intel import tracking
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")
+    calls = []
+    evaluate = tracking.evaluate
+
+    def counted(db, *args, **kwargs):
+        calls.append(1)
+        return evaluate(db, *args, **kwargs)
+
+    monkeypatch.setattr(tracking, "evaluate", counted)
+    db = Store().con
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    app.run()
+    assert not app.exception and len(calls) == 1
+    with db:
+        db.execute("INSERT INTO ipos VALUES ('a','{}','2026-01-01T00:00:00Z',1)")
+    app.run()
+    with db:
+        db.execute("UPDATE ipos SET active=0 WHERE id='a'")
+    app.run()
+    assert not app.exception and len(calls) == 3
+    with db:
+        db.execute("INSERT INTO refresh_log(job,source) VALUES ('financials','fixture')")
+    app.run()
+    assert len(calls) == 3
+    at = "2026-01-01T00:00:00Z"
+    with db:
+        db.execute("INSERT INTO collection_evidence(issue_id,kind,ingested_at,payload) VALUES ('a','schedule',?,'{}')", (at,))
+    app.run()
+    with db:
+        db.execute("INSERT INTO identity_resolutions VALUES ('old','a',?,'notice','fixture')", (at,))
+    app.run()
+    with db:
+        db.execute("INSERT INTO listing_outcomes(issue_id,verified_at,listing_date) VALUES ('a',?,'2026-01-01')", (at,))
+    app.run()
+    assert not app.exception and len(calls) == 6
+    db.close()

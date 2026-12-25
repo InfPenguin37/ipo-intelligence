@@ -5,7 +5,7 @@ import json
 
 from . import calendar, config
 from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, instant
-from .collection_evidence import applicable_decision, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
+from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import (CORE_FINANCIALS, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
@@ -424,6 +424,7 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
     values = []
     counts = defaultdict(Counter)
     items = {item["issue_id"]: item for item in tracked_issues(db, at)}
+    inventory = artifact_inventory(db, at)
     readings_by_slot = defaultdict(list)
     for key, window, observed, source, payload, invalid in subscription_readings(db):
         if (when := instant(observed)) and when <= at:
@@ -462,14 +463,15 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
             )
             if frozen:
                 forecast_at = next((forecast_at for alias in issue_aliases(db, key, at)
-                                    for forecast_at, payload in db.execute("""SELECT forecasted_at,payload
+                                    for forecast_at, payload, artifact, tier, contract in db.execute("""SELECT forecasted_at,payload,artifact_id,tier,model_version
                                     FROM predictions WHERE issue_id=? AND checkpoint=? AND origin='scheduled'
                                     ORDER BY forecasted_at""", (alias, job))
                                     if instant(forecast_at) and any(
                                         left <= instant(forecast_at) < right and trust == "verified"
                                         for left, right, trust, _ in parts
                                     ) and not forecast_exclusion(decode_payload(payload), frozen, job, listing,
-                                                                 instant(forecast_at), at)), None)
+                                                                 instant(forecast_at), at, artifact=artifact,
+                                                                 tier=tier, contract=contract, inventory=inventory)), None)
             forecast = forecast_at is not None
             reason = ("unverified_legacy" if basis == "unverified_legacy" else
                       "forecast_recorded" if forecast else "model_withheld" if frozen else
@@ -499,6 +501,8 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
         total = bucket["eligible"]
         numerator = bucket["received" if job == "subscriptions" else "forecasts"]
         summary[job] = dict(bucket, eligible=total, coverage=numerator / total if total else None)
+        if job != "subscriptions":
+            summary[job]["decision_coverage"] = bucket["ready"] / total if total else None
     outcomes = []
     unresolved = []
     for key, item in items.items():

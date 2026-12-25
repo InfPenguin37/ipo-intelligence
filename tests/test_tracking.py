@@ -1586,3 +1586,80 @@ def test_cutoff_time_matrix(db, monkeypatch, available, expected):
     cp = confirmed_decision(db)["checkpoint"]
     assert (tracking.record_predictions(db, cp, AT)[KEY] == "Recorded") == expected
     assert bool(tracking.evaluate(db, as_of=AT)["records"]) == expected
+
+
+def add_inventory(db, artifact="fixture", until=None, threshold=5000):
+    db.execute("INSERT INTO artifact_availability_evidence VALUES (?,?,?,?,?,?,?,?)",
+               (artifact, "fixture", "small", threshold, operations.stamp(AT), until, operations.stamp(AT), "fixture"))
+
+
+def test_independent_denominators_and_multi_artifact_coverage(db, monkeypatch):
+    from ipo_intel.collection_evidence import schedule_at, records
+    from ipo_intel.observation_jobs import coverage_report
+
+    cp = "final_subscription"
+    fixture_model(monkeypatch)
+    add_inventory(db)
+    template = schedule_at(db, KEY, AT)
+    terms = records(db, KEY, "observation", AT)
+    keys = [KEY] + [f"test:{i}" for i in range(1, 10)]
+    for index, key in enumerate(keys):
+        if index:
+            db.execute("INSERT INTO ipos VALUES (?,?,?,1)", (key, json.dumps(dict(ITEM, name=f"Co {index}")),
+                                                           operations.stamp(AT)))
+            observations = [dict(row, issue_id=key) for row in terms]
+            if index >= 5:
+                next(row for row in observations if row["feature"] == "issue_size_cr")["value"] = (
+                    4500 if index == 5 else 6000)
+            import_evidence(db, dict(schema_version=1, schedules=[dict(template, issue_id=key)],
+                                     observations=observations), AT)
+        if index < 8:
+            tracking.confirm_subscription(db, dict(issue_id=key, checkpoint=cp, source="fixture",
+                                                   sub_retail=2, **CONFIRMATION), AT)
+        if index == 3:
+            tracking.record_predictions(db, cp, AT)
+    monkeypatch.setattr(tracking, "load_models", lambda: None)
+    tracking.record_predictions(db, cp, AT)
+    end = AT + timedelta(days=6)
+    for key in keys[:3]:
+        tracking.record_outcome(db, dict(issue_id=key, listing_date=ITEM["listing_date"], nse_open=120,
+                                         final_issue_price=98, outcome_source="NSE"), end)
+    report = tracking.evaluate(db, cp, as_of=end)
+    summary, = report["summary"]
+    assert (summary["eligible"], summary["forecasts"], summary["n"]) == (6, 4, 3)
+    assert summary["forecast_coverage"] == pytest.approx(4/6)
+    assert summary["settlement_coverage"] == .75
+    assert report["opportunities"] == dict(eligible=10, decisions=8, forecasts=4, settled=3,
+                                           decision_coverage=.8, forecast_coverage=.4, settlement_coverage=.75)
+    assert len(summary["eligible_opportunities"]) == 6
+    assert {r["opportunity_revision_id"] for r in summary["eligible_opportunities"]} <= {
+        r["opportunity_revision_id"] for r in coverage_report(db, end)["opportunities"]}
+    assert tracking.evaluate(db, cp, as_of=AT)["opportunities"]["settled"] == 0
+    add_inventory(db, "unused", threshold=4250)
+    unused, = tracking.evaluate(db, cp, artifact="unused", as_of=end)["summary"]
+    assert unused["eligible"] == 5 and unused["forecast_coverage"] == 0
+    assert unused["settlement_coverage"] is None
+
+
+def test_two_artifacts_one_opportunity(db, monkeypatch):
+    from ipo_intel.observation_jobs import coverage_report
+
+    cp = confirmed_decision(db)["checkpoint"]
+    for artifact in ("one", "two"):
+        fixture_model(monkeypatch, artifact)
+        add_inventory(db, artifact)
+        assert tracking.record_predictions(db, cp, AT)[KEY] == "Recorded"
+    result = tracking.evaluate(db, cp, as_of=AT)
+    assert len(result["summary"]) == len(result["records"]) == 2
+    assert result["opportunities"]["forecasts"] == 1
+    assert result["opportunities"]["forecast_coverage"] == 1
+    assert coverage_report(db, AT)["opportunity_counts"][cp]["coverage"] == 1
+
+
+@pytest.mark.parametrize("until", [AT.isoformat(), "invalid", "2026-12-25T00:00:00"])
+def test_invalid_or_expired_inventory_blocks_issuance(db, monkeypatch, until):
+    cp = confirmed_decision(db)["checkpoint"]
+    fixture_model(monkeypatch)
+    add_inventory(db, until=until)
+    assert tracking.record_predictions(db, cp, AT)[KEY] != "Recorded"
+    assert not tracking.evaluate(db, as_of=AT)["records"]

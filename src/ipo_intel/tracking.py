@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 from collections import Counter
 import json
 from datetime import date, datetime
@@ -10,7 +11,7 @@ from statistics import mean, median
 from . import calendar
 from .calendar import IST
 from .checkpoints import CHECKPOINTS, instant as parse_instant, session_window
-from .collection_evidence import (accept_confirmation, checkpoint_inputs, decode_payload,
+from .collection_evidence import (artifact_inventory, supports_decision, accept_confirmation, checkpoint_inputs, decode_payload,
                                   evidence_batch, forecast_exclusion, freeze_decision)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
@@ -138,6 +139,7 @@ def record_predictions(db, checkpoint, instant=None):
     models = load_models()
     results = {}
     at = instant or calendar.now()
+    inventory = artifact_inventory(db, at)
     for item in tracked_issues(db, at):
         key = item["issue_id"]
         if item.get("source_status") in ("listed", "withdrawn", "postponed"):
@@ -169,6 +171,10 @@ def record_predictions(db, checkpoint, instant=None):
                 results[key] = state
             elif not available or not cutoff or not available <= cutoff <= at:
                 results[key] = "Model availability at cutoff unproven"
+            elif (entry := inventory.get((models["artifact_id"], tier))) and (
+                    entry["contract"] != models["feature_contract"] or entry["available"] != available
+                    or not supports_decision(entry, tier, decision, at)):
+                results[key] = "Artifact inventory does not support this forecast"
             else:
                 prior = [(artifact, timestamp, decode_payload(payload))
                          for alias in issue_aliases(db, key, at)
@@ -198,12 +204,15 @@ def _forecast(db, item, checkpoint, at, models, decision):
     if not estimate:
         return "Missing inputs or tier unavailable"
     artifact = models["artifact_id"]
-    payload = dict(estimate, inputs=values, provenance=sources, name=item["name"],
+    payload = dict(estimate, artifact_id=artifact, inputs=values, provenance=sources, name=item["name"],
                    feature_contract=models["feature_contract"], listing_date=item["listing_date"],
                    price_assumption="upper band", artifact_available_at=stamp(parse_instant(models["available_at"])),
                    decision_id=decision["decision_id"],
                    decision_digest=decision["decision_digest"])
-    rejection = forecast_exclusion(payload, decision, checkpoint, item["listing_date"], at, at)
+    tier = "large" if values["issue_size_cr"] >= models["cutoff"] else "small"
+    rejection = forecast_exclusion(payload, decision, checkpoint, item["listing_date"], at, at,
+                                   artifact=artifact, tier=tier, contract=models["feature_contract"],
+                                   inventory=artifact_inventory(db, at))
     if rejection:
         return rejection
     with db:
@@ -213,30 +222,32 @@ def _forecast(db, item, checkpoint, at, models, decision):
     return "Recorded" if inserted else "Already recorded"
 
 
-def artifact_eligible_issues(db, decisions, at, artifact=None, tier=None):
-    """Calculate proven eligibility independently of prediction attempts."""
+def artifact_eligible_issues(inventory, decisions, artifact=None, tier=None):
+    """Count proven opportunities independently of forecast attempts."""
     eligible = {}
-    inventory = {}
-    for row in db.execute("""SELECT artifact_id,tier,feature_contract,tier_cutoff_cr,
-                                    available_at,unavailable_at,recorded_at,source
-                             FROM artifact_availability_evidence ORDER BY recorded_at"""):
-        digest, size, contract, threshold, available, until, recorded, source = row
-        if ((artifact and artifact != digest) or (tier and tier != size)
-                or not source.strip() or not parse_instant(recorded)
-                or parse_instant(recorded) > at):
+    for (digest, size), entry in inventory.items():
+        if not entry["valid"] or (artifact and artifact != digest) or (tier and tier != size):
             continue
-        inventory[(digest, size)] = (contract, threshold, parse_instant(available), parse_instant(until))
-    for (digest, size), (contract, threshold, available, until) in inventory.items():
-        if not available or not contract:
-            continue
-        bucket = eligible.setdefault((digest, size), set())
-        for key, decision in decisions.items():
-            cutoff = parse_instant(decision["cutoff_at"])
-            issue_size = price(decision["features"].get("issue_size_cr", {}).get("value"))
-            if cutoff and available <= cutoff and (not until or cutoff < until) and issue_size:
-                if size == ("large" if issue_size >= threshold else "small"):
-                    bucket.add((key, contract))
+        eligible[digest, size] = {(key, entry["contract"]) for key, decision in decisions.items()
+                                  if supports_decision(entry, size, decision)}
     return eligible
+
+
+def performance_revision(db):
+    """Hash inputs to the listing-open view, including corrections and in-place changes."""
+    digest = hashlib.sha256()
+    for table in ("ipos", "predictions", "listing_outcomes", "collection_decisions",
+                  "checkpoint_decision_revisions", "collection_evidence", "identity_resolutions",
+                  "issue_identity_review", "identity_review_timestamps", "identity_resolution_overrides",
+                  "reviewed_source_aliases", "alias_calendar_holds", "calendar_observations",
+                  "calendar_observation_authority", "calendar_baselines", "calendar_conflicts",
+                  "calendar_conflict_resolutions", "calendar_visibility", "outcome_supersessions",
+                  "artifact_availability_evidence", "refresh_log"):
+        digest.update(table.encode())
+        where = " WHERE job='calendar'" if table == "refresh_log" else ""
+        for row in db.execute(f"SELECT * FROM {table}{where} ORDER BY rowid"):
+            digest.update(repr(row).encode())
+    return digest.hexdigest()
 
 
 def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, start=None, end=None, *, as_of=None):
@@ -251,18 +262,23 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
     query = """SELECT issue_id,forecasted_at,artifact_id,tier,payload,model_version
                FROM predictions WHERE origin='scheduled' AND checkpoint=? ORDER BY forecasted_at DESC"""
     contexts = {}
+    applicable = {}
+    inventory = artifact_inventory(db, at)
     for key, item in items.items():
         outcome = outcome_as_of(db, key, at)
         day = outcome[1] if outcome else item.get("listing_date")
         if not day or (start and day < start) or (end and day > end):
             continue
         opportunities = list(issue_expectations(db, item, at))
+        for job, event, first, _, basis, revision, _ in opportunities:
+            if job == checkpoint and first <= at and basis == "verified":
+                applicable[key] = dict(issue_id=key, checkpoint=job, event_at=stamp(event),
+                                       opportunity_revision_id=revision)
         decision = decision_for_opportunity(db, item, checkpoint, at, listing_date=day,
                                             opportunities=opportunities)
         contexts[key] = (outcome, day, opportunities, decision)
-    eligible = artifact_eligible_issues(
-        db, {key: value[3] for key, value in contexts.items() if value[3]}, at, artifact, tier
-    )
+    decisions = {key: contexts[key][3] for key in applicable if contexts[key][3]}
+    eligible = artifact_eligible_issues(inventory, decisions, artifact, tier)
     seen = set()
     for original, timestamp, digest, size, payload, version in db.execute(query, (checkpoint,)):
         if (artifact and digest != artifact) or (tier and tier != size):
@@ -277,11 +293,12 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
                              (outcome[2],)).fetchone()[0] if outcome else None)
         if not day or (start and day < start) or (end and day > end):
             continue
-        rejection = forecast_exclusion(data, decision, checkpoint, day, when, at)
+        rejection = forecast_exclusion(data, decision, checkpoint, day, when, at,
+                                       artifact=digest, tier=size, contract=version, inventory=inventory)
         if not rejection and not any(
-            job == checkpoint and any(left <= when < right and trust == "verified"
+            job == checkpoint and basis == "verified" and any(left <= when < right and trust == "verified"
                                       for left, right, trust, _ in parts)
-            for job, _, _, _, _, _, parts in opportunities
+            for job, _, _, _, basis, _, parts in opportunities
         ):
             rejection = "inapplicable_opportunity"
         if rejection:
@@ -311,6 +328,9 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
         metrics = dict(artifact=digest, tier=size, checkpoint=checkpoint, forecasts=len(cohort), n=len(scored))
         proven = eligible.get((digest, size), set())
         exact = (digest, size) in eligible and all((row["issue_id"], row["model"]) in proven for row in cohort)
+        metrics["eligible_opportunities"] = [dict(applicable[key], decision_id=decisions[key]["decision_id"],
+                                                    feature_contract=contract)
+                                             for key, contract in sorted(proven)]
         metrics.update(eligible=len(proven) if exact else None, proven_eligible=len(proven),
                        forecast_coverage=len(cohort) / len(proven) if exact and proven else None,
                        settlement_coverage=len(scored) / len(cohort) if cohort else None)
@@ -320,4 +340,11 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
                            direction_accuracy=mean(r["direction"] for r in scored),
                            interval_coverage=mean(r["covered"] for r in scored))
         summaries.append(metrics)
-    return {"summary": summaries, "records": records, "exclusions": dict(exclusions)}
+    forecasted = {row["issue_id"] for row in records}
+    settled = {row["issue_id"] for row in records if row["status"] == "verified"}
+    total = len(applicable)
+    opportunities = dict(eligible=total, decisions=len(decisions), forecasts=len(forecasted), settled=len(settled),
+                         decision_coverage=len(decisions) / total if total else None,
+                         forecast_coverage=len(forecasted) / total if total else None,
+                         settlement_coverage=len(settled) / len(forecasted) if forecasted else None)
+    return dict(summary=summaries, records=records, exclusions=dict(exclusions), opportunities=opportunities)

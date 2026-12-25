@@ -327,7 +327,39 @@ def applicable_decision(db, issue_id, checkpoint, schedule, listing_date, at):
     return candidates[0] if len(candidates) == 1 else None
 
 
-def forecast_exclusion(payload, decision, checkpoint, listing_date, forecast_at, as_of):
+def artifact_inventory(db, at):
+    """Most recent dated assertion for each artifact and tier, including invalid withdrawals."""
+    inventory = {}
+    for digest, tier, contract, threshold, available, until, recorded, source in db.execute("""
+        SELECT artifact_id,tier,feature_contract,tier_cutoff_cr,available_at,unavailable_at,
+               recorded_at,source FROM artifact_availability_evidence ORDER BY rowid"""):
+        known = instant(recorded)
+        if not known or known > at:
+            continue
+        key = (digest, tier)
+        if key in inventory and inventory[key]["recorded"] > known:
+            continue
+        start, end = instant(available), instant(until)
+        valid = bool(digest.strip() and contract.strip() and source.strip() and start
+                     and type(threshold) in (int, float) and math.isfinite(threshold) and threshold > 0
+                     and (until is None or (end and end > start)))
+        inventory[key] = dict(recorded=known, available=start, end=end, contract=contract,
+                              threshold=threshold, valid=valid, source=source)
+    return inventory
+
+
+def supports_decision(entry, tier, decision, forecast_at=None):
+    if not entry["valid"]:
+        return False
+    cutoff = instant(decision["cutoff_at"])
+    size = decision["features"]["issue_size_cr"]["value"]
+    return (tier == ("large" if size >= entry["threshold"] else "small")
+            and entry["available"] <= cutoff
+            and (not entry["end"] or (forecast_at or cutoff) < entry["end"]))
+
+
+def forecast_exclusion(payload, decision, checkpoint, listing_date, forecast_at, as_of,
+                       *, artifact=None, tier=None, contract=None, inventory=None):
     """Classify immutable forecast provenance consistently for recording and reports."""
     if not payload.get("decision_digest"):
         return "missing_decision_digest"
@@ -346,6 +378,16 @@ def forecast_exclusion(payload, decision, checkpoint, listing_date, forecast_at,
         dict(decision, checkpoint=checkpoint), forecast_at, listing_date
     )[0]:
         return "outside_forecast_window"
+    if inventory is not None:
+        if (not artifact or tier not in ("small", "large") or not contract
+                or payload.get("feature_contract") != contract or payload.get("tier") != tier
+                or payload.get("artifact_id", artifact) != artifact
+                or payload.get("model_version", contract) != contract):
+            return "artifact_contract_mismatch"
+        entry = inventory.get((artifact, tier))
+        if entry and (entry["contract"] != contract or entry["available"] != available
+                      or not supports_decision(entry, tier, decision, forecast_at)):
+            return "ineligible_artifact"
     values = [payload.get(field) for field in ("q10", "q50", "q90")]
     if not all(type(value) in (int, float) and math.isfinite(value) for value in values):
         return "invalid_forecast_values"

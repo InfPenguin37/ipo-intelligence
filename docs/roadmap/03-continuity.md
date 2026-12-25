@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+C08 after `1fc3c54` — independently dated artifact eligibility is tied to opportunity revision and decision ID. Synthetic E/D/M/F/S of 10/8/6/4/3 yielded 80%, 40%, 66.67%, 75%. Two artifacts count once per IPO. Expired or malformed inventory blocks issuance. The full suite passed 308 tests in 16.09s. Follow-up checks passed for five eligible with no issuance and UI invalidation after schedule, identity and settlement changes. Production artifact inventory remains unconfigured. Next C09 canonical labels and settlement validation.
+
 C07 after `e24484a` — nine failing negative cases corrected. Shared frozen-decision validation checks the actual source schedule, selected evidence, event, IDs, version, cutoff, digest and eligible intervals. Invalid payloads remain archived and cannot be reused. The availability boundary matrix passed. Full offline suite passed 302 tests in 15.47s. Next C08 independent artifact cohorts and semantic cache tests.
 
 Section 2 C06 from `e55af58` — transition evidence now links prior and replacement events, revisions, source references and processing time. Linked corrections restore disputed completed intervals. Coverage exposes segmented windows. Three focused failures reproduced and corrected. Full Conda suite passed 286 tests in 15.30s including replay comparisons of the new evidence. Next C07, frozen decision and forecast validation. Keep ML deferred.
