@@ -27,3 +27,16 @@ An isolated in-memory workload with a documented schedule and one synthetic read
 | 500 | 34511 / 0.239 | 15506 / 0.175 | 13508 / 0.219 | 3706880 |
 
 The permanent query-count regression checks scaling and repeat read-only behavior. Evidence for the complete adversarial mix and all acceptance requirements remains tracked in the register.
+
+
+## Final local measurements
+
+The revised code passed the query-count regression on temporary in-memory databases. The table uses the first invocation of each operation. Timings come from a separate run of the same fixture.
+
+| IPOs | Planner statements / seconds | Coverage statements / seconds | Reconciliation statements / seconds | SQLite bytes after reconciliation |
+| --- | --- | --- | --- | --- |
+| 10 | 555 / 0.00266 | 424 / 0.00194 | 306 / 0.00182 | 319488 |
+| 100 | 5505 / 0.02430 | 4204 / 0.01858 | 3006 / 0.01751 | 466944 |
+| 500 | 27505 / 0.15309 | 21004 / 0.11765 | 15006 / 0.10084 | 1077248 |
+
+These are local synthetic measurements. Production storage growth and source retrieval latency need live operating evidence.

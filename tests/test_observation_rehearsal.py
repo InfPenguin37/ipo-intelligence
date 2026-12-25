@@ -180,6 +180,8 @@ def test_quality_cli_and_export_leave_database_intact(tmp_path):
     writer.execute("INSERT INTO ipos VALUES ('wal-issue','{}','2026-04-01T00:00:00+00:00',0)")
     writer.commit()
     original = config.DB_PATH.read_bytes()
+    wal = config.DB_PATH.with_name(config.DB_PATH.name + "-wal")
+    wal_original = wal.read_bytes()
     assert cli.main(["observe", "--dry-run"]) == 0
     assert cli.main(["observation-quality", "--start", "2026-04-01", "--end", "2026-04-30"]) == 0
     assert cli.main(["observation-quality", "--date-basis", "activity",
@@ -195,6 +197,7 @@ def test_quality_cli_and_export_leave_database_intact(tmp_path):
     assert json.loads(path.read_text())["schema_version"] == 2
     assert cli.main(["export-observation-evidence", str(path)]) == 1
     assert config.DB_PATH.read_bytes() == original
+    assert wal.read_bytes() == wal_original
     assert writer.execute("SELECT id FROM ipos").fetchall() == [("wal-issue",)]
     assert writer.execute("SELECT COUNT(*) FROM observation_expectations").fetchone()[0] == 0
     writer.close()
@@ -330,3 +333,35 @@ def test_legacy_baseline_is_preserved_through_reopen_and_amendment(tmp_path, rev
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     assert not db.execute("PRAGMA foreign_key_check").fetchall()
     db.close()
+
+
+def test_interrupted_additive_upgrade_preserves_historical_rows(tmp_path):
+    from pathlib import Path
+
+    path = tmp_path / "interrupted.sqlite"
+    fixture = Path(__file__).with_name("fixtures") / "observation_schemas" / "e62e49d.sql"
+    old = ("chittorgarh:41", '{"name":"Previous issuer"}', operations.stamp(when(5, "12:00")), 1)
+    connection = sqlite3.connect(path)
+    connection.executescript(fixture.read_text())
+    connection.execute("INSERT INTO ipos VALUES (?,?,?,?)", old)
+    before = connection.execute("SELECT * FROM ipos").fetchall()
+    connection.commit()
+
+    upgrade = Store.__new__(Store)
+    upgrade.con = connection
+
+    def interrupt(action, table, *_):
+        if action == sqlite3.SQLITE_CREATE_TABLE and table == "live_subscriptions":
+            return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
+
+    connection.set_authorizer(interrupt)
+    with pytest.raises(sqlite3.DatabaseError, match="not authorized"):
+        upgrade._initialize()
+    assert connection.execute("SELECT * FROM ipos").fetchall() == before
+    connection.close()
+    with Store(path).con as retried:
+        assert retried.execute("SELECT * FROM ipos").fetchall() == before
+        assert retried.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert not retried.execute("PRAGMA foreign_key_check").fetchall()
+        assert retried.execute("SELECT COUNT(*) FROM live_subscriptions").fetchone() == (0,)

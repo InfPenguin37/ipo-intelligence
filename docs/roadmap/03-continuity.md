@@ -9,7 +9,20 @@ The final owner rules are implemented locally. Start independent review from the
 - C11 — Share actual activity reporting across the runner, dry run and CLI. Streamlit marks carried fields with their original receipt and source. No missed-window projections or backfill. Legacy review rows remain inspectable.
 - C12 — CSV and JSON apply values through the same atomic evidence batch. The JSON import isolates offer terms from milestones and accepts documented opening and close milestones. Decode errors roll back proposed writes. Keep exact retries idempotent.
 - C13–C17 — All 96 replay cells pass with an independent IPO and actual-only quality comparisons. Original-schema tests upgrade and restore separate copies. The April rehearsal restores a copy, applies a later outcome and compares frozen bytes. The populated WAL checks protect the original file. See the register for evidence and any open criteria.
-- C18–C19 — Full Conda suite passed 311 tests in 15.44 seconds on the implementation changes. Existing tests asserting retired queue and missed-slot behavior were replaced or retired. Prior test versions remain at `e2ae992`. Operating guides describe the schema additions, actual receipts and rollback.
+- C18–C19 — Full Conda suite passed 315 tests in 16.31 seconds on the final local code and test changes. Strict register validation passed with zero open implementation criteria. A34 and A35 are pending. Existing tests asserting retired queue and missed-slot behavior were replaced or retired. Prior test versions remain at `e2ae992`. Operating guides describe the schema additions, actual receipts and rollback.
+
+The final run used the existing environment from the repository root.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+/Users/joy/miniconda3/envs/ipo-intel/bin/python -m pytest -q --tb=short
+/Users/joy/miniconda3/envs/ipo-intel/bin/python scripts/check_3b_acceptance.py
+/Users/joy/miniconda3/envs/ipo-intel/bin/python scripts/check_3b_acceptance.py --require-closure
+git diff --check e62e49d
+git diff --check d9dece9
+```
+
+The implementation and regression commits are `6268b32`, `dc65274` and the following acceptance commit. No live source test was run. Automatic exchange outcome collection and unsourced opening and final subscription milestones remain unavailable. Historical intraday values that were never stored or are displaced in the bounded live projection cannot be reconstructed. Existing research eligibility retains its original input contract.
 
 ## Historical checkpoint before owner decisions
 

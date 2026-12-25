@@ -16,7 +16,7 @@ from . import calendar, config, pipeline, report, tracking
 from .collection_evidence import EvidenceBatchError, export_evidence, import_evidence, validate_correction
 from .checkpoints import instant
 from .observation_jobs import coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report, reconcile_expectations
-from .operations import calendar_review, identity_review, resolve_calendar, resolve_identity, refresh_calendar, refresh_details
+from .operations import calendar_review, identity_review, refresh_calendar, refresh_details
 from .outcomes import verified_history
 from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
 from .fetchers.tables import read_tables
@@ -163,19 +163,6 @@ def _cmd_local(a):
                 db, json.loads(a.path.read_text()), at, correct=a.correct, reason=a.reason,
                 reconcile=reconcile_expectations, report=True,
             )
-        elif a.cmd == "resolve-calendar":
-            at = calendar.now()
-            with db:
-                key = resolve_calendar(db, a.issue, a.revision, a.source, a.reason, at)
-                reconcile_expectations(db, at)
-            result = {"canonical_issue_id": key}
-        elif a.cmd == "resolve-identity":
-            at = calendar.now()
-            with db:
-                canonical = resolve_identity(db, a.candidate, a.candidate if a.distinct else a.canonical,
-                                             a.source, a.reason, at)
-                reconcile_expectations(db, at)
-            result = {"canonical_issue_id": canonical}
         elif a.cmd == "observe":
             result = observe_once(db)
         elif a.cmd == "refresh-outcomes":
@@ -306,27 +293,13 @@ def main(argv=None) -> int:
     calendar_cases = sub.add_parser("calendar-review")
     calendar_cases.add_argument("--as-of")
     calendar_cases.set_defaults(fn=_cmd_observation_read)
-    calendar_resolution = sub.add_parser("resolve-calendar")
-    calendar_resolution.add_argument("--issue", required=True)
-    calendar_resolution.add_argument("--revision", required=True, help="Review revision ID or retain")
-    calendar_resolution.add_argument("--source", required=True)
-    calendar_resolution.add_argument("--reason", required=True)
-    calendar_resolution.set_defaults(fn=_cmd_local)
-    resolution = sub.add_parser("resolve-identity")
-    resolution.add_argument("--candidate", required=True)
-    choice = resolution.add_mutually_exclusive_group(required=True)
-    choice.add_argument("--canonical")
-    choice.add_argument("--distinct", action="store_true")
-    resolution.add_argument("--source", required=True)
-    resolution.add_argument("--reason", required=True)
-    resolution.set_defaults(fn=_cmd_local)
     quality = sub.add_parser("observation-quality", help="report actual retrieval activity and forecast evidence without writes")
     quality.add_argument("--start", type=date.fromisoformat)
     quality.add_argument("--end", type=date.fromisoformat)
     quality.add_argument("--date-basis", choices=["opportunity", "activity"], default="opportunity")
     quality.add_argument("--as-of")
     quality.set_defaults(fn=_cmd_observation_read)
-    evidence_import = sub.add_parser("import-observation-evidence", help="append reviewed source evidence")
+    evidence_import = sub.add_parser("import-observation-evidence", help="append dated source evidence")
     evidence_import.add_argument("path", type=Path)
     evidence_import.add_argument("--correct", action="store_true")
     evidence_import.add_argument("--reason")

@@ -653,13 +653,21 @@ REPLAY_STRATEGIES = ("final_only", "per_event", "hourly", "daily", "restart", "d
 def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
     import sqlite3
 
-    from ipo_intel.collection_evidence import schedule_at
+    from ipo_intel.collection_evidence import checkpoint_inputs, freeze_decision, schedule_at
     from ipo_intel.observation_jobs import coverage_report, daily_source_quality, reconcile_expectations
 
     other = dict(ITEM, source_id="100", name="Independent", detail_url=None)
     other_key = operations.calendar.identity(other)
     db.execute("INSERT INTO ipos VALUES (?,?,?,1)", (other_key, json.dumps(other), operations.stamp(AT)))
     db.commit()
+    tracking.confirm_subscription(db, dict(issue_id=KEY, checkpoint="final_subscription",
+                                           source="Initial fixture", sub_retail=1, **CONFIRMATION), AT)
+    item = operations.tracked_issue(db, KEY, AT)
+    decision, _, state = checkpoint_inputs(db, item, "final_subscription", AT)
+    assert state == "ready"
+    freeze_decision(db, decision)
+    db.commit()
+    frozen = db.execute("SELECT * FROM collection_decisions").fetchall()
 
     def events():
         def refresh(connection, at, rows, warning=None):
@@ -775,6 +783,7 @@ def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
         result = report, transitions, export_evidence(connection, end), links, received, independent, [
             (item["issue_id"], item.get("listing_date")) for item in operations.tracked_issues(connection, end)
         ]
+        assert connection.execute("SELECT * FROM collection_decisions").fetchall() == frozen
         connection.close()
         return result
 

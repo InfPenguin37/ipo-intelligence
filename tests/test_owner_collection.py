@@ -212,3 +212,70 @@ def test_actual_activity_parity_across_runner_cli_and_streamlit(monkeypatch, cap
     assert set(table["Subscription"]) == {"0×", "2×"}
     assert table.loc[table["Subscription"] == "2×", "Status"].item() == "Carried forward"
     assert operations.live_subscription_fields(db, other, later)["sub_qib"]["value"] == 99
+
+
+def test_legacy_reading_is_carried_after_upgrade_and_new_fetch():
+    db = Store().con
+    seed(db)
+    raw = '{"sub_qib": 4}'
+    db.execute("INSERT INTO subscription_snapshots VALUES (?,?,?,?,?,?)",
+               (KEY, operations.stamp(AT), operations.stamp(AT), "Old source", raw, None))
+    later = AT + timedelta(minutes=30)
+    operations.save_subscription(db, {"issue_id": KEY}, {"sub_retail": 0}, later, "New source")
+    db.commit()
+    with Store().con as reopened:
+        fields = operations.live_subscription_fields(reopened, KEY, later)
+        assert fields["sub_qib"] == dict(value=4, source="Old source", observed_at=operations.stamp(AT))
+        assert fields["sub_retail"]["value"] == 0
+        assert reopened.execute("SELECT data FROM subscription_snapshots").fetchall() == [(raw,)]
+
+
+def test_fixture_reinstatement_has_dated_forecast_transition():
+    from ipo_intel.observation_jobs import reconcile_expectations
+
+    db = Store().con
+    seed(db)
+    for minute, close_minutes, revision in ((0, 120, "original"), (10, 240, "extended"), (20, 120, "restored")):
+        at = AT + timedelta(minutes=minute)
+        close = AT + timedelta(minutes=close_minutes)
+        notice = dict(issue_id=KEY, source="Exchange", revision=revision,
+                      observed_at=at.isoformat(), published_at=at.isoformat(),
+                      bid_open=(AT - timedelta(minutes=10)).isoformat(),
+                      session_closes=[close.isoformat()], listing_date=IPO["listing_date"])
+        import_evidence(db, dict(schema_version=1, schedules=[notice]), at)
+        reconcile_expectations(db, at)
+    rows = db.execute("""SELECT known_at,event_at,replacement_event_at,reason,source_evidence
+                         FROM opportunity_transition_evidence WHERE job='final_subscription'""").fetchall()
+    assert any(reason == "reinstated" and json.loads(raw)["schedules"][0]["revision"] == "restored"
+               for _, _, _, reason, raw in rows)
+    assert any(old != new for _, old, new, _, _ in rows if new)
+
+
+def test_equivalent_csv_and_json_updates_do_not_create_conflicts():
+    import sqlite3
+
+    db = Store().con
+    seed(db)
+    base = dict(issue_id=KEY, source="Exchange", revision="base", observed_at=AT.isoformat(),
+                published_at=AT.isoformat())
+    import_evidence(db, dict(schema_version=1, schedules=[dict(
+        base, bid_open=(AT - timedelta(hours=1)).isoformat(), session_closes=[AT.isoformat()],
+        listing_date=IPO["listing_date"],
+    )]), AT)
+    confirmation = dict(base, checkpoint="final_subscription", session_close=AT.isoformat())
+    tracking.confirm_subscription(db, dict(confirmation, sub_retail=5, sub_qib=10), AT)
+    later = AT + timedelta(minutes=5)
+    incoming = dict(confirmation, revision="latest", observed_at=later.isoformat(),
+                    published_at=later.isoformat())
+    csv = sqlite3.connect(":memory:")
+    db.backup(csv)
+    assert tracking.confirm_subscriptions(csv, [dict(incoming, sub_retail=5, sub_qib=12)], later)[0]["accepted"]
+    report = import_evidence(db, dict(schema_version=1, observations=[
+        dict(incoming, feature=field, value=value, basis="confirmed_subscription")
+        for field, value in (("sub_retail", 5), ("sub_qib", 12))
+    ]), later, report=True)
+    assert report["inserted"] == 2
+    assert operations.live_subscription_fields(csv, KEY, later) == operations.live_subscription_fields(db, KEY, later)
+    for connection in (db, csv):
+        assert not connection.execute("SELECT 1 FROM collection_evidence WHERE kind='confirmation_review'").fetchall()
+    csv.close()
