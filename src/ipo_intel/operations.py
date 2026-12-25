@@ -898,13 +898,21 @@ def financial_refresh_window(db, item, at):
     return revision if revision and revision > datetime.fromisoformat(latest[1]) else None
 
 
+def review_job(item):
+    """Single gate for actions that need trusted IPO identity and calendar facts."""
+    if item.get("calendar_review_required"):
+        return "calendar_review"
+    if item.get("identity_review_required") or invalid_detail_identity(item):
+        return "identity_review"
+    return None
+
+
 def detail_window(db, item, at, subscriptions, force):
     """Use the same eligibility rules immediately before dispatch and at receipt."""
     from .collection_evidence import schedule_at
     from .observation_jobs import applicable_subscription_intervals, slot_floor
 
-    if (not item or item.get("calendar_review_required") or item.get("identity_review_required")
-            or not item.get("detail_url") or invalid_detail_identity(item)):
+    if not item or review_job(item) or not item.get("detail_url"):
         return None
     local = at.astimezone(IST)
     state = calendar.status(item, at)

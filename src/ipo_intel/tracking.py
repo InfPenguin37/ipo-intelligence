@@ -14,7 +14,7 @@ from .collection_evidence import (accept_confirmation, checkpoint_inputs,
                                   evidence_batch, forecast_exclusion, freeze_decision)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import canonical_issue, issue_aliases, log, preserve_calendar_baseline, settlement_candidates, stamp, tracked_issue, tracked_issues
+from .operations import canonical_issue, issue_aliases, log, preserve_calendar_baseline, review_job, settlement_candidates, stamp, tracked_issue, tracked_issues
 from .outcomes import benchmark, opening_gain, price
 
 def migrate_ledger(db, path, origin="legacy"):
@@ -42,8 +42,8 @@ def record_outcome(db, row, instant, correct=False):
     item = tracked_issue(db, row["issue_id"], instant)
     if not item:
         raise ValueError(f"Unknown or unresolved issue {row['issue_id']}")
-    if item.get("calendar_review_required"):
-        raise ValueError("Calendar conflict requires review before settlement")
+    if review_job(item):
+        raise ValueError("IPO identity or calendar conflict requires review before settlement")
     key = item["issue_id"]
     source = row.get("outcome_source", "").strip()
     listing = date.fromisoformat(row["listing_date"])

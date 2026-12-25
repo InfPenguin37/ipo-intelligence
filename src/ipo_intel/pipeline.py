@@ -113,7 +113,7 @@ def _live_selection(db, name, issue):
         issue = next(iter(matches.values()))
 
     current = issue or {}
-    if (operations.invalid_detail_identity(current) or current.get("calendar_review_required") or current.get("identity_review_required")
+    if (operations.review_job(current)
             or current.get("issue_id") in disputed or (disputed and not selected)):
         return issue, False, "Live collection is paused while the IPO is under review."
     if len(candidates) > 1:

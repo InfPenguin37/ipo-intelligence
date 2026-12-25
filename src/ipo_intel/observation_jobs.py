@@ -9,7 +9,7 @@ from .collection_evidence import applicable_decision, checkpoint_inputs, forecas
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import (CORE_FINANCIALS, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
-                         provisional_issues, refresh_details, settlement_at, stamp, subscription_readings, tracked_issues)
+                         provisional_issues, refresh_details, review_job, settlement_at, stamp, subscription_readings, tracked_issues)
 
 
 def missed_windows(attempts, windows):
@@ -109,8 +109,8 @@ def plan_jobs(db, at):
         key = item["issue_id"]
         status = calendar.status(item, at)
         listing = item.get("listing_date")
-        if item.get("calendar_review_required"):
-            add("calendar_review", key, "pending", ", ".join(item["review_reasons"]))
+        if review := review_job(item):
+            add(review, key, "pending", ", ".join(item.get("review_reasons", ["identity_review_required"])))
             continue
         settled = outcome_as_of(db, key, at)
         if not settled and listing and day >= listing and status not in ("withdrawn", "postponed", "suspended"):
@@ -269,7 +269,7 @@ def expectation_evidence(db, item, at):
 
 
 def issue_expectations(db, item, at):
-    if item.get("calendar_review_required"):
+    if review_job(item):
         return iter(())
     revisions, schedules = expectation_evidence(db, item, at)
     return derive_expectations(item, revisions, schedules, at)
@@ -334,7 +334,7 @@ def reconcile_expectations(db, at):
     try:
         applicable = set()
         for item in tracked_issues(db, at):
-            if item.get("calendar_review_required"):
+            if review_job(item):
                 continue
             revisions, schedules = expectation_evidence(db, item, at)
             db.executemany("INSERT OR IGNORE INTO opportunity_transitions VALUES (?,?,?,?,?,?,?,?)",
@@ -471,8 +471,8 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
     unresolved = []
     for key, item in items.items():
         lifecycle = calendar.status(item, at)
-        if item.get("calendar_review_required"):
-            unresolved.append(dict(issue_id=key, reason="calendar_review_required"))
+        if review_job(item):
+            unresolved.append(dict(issue_id=key, reason=review_job(item) + "_required"))
             continue
         if lifecycle in ("suspended", "withdrawn", "postponed"):
             unresolved.append(dict(issue_id=key, reason=f"issue_{lifecycle}"))

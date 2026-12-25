@@ -6,7 +6,7 @@ import math
 
 from .checkpoints import available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
 from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features
-from .operations import canonical_issue, issue_aliases, save_subscription, stamp, tracked_issue, tracked_issues
+from .operations import canonical_issue, issue_aliases, review_job, save_subscription, stamp, tracked_issue, tracked_issues
 
 
 def add_record(db, kind, record, at):
@@ -100,7 +100,7 @@ def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
     item = tracked_issue(db, record.get("issue_id"), at)
     times = documented_times(record)
     checkpoint = record.get("checkpoint")
-    if not item or item.get("calendar_review_required") or not times or times[1] > at or not item.get("listing_date"):
+    if not item or review_job(item) or not times or times[1] > at or not item.get("listing_date"):
         raise ValueError("Confirmation requires a known issue and sourced publication and observation times")
     schedule = schedule_at(db, item["issue_id"], at)
     if not schedule or item.get("source_status") in ("listed", "withdrawn", "postponed", "suspended"):
@@ -231,7 +231,7 @@ def select_schedule(schedules, at):
 
 
 def checkpoint_inputs(db, item, checkpoint, at):
-    if item.get("calendar_review_required") or item.get("source_status") in ("withdrawn", "postponed", "suspended", "listed"):
+    if review_job(item) or item.get("source_status") in ("withdrawn", "postponed", "suspended", "listed"):
         return None, {}, "Issue unavailable"
     schedule = schedule_at(db, item["issue_id"], at)
     if not schedule or not item.get("listing_date"):

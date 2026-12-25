@@ -1289,13 +1289,14 @@ def test_checkpoint_inputs_do_not_use_future_alias_approval(db):
 
     candidate = operations.calendar.identity(FALLBACK)
     closure_refresh(db, 0, ITEM, FALLBACK)
-    at = AT + timedelta(minutes=1)
+    at = closure_refresh(db, 10, ITEM)
     db.execute("UPDATE collection_evidence SET issue_id=? WHERE kind='observation'", (candidate,))
 
     def inputs():
         return checkpoint_inputs(db, operations.tracked_issue(db, KEY, at), "final_subscription", at)
 
     before = inputs()
+    assert before[2] == "Awaiting independently sourced offer terms"
     operations.resolve_identity(db, candidate, KEY, "notice", "Same", at + timedelta(minutes=2))
     assert inputs() == before
 
@@ -1366,3 +1367,51 @@ def test_pipeline_discards_live_data_if_review_opens_during_fetch(db, monkeypatc
     snap = pipeline.collect("Company", scrape=True)
     assert snap.get("sub_retail") is None
     assert any("review" in message for message in snap.warnings)
+
+
+def test_identity_review_pauses_only_affected_issue_across_consumers(db):
+    from ipo_intel.collection_evidence import checkpoint_inputs
+    from ipo_intel.observation_jobs import coverage_report
+
+    other = dict(ITEM, name="Second", source_id="43", detail_url="https://www.chittorgarh.com/ipo/second/43/")
+    at = closure_refresh(db, 10, FALLBACK, other)
+    item = operations.tracked_issue(db, KEY, at)
+    assert item["visible"] and item["identity_review_required"]
+    plan = plan_jobs(db, at)
+    assert {job["job"] for job in plan if job["issue_id"] == KEY} == {"identity_review"}
+    assert any(job["job"] == "financials" and job["issue_id"] == "chittorgarh:43" for job in plan)
+    assert not checkpoint_inputs(db, item, "final_subscription", at)[0]
+    assert not coverage_report(db, at)["opportunities"]
+    with pytest.raises(ValueError, match="review"):
+        tracking.record_outcome(db, dict(issue_id=KEY), at)
+    calls = []
+
+    class Source:
+        def fetch(self, name, url):
+            calls.append(name)
+            return {"pe": 12}
+
+    assert operations.refresh_details(db, False, Source(), at) == {"chittorgarh:43": "ok"}
+    assert calls == ["Second"]
+
+
+def test_subscription_receipt_rejects_amended_close(db, monkeypatch):
+    from ipo_intel.collection_evidence import schedule_at
+
+    extend_session(db)
+    now = AT + timedelta(minutes=5)
+    monkeypatch.setattr(operations.calendar, "now", lambda: now)
+
+    class Source:
+        def fetch(self, name, url):
+            nonlocal now
+            assert not db.in_transaction
+            revised = schedule_at(db, KEY, now)
+            revised.update(revision="early-close", observed_at=now.isoformat(), published_at=now.isoformat())
+            revised["session_closes"][-1] = (AT + timedelta(minutes=8)).isoformat()
+            import_evidence(db, dict(schema_version=1, schedules=[revised]), now)
+            now += timedelta(minutes=5)
+            return {"sub_retail": 10}
+
+    assert operations.refresh_details(db, True, Source(), issue_ids={KEY})[KEY] != "ok"
+    assert not list(operations.subscription_readings(db))

@@ -9,7 +9,7 @@ from streamlit.errors import StreamlitSecretNotFoundError
 
 from ipo_intel import pipeline, tracking
 from ipo_intel.store import Store
-from ipo_intel.operations import refresh_calendar
+from ipo_intel.operations import refresh_calendar, review_job
 from ipo_intel.config import scrapers_enabled
 from ipo_intel.forecast_ledger import (
     DISPLAY_COLUMNS,
@@ -203,8 +203,8 @@ if live_fetch_enabled:
                               format_func=labels.__getitem__,
                               placeholder="Search active and upcoming mainboard IPOs")
         selected_issue = options.get(choice)
-        if selected_issue and selected_issue.get("calendar_review_required"):
-            st.warning("Calendar evidence is under review. Showing the last trusted information. "
+        if selected_issue and review_job(selected_issue):
+            st.warning("IPO identity or calendar evidence is under review. Showing the last trusted information. "
                        "Live retrieval for this IPO is paused.")
         st.dataframe(pd.DataFrame([{"Mainboard IPO": i["name"], "Status": i["status"].title(),
                                     "Opens": i.get("opening_date"), "Closes": i.get("closing_date"),

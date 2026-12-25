@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+Following `742db56`, one shared review guard now pauses collection, checkpoints, planning and settlement for the affected identity while a second IPO continues. A simulated amendment during collection also rejects a now-late subscription. All 273 tests passed in 14.78s. Verify historical schema compatibility and record evidence before handoff.
+
 After `3109628`, A54 — six red cases now pass. Before and after provider requests the runner validates identity, current source and eligible interval. Direct subscription collection now honors documented closes. Interactive provider calls discard results on selection changes. Full Conda suite passed 271 tests in 14.90s. Next check review consistency across planner, UI, evidence and settlement.
 
 After `ae80f5a`, A03/A17/A48/A51 — three failures reproduced. Planning now normalizes dated attempts and uses accepted discovery, checkpoint inputs filter aliases by cutoff, earlier stored baselines survive partial observations, and settlement visibility follows verification time. All 265 tests passed in 15.24s. Next validate detail requests at dispatch and receipt.
