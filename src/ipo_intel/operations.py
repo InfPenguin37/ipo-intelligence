@@ -632,7 +632,7 @@ def merged_calendar_history(entries):
         if row.get("listing_date"):
             listing, authority = row["listing_date"], row.get("calendar_authority")
         elif listing and row.get("source_status") != "historical_unresolved":
-            row.update(listing_date=listing, calendar_authority=authority)
+            row.update(listing_date=listing, listing_date_authority=authority)
         history.append((when, row))
     return history
 
@@ -742,13 +742,16 @@ def provisional_issues(db, at):
     return [candidates[key] for key in sorted(candidates)]
 
 
+def calendar_refresh_deadline(at):
+    local = at.astimezone(IST)
+    deadline = local.replace(hour=7, minute=0, second=0, microsecond=0)
+    return deadline if local >= deadline else deadline - timedelta(days=1)
+
+
 def refresh_calendar(db, force=False, fetcher=None, instant=None):
     fixed_time = instant is not None
     instant = instant or calendar.now()
-    local = instant.astimezone(IST)
-    due = local.replace(hour=7, minute=0, second=0, microsecond=0)
-    if local < due:
-        due -= timedelta(days=1)
+    due = calendar_refresh_deadline(instant)
     attempts = dated_attempts(db, "calendar", "", instant)
     last = next(((when, source) for when, success, message, source in reversed(attempts)
                  if success and not message), None)
@@ -764,7 +767,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
         state = "stale"
     if not config.scrapers_enabled():
         state = "disabled"
-    elif retry and (force or failed or partial or not last or datetime.fromisoformat(last[0]) < due):
+    elif retry and (force or not last or datetime.fromisoformat(last[0]) < due):
         fetcher = fetcher or ChittorgarhFetcher()
         try:
             visible = fetcher.fetch_active_ipo_schedule()
@@ -926,16 +929,18 @@ CORE_FINANCIALS = {"latest_total_income_cr", "latest_annual_pat_cr", "latest_net
 
 def financial_revision_at(db, issue_id, at):
     """Return the latest substantive set of issuer terms observed in the feed."""
-    previous = None
+    previous = {}
     revision = None
     relevant = ("detail_url", "issue_size_cr", "price_band_low", "price_band_high", "ofs_share")
     for observed, row in canonical_calendar_history(db, issue_id, at):
         if row.get("source_status") == "historical_unresolved":
             continue
-        fingerprint = tuple(row.get(field) for field in relevant)
-        if fingerprint != previous:
+        if row.get("calendar_authority") != "accepted":
+            continue
+        terms = {field: row[field] for field in relevant if row.get(field) is not None}
+        if any(previous.get(field) != value for field, value in terms.items()):
             revision = observed
-            previous = fingerprint
+            previous.update(terms)
     return revision
 
 

@@ -1152,8 +1152,8 @@ def test_provider_alias_compared_to_canonical_history(db):
 
 def test_missing_date_does_not_promote_legacy_authority(db):
     at = closure_refresh(db, 10, dict(ITEM, listing_date=None))
-    assert operations.tracked_issue(db, KEY, at)["calendar_authority"] == "dated_legacy"
-    assert operations.canonical_calendar_history(db, KEY, at)[-1][1]["calendar_authority"] == "dated_legacy"
+    assert operations.tracked_issue(db, KEY, at)["listing_date_authority"] == "dated_legacy"
+    assert operations.canonical_calendar_history(db, KEY, at)[-1][1]["listing_date_authority"] == "dated_legacy"
 
 
 def test_ambiguous_live_name_cannot_bypass_review(db, monkeypatch):
@@ -1777,3 +1777,26 @@ def test_invalid_official_forecast_never_counts_or_blocks_as_fulfilled(db, monke
     assert coverage_report(db, at)["evaluation_counts"]["forecasts"] == 0
     assert tracking.record_predictions(db, cp, at)[KEY] == "Earlier forecast requires schedule review"
     assert db.execute("SELECT payload FROM predictions").fetchall() == [(raw,)]
+
+
+def test_financial_refresh_ignores_cosmetic_and_missing_terms(db):
+    closure_refresh(db, 0, ITEM)
+    db.execute("INSERT INTO financial_snapshots VALUES (?,?,?,?)",
+               (KEY, operations.stamp(AT), ITEM["detail_url"],
+                json.dumps(dict.fromkeys(operations.CORE_FINANCIALS, 1))))
+    at = closure_refresh(db, 10, dict(ITEM, name="Company Ltd", issue_size_cr=None))
+    assert operations.financial_refresh_window(db, operations.tracked_issue(db, KEY, at), at) is None
+    at = closure_refresh(db, 20, dict(ITEM, issue_size_cr=410, listing_date=None))
+    assert operations.financial_refresh_window(db, operations.tracked_issue(db, KEY, at), at) == at
+
+
+def test_calendar_planner_uses_complete_daily_refresh_through_partial(db):
+    closure_refresh(db, 0, ITEM)
+    at = AT + timedelta(minutes=10)
+    feed = ClosureFeed()
+    feed.rows, feed.calendar_warning = [], "Adjacent year unavailable"
+    assert operations.refresh_calendar(db, True, feed, at)["state"] == "partial"
+    assert plan_jobs(db, at)[0]["status"] == "done"
+    before_due = AT.replace(hour=1, minute=29) + timedelta(days=1)
+    assert plan_jobs(db, before_due)[0]["status"] == "done"
+    assert plan_jobs(db, before_due + timedelta(minutes=1))[0]["status"] == "due"

@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+Section 3 C10 — planner and calendar refresh share the 07:00 IST deadline and preserve an in-window complete refresh through later partial results. Financial demand distinguishes accepted material terms from missing fields and cosmetic revisions. Added two regressions. Full suite passed 323 tests. Next C11 quality reporting.
+
 **Section 2 completed locally through `465f19b` on `review/phase-2-handoff`.** Twelve eligibility and accounting criteria have local evidence in the [acceptance register](03B-acceptance.md). No independent sign-off, PR update, merge or activation. ML remains deferred. No real training data or models were used. See the [operating notes](../FORECAST_HISTORY.md) for the additive evidence table and coverage definitions.
 
 **Next for Sol after owner authorization is Section 3, [C10–C12 collection quality and imports](03B-closure-03-quality.md).** Read the [master roadmap](README.md) and [closure order](03B-closure.md). Seven primary criteria remain in this section, A18, A19, A21–A24 and A55. Start with tests for entirely missed slots in the summary, per-field observation time, unattempted financial opportunities and calendar freshness. Then handle mixed CSV/JSON batches, rollback, deduplicated conflicts and closing the matching review after correction. Use separate commits and update this file after each section. Recheck the register before C13–C17 validation and recovery, followed by C18–C19 documentation and evidence. Stop for A34 and A35 before 3C.

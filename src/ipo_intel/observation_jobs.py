@@ -8,7 +8,7 @@ from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpo
 from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
+from .operations import (CORE_FINANCIALS, calendar_refresh_deadline, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
                          provisional_issues, refresh_details, review_job, settlement_at, stamp, subscription_readings, tracked_issues)
 
 
@@ -66,9 +66,7 @@ def plan_jobs(db, at):
     local = at.astimezone(calendar.IST)
     day = local.date().isoformat()
     day_start = local.replace(hour=0, minute=0, second=0, microsecond=0)
-    calendar_window = day_start + timedelta(hours=7)
-    if calendar_window > local:
-        calendar_window -= timedelta(days=1)
+    calendar_window = calendar_refresh_deadline(at)
     slot = slot_floor(local)
     out = []
 
@@ -102,7 +100,11 @@ def plan_jobs(db, at):
         earlier.append((window, window + DAY))
         window -= DAY
     missed = missed_windows(calendar_log, earlier)
-    state, reason = job_state(latest("calendar", ""), calendar_window, at, missed)
+    calendar_attempt = latest("calendar", "")
+    full = next((row for row in reversed(calendar_log) if row[1] and not row[2]), None)
+    if full and instant(full[0]) >= calendar_window:
+        calendar_attempt = full
+    state, reason = job_state(calendar_attempt, calendar_window, at, missed)
     add("calendar", "", state, reason, calendar_window, missed=missed)
     add("market", "", "skipped", "No approved timestamped market source configured")
     for item in tracked_issues(db, at):
@@ -206,7 +208,7 @@ def retrospective_dispute(job, event, portions, schedules, at):
 
 
 def listing_date_supported(item, schedule, listing_date):
-    return item.get("calendar_authority") == "accepted" or (
+    return item.get("listing_date_authority", item.get("calendar_authority")) == "accepted" or (
         listing_date and schedule.get("listing_date") == listing_date
     )
 
