@@ -1415,3 +1415,41 @@ def test_subscription_receipt_rejects_amended_close(db, monkeypatch):
 
     assert operations.refresh_details(db, True, Source(), issue_ids={KEY})[KEY] != "ok"
     assert not list(operations.subscription_readings(db))
+
+
+def test_historical_reports_ignore_future_only_outcomes_and_offset_changes(db):
+    from ipo_intel.history_view import build_view
+    from ipo_intel.observation_jobs import coverage_report
+
+    closure_refresh(db, 0, ITEM)
+    before = build_view(db, AT)
+    at = AT + timedelta(days=6)
+    outcome = dict(issue_id=KEY, listing_date=ITEM["listing_date"], final_issue_price=98,
+                   nse_open=120, outcome_source="NSE")
+    tracking.record_outcome(db, outcome, at)
+    assert build_view(db, AT) == before
+    current = build_view(db, at)
+    assert current["rows"][0]["listing_open_price"] == 120
+    tracking.record_outcome(db, dict(outcome, nse_open=124), at + timedelta(minutes=2), correct=True)
+    db.execute("UPDATE listing_outcomes SET verified_at=? WHERE revision=2",
+               ((at + timedelta(minutes=2)).astimezone(timezone(timedelta(hours=-4))).isoformat(),))
+    db.execute("UPDATE ipos SET data=? WHERE id=?", (json.dumps(dict(ITEM, name="Later rename")), KEY))
+    assert build_view(db, at) == current
+    assert coverage_report(db, at)["outcomes"][0]["revision"] == 1
+
+
+def test_pre_upgrade_read_only_evaluation_does_not_require_hold_table(db):
+    closure_refresh(db, 0, ITEM)
+    db.execute("DROP TABLE alias_calendar_holds")
+    db.execute("PRAGMA query_only=ON")
+    assert tracking.evaluate(db, as_of=AT)["records"] == []
+
+
+def test_microsecond_boundary_excludes_future_financial_and_calendar_rows(db):
+    baseline = operations.tracked_issue(db, KEY, AT)
+    future = AT + timedelta(microseconds=1)
+    operations.save_calendar_observation(db, KEY, future, "fixture", json.dumps(NEW_DATE), "partial")
+    db.execute("INSERT INTO financial_snapshots VALUES (?,?,?,?)",
+               (KEY, operations.stamp(future), ITEM["detail_url"], json.dumps(dict.fromkeys(operations.CORE_FINANCIALS, 5))))
+    assert operations.tracked_issue(db, KEY, AT) == baseline
+    assert operations.financial_refresh_window(db, baseline, AT) is not None

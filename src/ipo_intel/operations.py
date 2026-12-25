@@ -396,13 +396,13 @@ def settlement_candidates(db, key, at):
     aliases = issue_aliases(db, key, at)
     rows = []
     for alias in aliases:
-        row = db.execute("""SELECT verified_at,listing_date,revision,listing_open_exchange,
-                                   final_issue_price,listing_open_price,evidence
-                            FROM listing_outcomes WHERE issue_id=? AND verified_at<=?
-                            ORDER BY verified_at DESC,revision DESC LIMIT 1""",
-                         (alias, stamp(at))).fetchone()
-        if row:
-            rows.append(row)
+        revisions = db.execute("""SELECT verified_at,listing_date,revision,listing_open_exchange,
+                                  final_issue_price,listing_open_price,evidence
+                                  FROM listing_outcomes WHERE issue_id=?""", (alias,))
+        latest = max(((when, row[2], row) for row in revisions
+                      if (when := parse_time(row[0])) and when <= at), default=None)
+        if latest:
+            rows.append(latest[2])
     suppressed = set()
     remaining = [row[2] for row in rows]
     while remaining:
@@ -421,7 +421,7 @@ def settlement_at(db, key, at):
         return None, "conflicting_alias_outcomes"
     if not candidates:
         return None, "outcome_pending"
-    return max(candidates, key=lambda row: (row[0], row[2])), "verified"
+    return max(candidates, key=lambda row: (parse_time(row[0]), row[2])), "verified"
 
 
 def _stored_issues(db):
@@ -433,11 +433,24 @@ def issues(db, at=None):
     return [item for item in tracked_issues(db, at) if item["visible"]]
 
 
+def legacy_projection(db, key):
+    """A stored projection predating every source observation is a dated legacy fact."""
+    row = db.execute("""SELECT observed_at,data FROM ipos WHERE id=?
+                        AND NOT EXISTS (SELECT 1 FROM calendar_baselines WHERE issue_id=ipos.id)""",
+                     (key,)).fetchone()
+    if not row or not (when := parse_time(row[0])):
+        return None
+    # SQLite julianday rounds to milliseconds. Compare exact instants here.
+    for (observed,) in db.execute("SELECT observed_at FROM calendar_observations WHERE issue_id=?", (key,)):
+        prior = parse_time(observed)
+        if not prior or prior <= when:
+            return None
+    return row
+
+
 def preserve_calendar_baseline(db, key):
-    db.execute("""INSERT OR IGNORE INTO calendar_baselines
-        SELECT id,observed_at,data FROM ipos WHERE id=?
-          AND NOT EXISTS (SELECT 1 FROM calendar_observations o WHERE o.issue_id=ipos.id
-                          AND julianday(o.observed_at)<=julianday(ipos.observed_at))""", (key,))
+    if row := legacy_projection(db, key):
+        db.execute("INSERT OR IGNORE INTO calendar_baselines VALUES (?,?,?)", (key, *row))
 
 
 def calendar_conflicts_at(db, at):
@@ -501,11 +514,14 @@ def resolve_calendar(db, key, revision, source, reason, at):
 
 def calendar_history(db, issue_id, at, *, include_authority=False):
     """Return dated accepted revisions. Legacy refresh logs establish prior authority."""
-    hold = db.execute("SELECT through_observation FROM alias_calendar_holds WHERE alias=? AND recorded_at<=?",
-                      (issue_id, stamp(at))).fetchone()
+    hold = None
+    # Read-only evaluation can be run directly on the previous schema.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='alias_calendar_holds'").fetchone():
+        hold = db.execute("SELECT through_observation FROM alias_calendar_holds WHERE alias=? AND recorded_at<=?",
+                          (issue_id, stamp(at))).fetchone()
     through = datetime.fromisoformat(hold[0]) if hold else None
     by_time = {}
-    for observed, payload, trusted in db.execute("""
+    entries = list(db.execute("""
         SELECT o.observed_at,o.data,CASE WHEN o.source='Stored calendar' THEN 0 ELSE 1 END FROM calendar_observations o
         LEFT JOIN calendar_observation_authority a USING (issue_id,observed_at,data)
         WHERE o.issue_id=? AND (
@@ -518,14 +534,13 @@ def calendar_history(db, issue_id, at, *, include_authority=False):
             ))
         )
         UNION ALL SELECT observed_at,data,0 FROM calendar_baselines WHERE issue_id=?
-        UNION ALL SELECT observed_at,data,0 FROM ipos WHERE id=?
-            AND NOT EXISTS (SELECT 1 FROM calendar_observations o WHERE o.issue_id=ipos.id
-                            AND julianday(o.observed_at)<=julianday(ipos.observed_at))
-            AND NOT EXISTS (SELECT 1 FROM calendar_baselines WHERE issue_id=ipos.id)
         UNION ALL SELECT resolved_at,evidence,1 FROM calendar_conflict_resolutions WHERE issue_id=?
-        """, (issue_id, issue_id, issue_id, issue_id)):
-        when = datetime.fromisoformat(observed)
-        if when <= at and (through is None or when > through):
+        """, (issue_id, issue_id, issue_id)))
+    if row := legacy_projection(db, issue_id):
+        entries.append((*row, 0))
+    for observed, payload, trusted in entries:
+        when = parse_time(observed)
+        if when and when <= at and (through is None or when > through):
             decoded = json.loads(payload)
             normalized = json.dumps(decoded, sort_keys=True)
             at_time = by_time.setdefault(when, {})
@@ -886,10 +901,14 @@ def financial_revision_at(db, issue_id, at):
     return revision
 
 
+def financial_snapshot_at(db, key, at):
+    candidates = db.execute("SELECT data,observed_at FROM financial_snapshots WHERE issue_id=?", (key,))
+    return max((row for row in candidates if (when := parse_time(row[1])) and when <= at),
+               key=lambda row: parse_time(row[1]), default=None)
+
+
 def financial_refresh_window(db, item, at):
-    latest = db.execute("""SELECT data, observed_at FROM financial_snapshots WHERE issue_id=? AND julianday(observed_at)<=julianday(?)
-                           ORDER BY julianday(observed_at) DESC LIMIT 1""",
-                        (item["issue_id"], stamp(at))).fetchone()
+    latest = financial_snapshot_at(db, item["issue_id"], at)
     revision = financial_revision_at(db, item["issue_id"], at)
     local = at.astimezone(IST)
     day_start = local.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -997,8 +1016,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                     if not values:
                         raise ValueError("No financial fields")
                     encoded = json.dumps(values, sort_keys=True)
-                    latest = db.execute("""SELECT data FROM financial_snapshots WHERE issue_id=?
-                        AND observed_at<=? ORDER BY observed_at DESC LIMIT 1""", (key, stamp(observed))).fetchone()
+                    latest = financial_snapshot_at(db, key, observed)
                     if not latest or latest[0] != encoded or CORE_FINANCIALS <= values.keys():
                         db.execute("INSERT OR IGNORE INTO financial_snapshots VALUES(?,?,?,?)",
                                    (key, stamp(observed), url, encoded))

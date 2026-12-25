@@ -269,3 +269,52 @@ def test_observation_query_count_scales_with_independent_issues():
     for index in range(3):
         assert statement_counts[100][index] < 12 * statement_counts[10][index]
         assert statement_counts[500][index] < 6 * statement_counts[100][index]
+
+
+@pytest.mark.parametrize("revision", ["8d30ecb", "4bf30b2", "6d2f6cd", "d9dece9", "ee2c24e", "e62e49d"])
+def test_legacy_baseline_is_preserved_through_reopen_and_amendment(tmp_path, revision, monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    path = tmp_path / "history.sqlite"
+    sql = Path(__file__).with_name("fixtures") / "observation_schemas" / f"{revision}.sql"
+    first = when(5, "09:00")
+    key = "chittorgarh:42"
+    original = dict(name="Legacy", source_id="42", opening_date="2026-04-06",
+                    closing_date="2026-04-09", listing_date="2026-04-10", exchanges="NSE")
+    baseline = (key, first.isoformat(), json.dumps(original))
+    initial = sqlite3.connect(path)
+    initial.executescript(sql.read_text())
+    initial.execute("INSERT INTO ipos(id,observed_at,data,active) VALUES (?,?,?,1)", baseline)
+    initial.commit()
+    initial.close()
+
+    class Source:
+        def fetch_active_ipo_schedule(self):
+            return [dict(original, listing_date="2026-04-13")]
+
+    db = Store(path).con
+    before = operations.tracked_issue(db, key, first)
+    assert before["calendar_authority"] == "dated_legacy"
+    db.execute("""CREATE TEMP TRIGGER interrupt BEFORE INSERT ON calendar_baselines
+                  BEGIN SELECT RAISE(ABORT, 'baseline interrupted'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match="baseline interrupted"):
+        operations.refresh_calendar(db, True, Source(), when(5, "10:00"))
+    assert operations.tracked_issue(db, key, first) == before
+    assert not db.execute("SELECT * FROM refresh_log").fetchall()
+    db.close()
+    db = Store(path).con
+    operations.refresh_calendar(db, True, Source(), when(5, "10:00"))
+    review, = operations.calendar_review(db, when(5, "10:01"))
+    with db:
+        operations.resolve_calendar(db, key, review["revision"], "notice", "Revised date", when(5, "10:02"))
+    operations.refresh_calendar(db, True, Source(), when(5, "10:10"))
+    db.close()
+    db = Store(path).con
+    assert db.execute("SELECT * FROM calendar_baselines").fetchall() == [baseline]
+    assert operations.tracked_issue(db, key, first) == before
+    assert operations.tracked_issue(db, key, when(5, "10:01"))["calendar_review_required"]
+    assert operations.tracked_issue(db, key, when(5, "10:11"))["listing_date"] == "2026-04-13"
+    assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    assert not db.execute("PRAGMA foreign_key_check").fetchall()
+    db.close()

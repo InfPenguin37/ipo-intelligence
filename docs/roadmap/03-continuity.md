@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+After `60de564`, A03/A17/A51 — exact offset-aware cutoffs for financial, calendar and settlement history, read compatibility before the hold table exists, and cutoff-specific issuer details. Three red tests passed after correction. All six original schema fixtures passed baseline interruption, retry, amendment and repeated reopen checks. Full Conda suite passed 282 tests in 14.98s.
+
 Following `742db56`, one shared review guard now pauses collection, checkpoints, planning and settlement for the affected identity while a second IPO continues. A simulated amendment during collection also rejects a now-late subscription. All 273 tests passed in 14.78s. Verify historical schema compatibility and record evidence before handoff.
 
 After `3109628`, A54 — six red cases now pass. Before and after provider requests the runner validates identity, current source and eligible interval. Direct subscription collection now honors documented closes. Interactive provider calls discard results on selection changes. Full Conda suite passed 271 tests in 14.90s. Next check review consistency across planner, UI, evidence and settlement.

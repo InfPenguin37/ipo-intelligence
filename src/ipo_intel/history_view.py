@@ -12,8 +12,9 @@ import sqlite3
 import pandas as pd
 
 from . import calendar, config
+from .checkpoints import instant
 from .history_audit import FEATURES, history_frame, issuer_key, listing_day, table_columns
-from .operations import canonical_issue, settlement_at
+from .operations import canonical_issue, review_job, settlement_at, tracked_issues
 from .outcomes import EVIDENCE, benchmark, price, verified_history
 
 
@@ -24,29 +25,44 @@ def operational_rows(db, as_of=None, exclusions=None):
         return []
     if table_columns(db, "outcome_supersessions"):
         at = as_of or calendar.now()
-        keys = {canonical_issue(db, key, at) for (key,) in db.execute(
-            "SELECT DISTINCT issue_id FROM listing_outcomes WHERE issue_id IS NOT NULL"
-        )}
+        keys = {canonical_issue(db, key, at) for key, verified in db.execute(
+            "SELECT issue_id,verified_at FROM listing_outcomes WHERE issue_id IS NOT NULL"
+        ) if (when := instant(verified)) and when <= at}
         rows = []
+        dated = None
+        if as_of is not None and table_columns(db, "calendar_baselines"):
+            dated = {item["issue_id"]: item for item in tracked_issues(db, at)}
         for key in sorted(keys):
+            if dated is not None and (key not in dated or review_job(dated[key])):
+                if exclusions is not None:
+                    exclusions.append({"issue_id": key, "reason": "unresolved_calendar_at_cutoff"})
+                continue
             selected, status = settlement_at(db, key, at)
             if not selected:
                 if exclusions is not None:
                     exclusions.append({"issue_id": key, "reason": status})
                 continue
-            rows.append(db.execute("""
+            outcome = db.execute("""
                 SELECT ?,o.revision,i.data,o.listing_date,o.source,o.verified_at,o.evidence,
                        o.listing_open_exchange,o.final_issue_price,o.listing_open_price
                 FROM listing_outcomes o LEFT JOIN ipos i ON i.id=?
                 WHERE o.revision=?
-                """, (key, key, selected[2])).fetchone())
+                """, (key, key, selected[2])).fetchone()
+            if dated is not None:
+                outcome = (*outcome[:2], json.dumps(dated[key]), *outcome[3:])
+            rows.append(outcome)
         return rows
-    return db.execute("""
+    historical = db.execute("""
         SELECT o.issue_id, o.revision, i.data, o.listing_date, o.source, o.verified_at,
                o.evidence, o.listing_open_exchange, o.final_issue_price, o.listing_open_price
         FROM listing_outcomes o LEFT JOIN ipos i ON o.issue_id = i.id
-        WHERE o.revision = (SELECT MAX(new.revision) FROM listing_outcomes new WHERE new.issue_id = o.issue_id)
-    """).fetchall()
+        ORDER BY o.revision
+    """)
+    latest = {}
+    for row in historical:
+        if as_of is None or ((when := instant(row[5])) and when <= as_of):
+            latest[row[0]] = row
+    return list(latest.values())
 
 
 def build_view(db, as_of=None):
@@ -55,6 +71,8 @@ def build_view(db, as_of=None):
     groups = defaultdict(list)
     exclusions = []
     for row in verified_history(history).to_dict("records"):
+        if as_of is not None and (not (verified := instant(row.get("outcome_verified_at"))) or verified > as_of):
+            continue
         day = listing_day(row["listing_date"])
         name = issuer_key(row["name"])
         local_id = f"history:{row['name']}"
