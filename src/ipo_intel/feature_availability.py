@@ -169,9 +169,13 @@ def historical_candidates(labels, evidence):
                               for key, counts in sorted(coverage.items())], dict(reasons)
 
 
-def retrospective_inventory(db):
+def retrospective_inventory(db, *, as_of=None):
     groups = defaultdict(Counter)
     for row in history_frame(db).to_dict("records"):
+        if as_of is not None:
+            verified = instant(row.get("outcome_verified_at"))
+            if not verified or verified > as_of:
+                continue
         day = listing_day(row["listing_date"]) or "unknown"
         tier = tier_for(feature_value("issue_size_cr", row["issue_size_cr"]))
         bucket = groups[(day[:4], tier)]
@@ -207,6 +211,8 @@ def prospective_inventory(db, labels, *, as_of=None):
             if checkpoint not in counts:
                 continue
             at = instant(raw_stamp)
+            if as_of is not None and (not at or at > as_of):
+                continue
             reported_day = listing_day(json.loads(payload).get("listing_date"))
             actual_day = actual_days.get(issue_id)
             day = actual_day or reported_day
@@ -244,7 +250,7 @@ def build_dataset(db, evidence, evidence_digest, *, as_of=None):
                 timestamp_verified_historical=dict(rows=rows, exclusions=exclusions, coverage=coverage,
                                                    evidence_rejections=rejections),
                 legacy_unverified_candidates=legacy,
-                retrospective_reported_values=retrospective_inventory(db),
+                retrospective_reported_values=retrospective_inventory(db, as_of=as_of),
                 prospective_scheduled_counts=prospective_inventory(db, labels, as_of=as_of))
 
 
