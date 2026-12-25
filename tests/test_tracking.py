@@ -28,7 +28,7 @@ def db(monkeypatch):
     earlier = dict(issue_id=KEY, source="exchange", revision="notice-1",
                    published_at="2026-12-18T00:00:00Z", observed_at="2026-12-18T01:00:00Z")
     import_evidence(con, dict(schema_version=1, schedules=[
-        dict(earlier, bid_open="2026-12-22T04:30:00Z",
+        dict(earlier, listing_date=ITEM["listing_date"], bid_open="2026-12-22T04:30:00Z",
         session_opens=["2026-12-22T04:30:00Z", "2026-12-23T04:30:00Z", "2026-12-24T04:30:00Z"], session_closes=[
             "2026-12-22T11:30:00Z", "2026-12-23T11:30:00Z", AT.isoformat(),
         ]),
@@ -174,7 +174,7 @@ def test_observation_runner_and_evidence_export(db, monkeypatch):
                    published_at="2026-12-20T00:00:00Z", observed_at="2026-12-20T01:00:00Z")
     close = AT + timedelta(hours=4)
     import_evidence(db, dict(schema_version=1, schedules=[dict(
-        earlier, bid_open="2026-12-22T04:30:00Z",
+        earlier, listing_date=ITEM["listing_date"], bid_open="2026-12-22T04:30:00Z",
         session_opens=["2026-12-22T04:30:00Z", "2026-12-23T04:30:00Z", "2026-12-24T04:30:00Z"],
         session_closes=["2026-12-22T11:30:00Z", "2026-12-23T11:30:00Z", close.isoformat()],
     )]), AT)
@@ -335,7 +335,7 @@ def test_reconciliation_counts_missed_windows_and_no_model(db, monkeypatch):
 
     amended_close = AT + timedelta(hours=5)
     import_evidence(db, dict(schema_version=1, schedules=[dict(
-        issue_id=KEY, source="exchange", revision="extended",
+        issue_id=KEY, source="exchange", revision="extended", listing_date=ITEM["listing_date"],
         published_at=AT.isoformat(), observed_at=AT.isoformat(),
         bid_open="2026-12-22T04:30:00Z",
         session_opens=["2026-12-22T04:30:00Z", "2026-12-23T04:30:00Z", "2026-12-24T04:30:00Z"],
@@ -978,3 +978,63 @@ def test_artifact_issuance_has_independent_denominator(db, monkeypatch):
     assert tracking.record_predictions(db, cp, AT)[KEY] == "Recorded"
     summary = tracking.evaluate(db, as_of=AT)["summary"][0]
     assert summary["eligible"] == 1 and summary["forecast_coverage"] == 1
+
+
+def test_retrospective_schedule_dispute_preserves_previous_as_of(db):
+    from ipo_intel.collection_evidence import schedule_at
+    from ipo_intel.observation_jobs import coverage_report
+
+    schedule = schedule_at(db, KEY, AT)
+    schedule.update(revision="extended", published_at=AT.isoformat(), observed_at=AT.isoformat())
+    schedule["session_closes"][-1] = (AT + timedelta(hours=2)).isoformat()
+    import_evidence(db, dict(schema_version=1, schedules=[schedule]), AT)
+    before = AT + timedelta(hours=3)
+    original = coverage_report(db, before)
+    assert original["opportunity_counts"]["subscriptions"]["eligible"] == 4
+    after = before + timedelta(minutes=1)
+    correction = dict(schedule, revision="retrospective", corrects_revision="extended",
+                      effective_at=(AT + timedelta(hours=1)).isoformat(),
+                      published_at=after.isoformat(), observed_at=after.isoformat())
+    correction["session_closes"] = [*schedule["session_closes"][:-1],
+                                     (AT + timedelta(hours=1)).isoformat()]
+    import_evidence(db, dict(schema_version=1, schedules=[correction]), after)
+    revised = coverage_report(db, after)
+    assert revised["opportunity_counts"]["subscriptions"]["eligible"] == 2
+    assert revised["opportunity_counts"]["subscriptions"]["disputed"] == 2
+    assert coverage_report(db, before) == original
+
+
+def test_dated_legacy_listing_requires_corroborating_evidence(db, monkeypatch):
+    from ipo_intel.collection_evidence import schedule_at
+    from ipo_intel.observation_jobs import coverage_report
+
+    schedule = schedule_at(db, KEY, AT)
+    schedule.pop("listing_date")
+    schedule.update(revision="no-listing-date", published_at=AT.isoformat(), observed_at=AT.isoformat())
+    import_evidence(db, dict(schema_version=1, schedules=[schedule]), AT)
+    assert operations.tracked_issue(db, KEY, AT)["listing_date"] == ITEM["listing_date"]
+    original = coverage_report(db, AT)
+    assert original["opportunities"][0]["basis"] == "unverified_legacy"
+    assert original["opportunity_counts"]["final_subscription"]["coverage"] is None
+    monkeypatch.setattr(tracking, "load_models", lambda: None)
+    assert tracking.record_predictions(db, "final_subscription", AT)[KEY] == "Listing date evidence requires corroboration"
+    feed = ClosureFeed()
+    feed.rows = [ITEM]
+    later = AT + timedelta(hours=1)
+    operations.refresh_calendar(db, fetcher=feed, instant=later)
+    assert coverage_report(db, AT) == original
+    assert coverage_report(db, later)["opportunity_counts"]["final_subscription"]["eligible"] == 1
+
+
+def test_legacy_identity_cycle_enters_review_without_crashing(db):
+    alias = "chittorgarh:567"
+    db.execute("INSERT INTO ipos VALUES (?,?,?,0)", (alias, json.dumps(dict(ITEM, source_id="567")),
+                                                     operations.stamp(AT)))
+    for first, second in ((alias, KEY), (KEY, alias)):
+        db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
+                   (first, second, operations.stamp(AT), "legacy", "Imported mapping"))
+    assert {row["issue_id"] for row in operations.identity_review(db) if row["status"] == "pending"} == {KEY, alias}
+    assert not operations.tracked_issues(db, AT)
+    operations.resolve_identity(db, alias, alias, "notice", "Reviewed separate identity", AT + timedelta(minutes=1))
+    assert operations.canonical_issue(db, alias) == alias
+    assert db.execute("SELECT COUNT(*) FROM identity_resolutions").fetchone()[0] == 2

@@ -181,7 +181,22 @@ def retrospective_inventory(db):
     return [dict(year=key[0], reported_tier=key[1], **counts) for key, counts in sorted(groups.items())]
 
 
-def prospective_inventory(db, labels):
+def prospective_inventory(db, labels, *, as_of=None):
+    if table_columns(db, "artifact_availability_evidence"):
+        from .tracking import evaluate
+
+        result = {}
+        for checkpoint in CHECKPOINTS:
+            report = evaluate(db, checkpoint, as_of=as_of)
+            counts = Counter(
+                "prelisting_with_verified_label" if row["status"] == "verified" else "pending_label"
+                for row in report["records"]
+            )
+            for reason, count in report["exclusions"].items():
+                counts[f"excluded_{reason}"] += count
+            result[checkpoint] = dict(counts)
+        return result
+
     actual_days = {row["issue_id"]: row["listing_date"] for row in labels}
     fields = {"issue_id", "origin", "checkpoint", "forecasted_at", "payload"}
     counts = {checkpoint: Counter() for checkpoint in CHECKPOINTS}
@@ -210,6 +225,13 @@ def build_dataset(db, evidence, evidence_digest, *, as_of=None):
         records = evidence.get(key, [])
         if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
             raise ValueError(f"Evidence {key} must be an array of objects")
+    if "as_of" in evidence:
+        evidence_at = instant(evidence["as_of"])
+        if evidence_at is None:
+            raise ValueError("Evidence as_of must be an offset-aware instant")
+        if as_of and evidence_at > as_of:
+            raise ValueError("Evidence export is newer than the requested cutoff")
+        as_of = as_of or evidence_at
     view = build_view(db, as_of=as_of)
     labels = view["rows"]
     rows, exclusions, coverage, rejections = historical_candidates(labels, evidence)
@@ -223,7 +245,7 @@ def build_dataset(db, evidence, evidence_digest, *, as_of=None):
                                                    evidence_rejections=rejections),
                 legacy_unverified_candidates=legacy,
                 retrospective_reported_values=retrospective_inventory(db),
-                prospective_scheduled_counts=prospective_inventory(db, labels))
+                prospective_scheduled_counts=prospective_inventory(db, labels, as_of=as_of))
 
 
 def main(argv=None):

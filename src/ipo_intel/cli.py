@@ -203,7 +203,13 @@ def _cmd_observation_read(a):
         store = Store.read_snapshot(config.DB_PATH)
         db = store.con
         if a.cmd == "identity-review":
-            print(json.dumps(identity_review(db), indent=2, sort_keys=True))
+            at = instant(a.as_of) if a.as_of else calendar.now()
+            if at is None:
+                raise ValueError("--as-of requires an offset-aware timestamp")
+            rows = [row for row in identity_review(db, at)
+                    if (not a.status or row["status"] == a.status)
+                    and (not a.issue or row["issue_id"] == a.issue)]
+            print(json.dumps(rows, indent=2, sort_keys=True))
         elif a.cmd == "calendar-review":
             at = instant(a.as_of) if a.as_of else calendar.now()
             if at is None:
@@ -292,7 +298,11 @@ def main(argv=None) -> int:
     observations = sub.add_parser("observe", help="run a single local observation cycle")
     observations.add_argument("--dry-run", action="store_true", help="show due work without writes or network")
     observations.set_defaults(fn=lambda a: _cmd_observation_read(a) if a.dry_run else _cmd_local(a))
-    sub.add_parser("identity-review").set_defaults(fn=_cmd_observation_read)
+    identity_cases = sub.add_parser("identity-review")
+    identity_cases.add_argument("--as-of")
+    identity_cases.add_argument("--status", choices=["pending", "resolved"])
+    identity_cases.add_argument("--issue")
+    identity_cases.set_defaults(fn=_cmd_observation_read)
     calendar_cases = sub.add_parser("calendar-review")
     calendar_cases.add_argument("--as-of")
     calendar_cases.set_defaults(fn=_cmd_observation_read)

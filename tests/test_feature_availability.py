@@ -80,5 +80,5 @@ def test_inventory_separates_unverified_history_and_manual_predictions():
         report = build_dataset(db, {"schema_version": 1}, "digest")
     assert report["verified_label_count"] == 0
     assert report["retrospective_reported_values"][0]["reported_price_band_high"] == 1
-    assert report["prospective_scheduled_counts"]["final_subscription"] == {"pending_label": 1}
+    assert report["prospective_scheduled_counts"]["final_subscription"] == {"excluded_missing_decision_digest": 1}
     assert report["timestamp_verified_historical"]["rows"] == []

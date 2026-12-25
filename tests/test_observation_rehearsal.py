@@ -234,3 +234,38 @@ def test_original_schema_restart_and_independent_restore(tmp_path, revision):
         outputs.append(list(connection.iterdump()))
         connection.close()
     assert outputs[0] == outputs[1]
+
+
+def test_observation_query_count_scales_with_independent_issues():
+    from ipo_intel.observation_jobs import coverage_report, plan_jobs, reconcile_expectations
+
+    statement_counts = {}
+    at = when(6, "11:30")
+    for count in (10, 100, 500):
+        db = sqlite3.connect(":memory:")
+        db.executescript(operations.SCHEMA)
+        for index in range(count):
+            key = f"chittorgarh:{index}"
+            item = dict(name=f"Fixture {index}", source_id=str(index), opening_date="2026-04-06",
+                        closing_date="2026-04-06", listing_date="2026-04-10")
+            db.execute("INSERT INTO ipos VALUES (?,?,?,1)", (key, json.dumps(item), operations.stamp(at)))
+            evidence = dict(issue_id=key, source="fixture", revision="stub", listing_date="2026-04-10",
+                            published_at=operations.stamp(when(5, "10:00")), observed_at=operations.stamp(at),
+                            bid_open=operations.stamp(when(6, "10:00")),
+                            session_closes=[operations.stamp(when(6, "17:00"))])
+            import_evidence(db, dict(schema_version=1, schedules=[evidence]), at)
+        statement_counts[count] = []
+        for operation in (plan_jobs, coverage_report, reconcile_expectations):
+            statements = []
+            db.set_trace_callback(statements.append)
+            operation(db, at)
+            db.set_trace_callback(None)
+            statement_counts[count].append(len(statements))
+        before = list(db.iterdump())
+        plan_jobs(db, at)
+        coverage_report(db, at)
+        assert list(db.iterdump()) == before
+        db.close()
+    for index in range(3):
+        assert statement_counts[100][index] < 12 * statement_counts[10][index]
+        assert statement_counts[500][index] < 6 * statement_counts[100][index]

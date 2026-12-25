@@ -11,7 +11,10 @@ Baseline at `e62e49d` passed 124 tests in 6.48 seconds. Six focused regressions 
 - C07/C09/C12 added shared opportunity membership to decision selection, alias-settlement conflict handling with immutable correction links, and atomic confirmation/evidence reconciliation. The equivalent-refresh fixture now checks frozen decision, evaluation and coverage together. Full validation and artifact denominators remain open.
 
 - C07/C09/C12 slice is `cb0e411`. Full suite passed 134 tests.
-- C08/C14/C15 in the current validation slice adds independently recorded artifact eligibility, 96 parametrized replay cases, and source SQL upgrade/restore fixtures for six historical revisions. The replay suite passed all 96 tests, and the upgrade/rehearsal module passed 18 tests. Full suite verification follows. Real artifact inventory remains unconfigured.
+- C08/C14/C15 in the current validation slice adds independently recorded artifact eligibility, 96 parametrized replay cases, and source SQL upgrade/restore fixtures for six historical revisions. The replay suite passed all 96 tests, and the upgrade/rehearsal module passed 18 tests. Validation commit is `229c57c`. Real artifact inventory remains unconfigured.
+
+- Latest slice adds point-in-time legacy listing corroboration, retrospective subscription disputes, historical identity cycle review, research eligibility, same-name Streamlit regression, query-scaling measurements and the acceptance checker. Full suite passed 242 tests in 14.14 seconds. The normal register check passes.
+- Resume with the unfinished acceptance rows. Prioritize C03–C04 identity and calendar state around reopened conflicts and real legacy shapes, C06 transition evidence and dispute resolution, C11 complete financial and field freshness, C12 the remaining mixed-bundle and rollback cases, and broad parity and failure injection. The 96 replay cases cover the documented core outputs. They do not replace the wider consumer and recovery checks. This handoff remains in progress.
 
 ## Historical handoff · independent review of corrective pass 3
 

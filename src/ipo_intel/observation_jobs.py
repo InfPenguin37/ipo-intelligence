@@ -4,7 +4,7 @@ from datetime import date, datetime, time, timedelta
 import json
 
 from . import calendar, config
-from .checkpoints import CHECKPOINTS, bidding_sessions, decision_digest, instant
+from .checkpoints import CHECKPOINTS, bidding_sessions, checkpoint_event, decision_digest, instant
 from .collection_evidence import applicable_decision, checkpoint_inputs, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
@@ -173,6 +173,35 @@ def checkpoint_windows(schedule, listing_date):
     yield "final_subscription", closes[-1], listing
 
 
+def retrospective_dispute(job, event, portions, schedules, at):
+    """Identify completed portions explicitly contradicted by a reviewed revision."""
+    for left, right, _, previous in portions:
+        corrections = []
+        for row in schedules:
+            known_at = instant(row["ingested_at"])
+            effective = instant(row.get("effective_at"))
+            if (row.get("corrects_revision") == previous["revision"] and known_at and effective
+                    and effective < right <= known_at <= at):
+                corrections.append((known_at, row["revision"], row))
+        if not corrections:
+            continue
+        _, _, correction = max(corrections, key=lambda row: row[:2])
+        if job == "subscriptions":
+            kept = any(slot == event and start <= max(left, instant(correction["effective_at"])) and right <= end
+                       for slot, start, end, verified in subscription_windows(correction) if verified)
+        else:
+            kept = checkpoint_event(correction, job) == event
+        if not kept:
+            return {key: correction[key] for key in ("source", "revision", "effective_at", "ingested_at")}
+    return None
+
+
+def listing_date_supported(item, schedule, listing_date):
+    return item.get("calendar_authority") == "accepted" or (
+        listing_date and schedule.get("listing_date") == listing_date
+    )
+
+
 def derive_expectations(item, revisions, schedules, at):
     """Derive the applicable intervals using only dated evidence."""
     first = revisions[0][0] if revisions else instant(item["observed_at"])
@@ -184,19 +213,21 @@ def derive_expectations(item, revisions, schedules, at):
     for begin in boundaries:
         schedule = select_schedule(schedules, begin)
         snapshot = next((payload for when, payload in reversed(revisions) if when <= begin), item)
-        state = (schedule, snapshot.get("listing_date"), snapshot.get("source_status") in inactive)
+        listing = snapshot.get("listing_date")
+        verified_listing = schedule and listing_date_supported(snapshot, schedule, listing)
+        state = (schedule, listing, snapshot.get("source_status") in inactive, bool(verified_listing))
         if not segments or state != segments[-1][1]:
             segments.append((begin, state))
 
     grouped = defaultdict(list)
-    for index, (begin, (schedule, listing_date, blocked)) in enumerate(segments):
+    for index, (begin, (schedule, listing_date, blocked, verified_listing)) in enumerate(segments):
         end = segments[index + 1][0] if index + 1 < len(segments) else None
         if schedule is None or blocked:
             continue
         windows = [("subscriptions", slot, start, stop, "verified" if valid else "inferred")
                    for slot, start, stop, valid in subscription_windows(schedule)]
         if listing_date:
-            windows.extend((cp, start or stop, start or first, stop, "verified")
+            windows.extend((cp, start or stop, start or first, stop, "verified" if verified_listing else "unverified_legacy")
                            for cp, start, stop in checkpoint_windows(schedule, listing_date))
         for job, event, start, stop, basis in windows:
             left = max(start, begin)
@@ -209,15 +240,25 @@ def derive_expectations(item, revisions, schedules, at):
         if job != "subscriptions" and stop < segments[-1][4]:
             continue
         parts = [segment[:4] for segment in segments]
-        basis = "verified" if all(part[2] == "verified" for part in parts) else "inferred"
+        authorities = {part[2] for part in parts}
+        if authorities == {"verified"} or (job != "subscriptions" and "verified" in authorities):
+            basis = "verified"
+        else:
+            basis = "unverified_legacy" if "unverified_legacy" in authorities else "inferred"
         intervals = []
         for left, right, interval_basis, _ in parts:
             if intervals and intervals[-1][1] == stamp(left) and intervals[-1][2] == interval_basis:
                 intervals[-1] = (intervals[-1][0], stamp(right), interval_basis)
             else:
                 intervals.append((stamp(left), stamp(right), interval_basis))
-        revision = decision_digest(dict(issue_id=item["issue_id"], job=job, event=stamp(event),
-                                        intervals=intervals, basis=basis))
+        dispute = retrospective_dispute(job, event, parts, schedules, at)
+        if dispute:
+            basis = "disputed"
+        revision_facts = dict(issue_id=item["issue_id"], job=job, event=stamp(event),
+                              intervals=intervals, basis=basis)
+        if dispute:
+            revision_facts["dispute"] = dispute
+        revision = decision_digest(revision_facts)
         yield job, event, start, stop, basis, revision, parts
 
 
@@ -225,8 +266,10 @@ def expectation_evidence(db, item, at):
     key = item["issue_id"]
     revisions = defaultdict(dict)
     for alias in issue_aliases(db, key, at):
-        for when, payload in calendar_history(db, alias, at):
-            revisions[when][json.dumps(payload, sort_keys=True)] = payload
+        for when, payload in calendar_history(db, alias, at, include_authority=True):
+            facts = json.dumps({k: v for k, v in payload.items() if k != "calendar_authority"}, sort_keys=True)
+            if facts not in revisions[when] or payload.get("calendar_authority") == "accepted":
+                revisions[when][facts] = payload
     return ([(when, next(iter(rows.values())) if len(rows) == 1 else
               {"source_status": "historical_unresolved"})
              for when, rows in sorted(revisions.items())], records(db, key, "schedule", at))
@@ -250,7 +293,7 @@ def decision_for_opportunity(db, item, checkpoint, at, *, listing_date=None, opp
         schedule = parts[-1][3]
         decision = applicable_decision(db, item["issue_id"], checkpoint, schedule, listing, at)
         cut = instant(decision["cutoff_at"]) if decision else None
-        if cut and any(left <= cut < right for left, right, _, _ in parts):
+        if cut and any(left <= cut < right and trust == "verified" for left, right, trust, _ in parts):
             return decision
     return None
 
@@ -262,16 +305,21 @@ def opportunity_transitions(item, revisions, schedules, at):
     previous = {}
     seen = set()
     for when in sorted(boundary for boundary in boundaries if boundary and boundary <= at):
-        current = {(job, event): revision for job, event, _, _, _, revision, _
+        current = {(job, event): (revision, basis) for job, event, _, _, basis, revision, _
                    in derive_expectations(item, revisions, schedules, when)}
-        for (job, event), prior in sorted(previous.items()):
-            replacement = current.get((job, event))
+        for (job, event), (prior, prior_basis) in sorted(previous.items()):
+            replacement, basis = current.get((job, event), (None, None))
             if prior != replacement:
-                yield (stamp(when), job, stamp(event), prior, replacement,
-                       "interval_revised" if replacement else "projection_removed")
-        for (job, event), revision in sorted(current.items()):
+                if basis == "disputed":
+                    reason = "retrospective_dispute"
+                elif prior_basis == "disputed" and replacement:
+                    reason = "dispute_resolved"
+                else:
+                    reason = "interval_revised" if replacement else "projection_removed"
+                yield stamp(when), job, stamp(event), prior, replacement, reason
+        for (job, event), (revision, basis) in sorted(current.items()):
             signature = (job, event, revision)
-            if signature in seen and previous.get((job, event)) != revision:
+            if signature in seen and previous.get((job, event)) != (revision, basis):
                 yield stamp(when), job, stamp(event), revision, revision, "reinstated"
             seen.add(signature)
         previous = current
@@ -387,11 +435,13 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                                     FROM predictions WHERE issue_id=? AND checkpoint=? AND origin='scheduled'
                                     ORDER BY forecasted_at""", (alias, job))
                                     if instant(forecast_at) and any(
-                                        left <= instant(forecast_at) < right for left, right, _, _ in parts
+                                        left <= instant(forecast_at) < right and trust == "verified"
+                                        for left, right, trust, _ in parts
                                     ) and not forecast_exclusion(json.loads(payload), frozen, job, listing,
                                                                  instant(forecast_at), at)), None)
             forecast = forecast_at is not None
-            reason = ("forecast_recorded" if forecast else "model_withheld" if frozen else
+            reason = ("unverified_legacy" if basis == "unverified_legacy" else
+                      "forecast_recorded" if forecast else "model_withheld" if frozen else
                       "missing_timely_evidence" if last <= at else "pending")
             counts[job]["ready"] += bool(frozen)
             counts[job]["forecasts"] += bool(forecast)
@@ -399,6 +449,9 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
             counts[job]["eligible"] += 1
             counts[job]["received"] += reason == "received"
             counts[job]["missed"] += reason == "missed_window"
+        if basis == "disputed":
+            reason = "retrospective_dispute"
+            counts[job]["disputed"] += 1
         values.append(dict(issue_id=key, job=job, window_start=begin, window_end=stop,
                            date_ist=day.isoformat(), opportunity_date_ist=day.isoformat(), basis=basis, reason=reason,
                            decision_at=frozen["cutoff_at"] if frozen else None, forecasted_at=forecast_at,
@@ -488,7 +541,8 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
         provider = provider_name(row["source"] or url, row["job"])
         result = bucket(day, row["issue_id"], "subscriptions", provider)
         if row["basis"] != "verified":
-            result["inferred_windows"] += 1
+            kind = "disputed_windows" if row["basis"] == "disputed" else "inferred_windows"
+            result[kind] = result.get(kind, 0) + 1
             continue
         if row["completed"]:
             result["expected"] += 1
@@ -562,9 +616,7 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None):
             if field in before and (field not in values or values[field] < before[field]):
                 anomalies.append(dict(date_ist=day.isoformat(), issue_id=key, window=window, field=field,
                                       reason="possible_retraction" if field not in values else "decrease"))
-    identity = [row["issue_id"] for row in identity_review(db)
-                if (not at or not row["recorded_at"] or instant(row["recorded_at"]) <= at)
-                and (not row["resolved_at"] or (at and instant(row["resolved_at"]) > at))]
+    identity = [row["issue_id"] for row in identity_review(db, at) if row["status"] == "pending"]
     conflicts = [dict(issue_id=key, ingested_at=when) for key, when in db.execute(
         "SELECT issue_id,ingested_at FROM collection_evidence WHERE kind='confirmation_review' ORDER BY id")
         if (at is None or instant(when) <= at) and in_range(instant(when).astimezone(calendar.IST).date())]

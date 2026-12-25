@@ -76,3 +76,11 @@ Run `ipo migrate-ledger` once to archive the default `research/forecast_ledger.c
 Official evaluation uses scheduled forecasts with applicable frozen decision IDs and digests, documented artifact availability, and valid prediction timing. Older forecasts remain stored and appear in exclusion totals when provenance is incomplete. An empty eligible cohort has no accuracy summary. Artifact issuance coverage stays undefined when the eligible denominator cannot be proven.
 
 The evaluation command reads an in-memory copy. An operational application upgrade adds SQLite tables for accepted calendar history, dated opportunity transitions and reviewed identity corrections. Back up the SQLite database with the SQLite backup API before upgrading so the backup includes committed WAL data. To roll back, stop the application, preserve the upgraded database for audit, restore the backup to a separate path, and point the corresponding earlier application revision at that restored copy. Inspect pending mappings with `ipo identity-review`.
+
+## Calendar conflict review
+
+Use `ipo calendar-review` to list conflicting revisions and their stable revision references. To retain the last trusted revision after reviewing the source, use `ipo resolve-calendar --issue ISSUE_ID --revision retain --source TEXT --reason TEXT`. To adopt alternate stored evidence, pass its revision reference. A conflicting provider URL remains ineligible until the source identity agrees. Earlier reports retain the original pending status.
+
+A dated pre-upgrade listing is available for continuity. Verified checkpoints require an accepted calendar vintage or contemporaneous reviewed schedule evidence that corroborates the listing date. A later full refresh can establish future eligibility. It cannot establish what was known before that refresh. A reviewed schedule correction can supply `corrects_revision` and `effective_at` to distinguish a retrospective correction from a prospective amendment.
+
+For proven dated artifact cohorts, the issuance rate uses independently recorded artifact availability by tier and the applicable frozen decision. Incomplete historical artifact evidence leaves the rate undefined. The observation runner remains inference-free.

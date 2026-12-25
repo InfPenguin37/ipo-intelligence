@@ -83,7 +83,7 @@ def record_outcome(db, row, instant, correct=False):
             SELECT id,observed_at,'Stored calendar',data FROM ipos WHERE id=?
             AND NOT EXISTS (SELECT 1 FROM calendar_observations WHERE issue_id=?)""", (key, key))
         item = {field: value for field, value in item.items()
-                if field not in {"issue_id", "observed_at", "visible", "identity_review_required"}}
+                if field not in {"issue_id", "observed_at", "visible", "identity_review_required", "calendar_authority"}}
         item.update(source_status="listed", listing_date=listing.isoformat())
         db.execute("UPDATE ipos SET data=? WHERE id=?", (json.dumps(item), key))
     return {"exchange": venue, "listing_open_gain_rupees": gain, "listing_open_gain_pct": pct}
@@ -266,6 +266,9 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
     for original, timestamp, digest, size, payload, version in db.execute(query, (checkpoint,)):
         if (artifact and digest != artifact) or (tier and tier != size):
             continue
+        when = parse_instant(timestamp)
+        if when and when > at:
+            continue
         key = canonical_issue(db, original, at)
         data = json.loads(payload)
         outcome, day, opportunities, decision = contexts.get(key, (None, data.get("listing_date"), [], None))
@@ -273,10 +276,10 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
                              (outcome[2],)).fetchone()[0] if outcome else None)
         if not day or (start and day < start) or (end and day > end):
             continue
-        when = parse_instant(timestamp)
         rejection = forecast_exclusion(data, decision, checkpoint, day, when, at)
         if not rejection and not any(
-            job == checkpoint and any(left <= when < right for left, right, _, _ in parts)
+            job == checkpoint and any(left <= when < right and trust == "verified"
+                                      for left, right, trust, _ in parts)
             for job, _, _, _, _, _, parts in opportunities
         ):
             rejection = "inapplicable_opportunity"

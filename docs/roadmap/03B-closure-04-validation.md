@@ -13,3 +13,15 @@ C17. Measure planner, reporting, reconciliation and SQL counts for 10, 100 and 5
 C18. Run the focused calendar, parser, tracking, availability, outcome, rehearsal and UI tests, then the full Conda suite. Validate the acceptance register, test collection, 96 named cells and active links. Run Git diff checks against `e62e49d` and `d9dece9`. Record exact tested revision and commands, migrations, limitations and handoff status.
 
 C19. Reconcile guides, migration/backup/rollback instructions and roadmap to verified behavior. Preserve past reviews. Owner approval and independent review remain separate. Live production reliability is Phase 3C, the real source lifecycle Phase 3D, and hosting and publication have later gates. Keep ML deferred.
+
+## Local measurements
+
+An isolated in-memory workload with a documented schedule and one synthetic reading per IPO produced the following measurements. The second reconciliation ran in 0.004, 0.041 and 0.221 seconds respectively. These numbers describe this workload and local machine.
+
+| IPOs | Planner SQL / seconds | Coverage SQL / seconds | Reconcile SQL / seconds | SQLite bytes |
+| --- | --- | --- | --- | --- |
+| 10 | 701 / 0.004 | 316 / 0.003 | 278 / 0.004 | 311296 |
+| 100 | 6911 / 0.041 | 3106 / 0.028 | 2708 / 0.042 | 946176 |
+| 500 | 34511 / 0.239 | 15506 / 0.175 | 13508 / 0.219 | 3706880 |
+
+The permanent query-count regression checks scaling and repeat read-only behavior. Evidence for the complete adversarial mix and all acceptance requirements remains tracked in the register.

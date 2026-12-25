@@ -334,3 +334,25 @@ def test_calendar_empty_and_unavailable_are_distinct(monkeypatch):
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert not at.exception
     assert any("calendar unavailable" in i.value for i in at.error)
+
+
+def test_streamlit_selects_distinct_same_name_ipos(monkeypatch):
+    from datetime import datetime, timezone
+    from ipo_intel import calendar
+
+    at = datetime(2026, 10, 20, tzinfo=timezone.utc)
+    monkeypatch.setattr(calendar, "now", lambda: at)
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    items = [
+        dict(name="Example", source_id="42", opening_date="2026-10-21", listing_date="2026-10-28"),
+        dict(name="Example", source_id="567", opening_date="2026-10-22", listing_date="2026-10-29"),
+    ]
+    monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", lambda self: items)
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    assert not app.exception
+    assert app.selectbox[0].options == [
+        "Example · 2026-10-21 · chittorgarh:42", "Example · 2026-10-22 · chittorgarh:567",
+    ]
+    app.selectbox[0].select_index(1).run()
+    assert not app.exception
+    assert [item.value for item in app.metric][-3:] == ["22 Oct 2026", "Not announced", "29 Oct 2026"]

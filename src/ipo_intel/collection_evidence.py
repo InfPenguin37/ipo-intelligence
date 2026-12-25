@@ -187,6 +187,13 @@ def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=Non
                     return None
             elif not bidding_sessions(record):
                 raise ValueError("Require an ordered issue-specific bidding schedule")
+            if kind == "schedule" and ("corrects_revision" in record or "effective_at" in record):
+                effective = instant(record.get("effective_at"))
+                previous = record.get("corrects_revision")
+                candidates = records(db, canonical_issue(db, record["issue_id"], at), "schedule", at)
+                if (not effective or not previous or effective > times[0] or previous == record["revision"]
+                        or not any(row["revision"] == previous and available_times(row, at) for row in candidates)):
+                    raise ValueError("Retrospective schedule correction requires a known prior revision and effective time")
             return add_record(db, kind, {k: v for k, v in record.items() if k != "ingested_at"}, at)
 
         for field, kind in (("schedules", "schedule"), ("observations", "observation")):
@@ -229,6 +236,10 @@ def checkpoint_inputs(db, item, checkpoint, at):
     schedule = schedule_at(db, item["issue_id"], at)
     if not schedule or not item.get("listing_date"):
         return None, {}, "Unresolved session evidence"
+    from .observation_jobs import listing_date_supported
+
+    if not listing_date_supported(item, schedule, item["listing_date"]):
+        return None, {}, "Listing date evidence requires corroboration"
     decision = dict(schedule, issue_id=item["issue_id"], checkpoint=checkpoint, cutoff_at=stamp(at))
     eligible, close = session_window(decision, at, item["listing_date"])
     if not eligible:
@@ -340,7 +351,7 @@ def export_evidence(db, at=None):
         applicable = decision_for_opportunity(db, item, cp, at) if item else None
         destination = active if applicable == decision else historical
         destination.append(decision)
-    return dict(schema_version=2, decisions=active, historical_decisions=historical,
+    return dict(schema_version=2, as_of=stamp(at), decisions=active, historical_decisions=historical,
                 observations=[dict(json.loads(payload), ingested_at=ingested) for payload, ingested in db.execute(
                     "SELECT payload,ingested_at FROM collection_evidence WHERE kind='observation' ORDER BY id")
                     if instant(ingested) <= at])
