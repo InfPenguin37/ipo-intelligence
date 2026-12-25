@@ -9,7 +9,7 @@ from .collection_evidence import applicable_decision, checkpoint_inputs, forecas
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import (CORE_FINANCIALS, canonical_calendar_history, canonical_issue, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
-                         refresh_details, settlement_at, stamp, subscription_readings, tracked_issues)
+                         provisional_issues, refresh_details, settlement_at, stamp, subscription_readings, tracked_issues)
 
 
 def latest_attempt(db, job, key, at):
@@ -663,7 +663,8 @@ def quality_report(db, jobs, at):
             fields.update({field: values["received"] for field, values in row["fields"].items()})
     expected = Counter(row["job"] for row in jobs if row["status"] in ("due", "overdue", "done"))
     eligible = Counter(row["job"] for row in jobs if row["eligible_checkpoint"])
-    return dict(date_ist=day.isoformat(), expected_current_window=dict(expected),
+    return dict(date_ist=day.isoformat(), provisional=provisional_issues(db, at),
+                expected_current_window=dict(expected),
                 eligible_checkpoints=dict(eligible), subscription_snapshots_today=count,
                 received_subscription_fields=dict(fields),
                 missing_subscription_fields={field: count - fields[field] for field in SUB_COLS},

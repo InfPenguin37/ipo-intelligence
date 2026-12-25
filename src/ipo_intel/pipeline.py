@@ -96,13 +96,17 @@ def _live_selection(db, name, issue):
     disputed = {operations.canonical_issue(db, row["issue_id"], at)
                 for row in operations.calendar_review(db, at)
                 if norm(row["evidence"].get("name", "")) == target}
-    candidates = matches.keys() | disputed
+    provisional = {row["source_identity"] for row in operations.provisional_issues(db, at)
+                   if norm(row["name"]) == target}
+    candidates = matches.keys() | disputed | provisional
     selected = (issue or {}).get("issue_id")
     if selected:
         key = operations.canonical_issue(db, selected, at)
         if key not in matches:
             return None, False, "Live collection paused. Review the current IPO selection."
         issue = matches[key]
+    elif provisional:
+        return None, False, "Provisional IPO name. Live collection awaits calendar confirmation."
     elif len(candidates) > 1:
         return None, False, "Ambiguous IPO name. Select an individual issue before live collection."
     elif matches:

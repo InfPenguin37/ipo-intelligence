@@ -442,6 +442,7 @@ class ChittorgarhFetcher(Fetcher):
         today = instant.astimezone(IST).date()
         issues = []
         self.calendar_rows = []
+        self.calendar_sources = []
         self.calendar_source = "Chittorgarh JSON"
         self.calendar_warning = None
         years = [today.year]
@@ -454,13 +455,20 @@ class ChittorgarhFetcher(Fetcher):
             try:
                 rows = parse_feed(self.http.get(url, as_json=True))
             except FetchError as error:
+                self.calendar_sources.append((str(year), now(), "failed", str(error), []))
                 if year != today.year:
                     self.calendar_warning = str(error)
                     continue
                 self.calendar_source = "Chittorgarh HTML"
                 self.calendar_warning = str(error)
-                self.calendar_rows = parse_active_ipo_schedule({}, self.fetch_active_ipo_names())
+                try:
+                    self.calendar_rows = parse_active_ipo_schedule({}, self.fetch_active_ipo_names())
+                except FetchError as fallback_error:
+                    self.calendar_sources.append(("html", now(), "failed", str(fallback_error), []))
+                    raise
+                self.calendar_sources.append(("html", now(), "partial", str(error), self.calendar_rows))
                 return self.calendar_rows
+            self.calendar_sources.append((str(year), now(), "complete", "", rows))
             for row in rows:
                 if row not in issues:
                     issues.append(row)

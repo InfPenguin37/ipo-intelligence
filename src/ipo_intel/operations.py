@@ -162,6 +162,15 @@ CREATE TABLE IF NOT EXISTS alias_calendar_holds (
     through_observation TEXT NOT NULL,
     reason TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS calendar_sources (
+    refreshed_at TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    message TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY(refreshed_at, scope)
+);
 CREATE TABLE IF NOT EXISTS calendar_baselines (
     issue_id TEXT PRIMARY KEY REFERENCES ipos(id),
     observed_at TEXT NOT NULL,
@@ -637,6 +646,32 @@ def record_calendar_conflict(db, key, at, source, variants, reason):
                    (key, stamp(at), reason, payload))
 
 
+def _record_calendar_sources(db, fetcher, at, fallback):
+    parts = getattr(fetcher, "calendar_sources", None) or [fallback]
+    db.executemany("INSERT OR IGNORE INTO calendar_sources VALUES (?,?,?,?,?,?)", (
+        (stamp(at), scope, stamp(received), status, message, json.dumps(rows, sort_keys=True))
+        for scope, received, status, message, rows in parts
+    ))
+
+
+def provisional_issues(db, at):
+    """Return only new candidates from the last successful, incomplete retrieval."""
+    latest = db.execute("""SELECT attempted_at, message FROM refresh_log
+        WHERE job='calendar' AND success=1 AND attempted_at<=?
+        ORDER BY attempted_at DESC, id DESC LIMIT 1""", (stamp(at),)).fetchone()
+    if not latest or not latest[1]:
+        return []
+    known = {item["issue_id"] for item in tracked_issues(db, at)}
+    candidates = {}
+    for (data,) in db.execute("""SELECT data FROM calendar_sources
+            WHERE refreshed_at=? AND status!='failed' ORDER BY scope""", (latest[0],)):
+        for row in json.loads(data):
+            key = canonical_issue(db, calendar.identity(row), at)
+            if key not in known and calendar.status(row, at) in ("upcoming", "open", "closing today", "awaiting dates"):
+                candidates[key] = dict(name=row["name"], source_identity=key, observed_at=latest[0])
+    return [candidates[key] for key in sorted(candidates)]
+
+
 def refresh_calendar(db, force=False, fetcher=None, instant=None):
     fixed_time = instant is not None
     instant = instant or calendar.now()
@@ -675,6 +710,8 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
             disputed = calendar_conflicts_at(db, instant)
             established = {item["issue_id"]: item for item in tracked_issues(db, instant)}
             with db:
+                _record_calendar_sources(db, fetcher, instant, (
+                    source, instant, "partial" if warning else "complete", warning or "", rows))
                 before_visibility = {key: (observed, active) for key, observed, active in db.execute(
                     "SELECT id,observed_at,active FROM ipos"
                 )}
@@ -685,6 +722,14 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                     key = canonical_issue(db, calendar.identity(row), instant)
                     groups.setdefault(key, {})[json.dumps(row, sort_keys=True)] = row
                 for key, variants in sorted(groups.items()):
+                    if warning:
+                        # An incomplete retrieval cannot open tickets, create an IPO
+                        # or change trusted facts. New names live in calendar_sources.
+                        if key in established:
+                            preserve_calendar_baseline(db, key)
+                            for payload in variants:
+                                save_calendar_observation(db, key, instant, source, payload, "partial")
+                        continue
                     item = compatible_variant(variants.values())
                     if item is None:
                         record_calendar_conflict(db, key, instant, source, variants, "simultaneous_calendar_conflict")
@@ -713,13 +758,13 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                                 if same_url and not (provider and other_id and provider != other_id):
                                     matches.append(canonical)
                         candidates = sorted(set(candidates))
-                        if not warning and not url_conflict and len(candidates) == 1 and matches:
+                        if not url_conflict and len(candidates) == 1 and matches:
                             key, candidates = candidates[0], []
                             db.execute("INSERT OR IGNORE INTO identity_resolutions VALUES (?,?,?,?,?)",
                                        (source_key, key, stamp(instant), source, "Exact validated detail URL"))
                     prior = established.get(key, {})
                     prior_listing = prior.get("listing_date")
-                    if not warning and prior_listing and item.get("listing_date") and prior_listing != item["listing_date"]:
+                    if prior_listing and item.get("listing_date") and prior_listing != item["listing_date"]:
                         record_calendar_conflict(db, key, instant, source, variants, "listing_date_conflict")
                         continue
                     observation = json.dumps(item, sort_keys=True)
@@ -728,9 +773,8 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                         record_calendar_conflict(db, key, instant, source, variants, "pending_calendar_review")
                         continue
                     settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone()
-                    existing_issue = db.execute("SELECT 1 FROM ipos WHERE id=?", (key,)).fetchone()
                     preserve_calendar_baseline(db, key)
-                    if not settled and (not warning or not existing_issue):
+                    if not settled:
                         projection = dict(item)
                         if prior_listing and not projection.get("listing_date"):
                             projection["listing_date"] = prior_listing
@@ -738,7 +782,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                             ON CONFLICT(id) DO UPDATE SET data=excluded.data,
                             observed_at=excluded.observed_at,active=1""",
                             (key, json.dumps(projection), stamp(instant)))
-                    classification = "settled" if settled else "partial" if warning else "accepted"
+                    classification = "settled" if settled else "accepted"
                     save_calendar_observation(db, key, instant, source, observation, classification)
                     for payload in variants.keys() - {observation}:
                         save_calendar_observation(db, key, instant, source, payload, "partial")
@@ -767,9 +811,11 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
             if not fixed_time:
                 instant = calendar.now()
             with db:
+                _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", str(exc), []))
                 log(db, "calendar", instant, "Chittorgarh", str(exc), False)
             state, error = ("stale" if last else "unavailable"), str(exc)
     return {"state": state, "error": error, "source": last[1] if last else None,
+            "provisional": provisional_issues(db, instant),
             "as_of": last[0] if last else None, "items": calendar.active(issues(db, instant), instant)}
 
 

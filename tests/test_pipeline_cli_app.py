@@ -387,3 +387,22 @@ def test_streamlit_keeps_disputed_listing_visible_until_resolution(monkeypatch):
     assert not app.exception
     assert not any("under review" in warning.value for warning in app.warning)
     assert app.metric[-1].value == "29 Oct 2026"
+
+
+def test_streamlit_separates_provisional_names_from_selection(monkeypatch):
+    from ipo_intel.fetchers import FetchError
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+
+    def incomplete(self):
+        self.calendar_source = "Chittorgarh HTML"
+        self.calendar_warning = str(FetchError("JSON unavailable"))
+        return [dict(name="Provisional example")]
+
+    monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", incomplete)
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    assert not app.exception
+    assert any("Awaiting confirmation" in message.value for message in app.info)
+    assert app.dataframe[0].value["Provisional IPO"].tolist() == ["Provisional example"]
+    assert not any(box.label == "IPO name" for box in app.selectbox)
+    assert app.text_input[0].label == "IPO name"

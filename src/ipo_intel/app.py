@@ -182,6 +182,10 @@ if live_fetch_enabled:
         st.warning("Only part of the schedule could be refreshed.")
     elif not items:
         st.info("No open or upcoming mainboard IPOs in the latest schedule.")
+    if schedule.get("provisional"):
+        st.info("Awaiting confirmation from the full calendar. Live retrieval is paused for these names.")
+        st.dataframe(pd.DataFrame([{"Provisional IPO": row["name"]} for row in schedule["provisional"]]),
+                     hide_index=True, use_container_width=True)
     if schedule["error"]:
         st.caption(schedule["error"])
     if schedule["as_of"]:
