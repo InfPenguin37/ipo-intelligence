@@ -1058,3 +1058,93 @@ def test_failed_financial_attempt_counts_each_expected_field(db):
         assert result["received"] == result["invalid"] == 0
         assert result["last_trusted_at"] == operations.stamp(earlier)
         assert result["stale"]
+
+
+def closure_refresh(db, minute, *rows):
+    feed = ClosureFeed()
+    feed.rows = list(rows)
+    at = AT + timedelta(minutes=minute)
+    operations.refresh_calendar(db, force=True, fetcher=feed, instant=at)
+    return at
+
+
+FALLBACK = dict(ITEM, source_id=None, detail_url=None)
+NEW_DATE = dict(ITEM, listing_date="2027-01-01")
+
+
+def test_reviewed_alias_cannot_replace_listing_date(db):
+    closure_refresh(db, 0, ITEM, FALLBACK)
+    alias = operations.calendar.identity(FALLBACK)
+    operations.resolve_identity(db, alias, KEY, "notice", "Same IPO", AT + timedelta(minutes=1))
+    at = closure_refresh(db, 10, dict(FALLBACK, listing_date=NEW_DATE["listing_date"]))
+    item = operations.tracked_issue(db, alias, at)
+    assert item["listing_date"] == ITEM["listing_date"]
+    assert item["calendar_review_required"]
+    assert operations.calendar_review(db, at)[0]["issue_id"] == KEY
+
+
+def test_missing_listing_date_does_not_reset_authority(db):
+    closure_refresh(db, 0, ITEM)
+    missing = closure_refresh(db, 10, dict(ITEM, listing_date=None, issue_size_cr=410))
+    at = closure_refresh(db, 20, NEW_DATE)
+    item = operations.tracked_issue(db, KEY, missing)
+    assert item["issue_size_cr"] == 410
+    assert item["listing_date"] == ITEM["listing_date"]
+    assert operations.tracked_issue(db, KEY, at)["calendar_review_required"]
+    raw = db.execute("SELECT data FROM calendar_observations WHERE observed_at=?",
+                     (operations.stamp(missing),)).fetchone()
+    assert json.loads(raw[0])["listing_date"] is None
+
+
+def test_disputed_listing_survives_omission_until_review(db):
+    closure_refresh(db, 0, ITEM)
+    closure_refresh(db, 10, NEW_DATE)
+    at = closure_refresh(db, 20)
+    assert operations.issues(db, at)[0]["calendar_review_required"]
+    reviewed = at + timedelta(minutes=1)
+    operations.resolve_calendar(db, KEY, "retain", "exchange", "Confirmed", reviewed)
+    assert operations.issues(db, reviewed)[0]["listing_date"] == ITEM["listing_date"]
+    assert operations.issues(db, at)[0]["calendar_review_required"]
+    assert not operations.issues(db, closure_refresh(db, 30))
+
+
+def test_first_conflict_becomes_visible_on_review(db):
+    candidate = dict(ITEM, name="New", source_id="777", detail_url=None)
+    at = closure_refresh(db, 0, candidate, dict(candidate, listing_date="2027-01-01"))
+    review = operations.calendar_review(db, at)[0]
+    later = at + timedelta(minutes=1)
+    operations.resolve_calendar(db, review["issue_id"], review["revision"], "notice", "Confirmed", later)
+    assert operations.issues(db, later)[0]["listing_date"] == review["evidence"]["listing_date"]
+    assert not operations.issues(db, at)
+
+
+def test_pending_identity_visibility_is_historical(db):
+    closure_refresh(db, 0, ITEM)
+    at = closure_refresh(db, 10, FALLBACK)
+    before = operations.tracked_issue(db, KEY, at)
+    assert before["visible"] and before["identity_review_required"]
+    later = closure_refresh(db, 20, ITEM)
+    assert operations.tracked_issue(db, KEY, at) == before
+    assert not operations.tracked_issue(db, KEY, later).get("identity_review_required")
+
+
+def test_provider_alias_compared_to_canonical_history(db):
+    fallback = dict(FALLBACK, name="Alternate")
+    provider = dict(fallback, source_id="567", detail_url="https://www.chittorgarh.com/ipo/alternate/567/")
+    key = operations.calendar.identity(fallback)
+    closure_refresh(db, 0, fallback)
+    at = closure_refresh(db, 10, provider)
+    operations.resolve_identity(db, "chittorgarh:567", key, "notice", "Same IPO", at)
+    assert operations.tracked_issue(db, key, at)["visible"]
+    same = closure_refresh(db, 20, provider, fallback)
+    assert not operations.calendar_review(db, same)
+    changed = closure_refresh(db, 30, dict(provider, listing_date="2027-01-01"))
+    assert operations.tracked_issue(db, key, changed)["listing_date"] == ITEM["listing_date"]
+    assert operations.calendar_review(db, changed)[0]["issue_id"] == key
+    assert not operations.calendar_review(db, same)
+
+
+def test_missing_date_does_not_promote_legacy_authority(db):
+    at = closure_refresh(db, 10, dict(ITEM, listing_date=None))
+    assert operations.tracked_issue(db, KEY, at)["calendar_authority"] == "dated_legacy"
+    assert operations.canonical_calendar_history(db, KEY, at)[-1][1]["calendar_authority"] == "dated_legacy"

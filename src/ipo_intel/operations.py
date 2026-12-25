@@ -398,10 +398,11 @@ def resolve_calendar(db, key, revision, source, reason, at):
     if not pending:
         raise ValueError("No pending calendar conflict")
     if revision == "retain":
-        history = calendar_history(db, key, at)
+        history = canonical_calendar_history(db, key, at)
         if not history:
             raise ValueError("No trusted calendar revision to retain")
-        evidence = history[-1][1]
+        evidence = dict(history[-1][1])
+        evidence.pop("calendar_authority", None)
     else:
         evidence = next((row["evidence"] for row in pending if row["revision"] == revision), None)
         if not evidence:
@@ -415,7 +416,8 @@ def resolve_calendar(db, key, revision, source, reason, at):
     db.execute("INSERT INTO calendar_conflict_resolutions VALUES (?,?,?,?,?,?)",
                (key, stamp(at), max(row["observed_at"] for row in pending), source, reason, payload))
     save_calendar_observation(db, key, at, source, payload, "accepted")
-    db.execute("UPDATE ipos SET data=?, observed_at=? WHERE id=?", (payload, stamp(at), key))
+    db.execute("UPDATE ipos SET data=?, observed_at=?, active=1 WHERE id=?", (payload, stamp(at), key))
+    db.execute("INSERT OR REPLACE INTO calendar_visibility VALUES (?,?,1)", (key, stamp(at)))
     return key
 
 
@@ -435,7 +437,11 @@ def calendar_history(db, issue_id, at, *, include_authority=False):
             ))
         )
         UNION ALL SELECT observed_at,data,0 FROM calendar_baselines WHERE issue_id=?
-        """, (issue_id, issue_id)):
+        UNION ALL SELECT observed_at,data,0 FROM ipos WHERE id=?
+            AND NOT EXISTS (SELECT 1 FROM calendar_observations WHERE issue_id=ipos.id)
+            AND NOT EXISTS (SELECT 1 FROM calendar_baselines WHERE issue_id=ipos.id)
+        UNION ALL SELECT resolved_at,evidence,1 FROM calendar_conflict_resolutions WHERE issue_id=?
+        """, (issue_id, issue_id, issue_id, issue_id)):
         when = datetime.fromisoformat(observed)
         if when <= at:
             decoded = json.loads(payload)
@@ -460,6 +466,49 @@ def save_calendar_observation(db, key, at, source, payload, classification):
                (*args, classification))
 
 
+def compatible_variant(rows):
+    """Prefer an evidenced superset, never synthesize a row from conflicting sources."""
+    facts = {}
+    candidates = []
+    for row in rows:
+        values = {k: v for k, v in row.items() if k != "calendar_authority" and v is not None}
+        if any(k in facts and facts[k] != v for k, v in values.items()):
+            return None
+        facts.update(values)
+        candidates.append((values, row))
+    return max((row for values, row in candidates if values == facts),
+               key=lambda row: (row.get("calendar_authority") == "accepted", json.dumps(row, sort_keys=True)),
+               default=None)
+
+
+def merged_calendar_history(entries):
+    """Apply dated facts after combining aliases. Missing dates convey no new evidence."""
+    revisions = {}
+    for when, payload in entries:
+        revisions.setdefault(when, []).append(payload)
+    history = []
+    listing = authority = None
+    for when, rows in sorted(revisions.items()):
+        selected = compatible_variant(rows)
+        if selected is None:
+            history.append((when, {"source_status": "historical_unresolved"}))
+            continue
+        row = dict(selected)
+        if row.get("listing_date"):
+            listing, authority = row["listing_date"], row.get("calendar_authority")
+        elif listing and row.get("source_status") != "historical_unresolved":
+            row.update(listing_date=listing, calendar_authority=authority)
+        history.append((when, row))
+    return history
+
+
+def canonical_calendar_history(db, key, at):
+    return merged_calendar_history(
+        entry for alias in issue_aliases(db, canonical_issue(db, key, at), at)
+        for entry in calendar_history(db, alias, at, include_authority=True)
+    )
+
+
 def tracked_issues(db, at=None):
     cutoff = at or calendar.now()
     pending = {row["issue_id"]: row for row in identity_review(db, cutoff) if row["status"] == "pending"}
@@ -474,32 +523,37 @@ def tracked_issues(db, at=None):
         if datetime.fromisoformat(when) <= cutoff:
             visibility[key] = bool(visible)
     provisional_matches = {candidate for key, review in pending.items()
-                           if stored.get(key, {}).get("visible")
+                           if visibility.get(key, stored.get(key, {}).get("visible"))
                            for candidate in review["candidate_issue_ids"]}
-    tracked = {}
+    grouped = {}
+    visible_keys = set()
     for key, item in stored.items():
         if key in pending:
             continue
         canonical = canonical_issue(db, key, cutoff)
         history = calendar_history(db, key, cutoff, include_authority=True)
-        if history:
-            when, payload = history[-1]
-            item = dict(payload, issue_id=key, observed_at=stamp(when), visible=item["visible"])
-        elif datetime.fromisoformat(item["observed_at"]) > cutoff:
+        if not history:
             continue
-        elif db.execute("SELECT 1 FROM calendar_observations WHERE issue_id=?", (key,)).fetchone():
-            continue
-        if at is None and stored[key].get("source_status") == "listed":
-            item.update(source_status="listed", listing_date=stored[key].get("listing_date"))
+        if visibility.get(key, item["visible"]):
+            visible_keys.add(canonical)
+        grouped.setdefault(canonical, []).extend(history)
+
+    tracked = {}
+    for canonical, entries in grouped.items():
+        when, payload = merged_calendar_history(entries)[-1]
+        original = stored[canonical]
+        if payload.get("source_status") == "historical_unresolved":
+            payload = dict(payload, name=original["name"])
+        item = dict(payload, issue_id=canonical, observed_at=stamp(when),
+                    visible=canonical in visible_keys)
+        if at is None and original.get("source_status") == "listed":
+            item.update(source_status="listed", listing_date=original.get("listing_date"))
         item.setdefault("calendar_authority", "dated_legacy")
-        item["visible"] = visibility.get(key, item["visible"])
         if canonical in provisional_matches:
             item.update(visible=True, identity_review_required=True)
         if canonical in conflicts:
-            item.update(calendar_review_required=True, review_reasons=sorted(conflicts[canonical]))
-        previous = tracked.get(canonical)
-        if previous is None or datetime.fromisoformat(item["observed_at"]) > datetime.fromisoformat(previous["observed_at"]):
-            tracked[canonical] = dict(item, issue_id=canonical)
+            item.update(visible=True, calendar_review_required=True, review_reasons=sorted(conflicts[canonical]))
+        tracked[canonical] = item
     return list(tracked.values())
 
 
@@ -558,6 +612,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
             warning = getattr(fetcher, "calendar_warning", None)
             if warning and last and source == "Chittorgarh HTML":
                 raise FetchError(warning)
+            disputed = calendar_conflicts_at(db, instant)
             established = {item["issue_id"]: item for item in tracked_issues(db, instant)}
             with db:
                 before_visibility = {key: (observed, active) for key, observed, active in db.execute(
@@ -567,16 +622,15 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                     db.execute("UPDATE ipos SET active=0")
                 groups = {}
                 for row in rows:
-                    groups.setdefault(calendar.identity(row), {})[json.dumps(row, sort_keys=True)] = row
-                for source_key, variants in sorted(groups.items()):
-                    if len(variants) > 1:
-                        record_calendar_conflict(db, source_key, instant, source, variants, "simultaneous_calendar_conflict")
+                    key = canonical_issue(db, calendar.identity(row), instant)
+                    groups.setdefault(key, {})[json.dumps(row, sort_keys=True)] = row
+                for key, variants in sorted(groups.items()):
+                    item = compatible_variant(variants.values())
+                    if item is None:
+                        record_calendar_conflict(db, key, instant, source, variants, "simultaneous_calendar_conflict")
                         continue
-                    item = next(iter(variants.values()))
                     source_key = calendar.identity(item)
-                    key = canonical_issue(db, source_key)
-                    known = source_key in established
-                    stored_row = db.execute("SELECT data FROM ipos WHERE id=?", (key,)).fetchone()
+                    known = key in established
                     reviewed = db.execute("SELECT 1 FROM issue_identity_review WHERE issue_id=?",
                                           (source_key,)).fetchone()
                     candidates = []
@@ -586,10 +640,6 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                     if url_conflict and (known or key != source_key):
                         record_calendar_conflict(db, key, instant, source, variants, "provider_url_conflict")
                         continue
-                    prior_listing = json.loads(stored_row[0]).get("listing_date") if stored_row else None
-                    if not warning and known and prior_listing and item.get("listing_date") and prior_listing != item["listing_date"]:
-                        record_calendar_conflict(db, key, instant, source, variants, "listing_date_conflict")
-                        continue
                     if key == source_key and not known and not reviewed:
                         matches = []
                         for other, raw in established.items():
@@ -598,7 +648,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                             same_name = item["name"].casefold().strip() == prior["name"].casefold().strip()
                             other_id = str(prior["source_id"]) if prior.get("source_id") else None
                             if same_url or ((not provider or not other_id) and same_name):
-                                canonical = canonical_issue(db, other)
+                                canonical = canonical_issue(db, other, instant)
                                 candidates.append(canonical)
                                 if same_url and not (provider and other_id and provider != other_id):
                                     matches.append(canonical)
@@ -607,17 +657,31 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                             key, candidates = candidates[0], []
                             db.execute("INSERT OR IGNORE INTO identity_resolutions VALUES (?,?,?,?,?)",
                                        (source_key, key, stamp(instant), source, "Exact validated detail URL"))
+                    prior = established.get(key, {})
+                    prior_listing = prior.get("listing_date")
+                    if not warning and prior_listing and item.get("listing_date") and prior_listing != item["listing_date"]:
+                        record_calendar_conflict(db, key, instant, source, variants, "listing_date_conflict")
+                        continue
                     observation = json.dumps(item, sort_keys=True)
+                    if key in disputed:
+                        # Keep later readings as evidence without replacing the disputed projection.
+                        record_calendar_conflict(db, key, instant, source, variants, "pending_calendar_review")
+                        continue
                     settled = db.execute("SELECT 1 FROM listing_outcomes WHERE issue_id=?", (key,)).fetchone()
                     existing_issue = db.execute("SELECT 1 FROM ipos WHERE id=?", (key,)).fetchone()
                     preserve_calendar_baseline(db, key)
                     if not settled and (not warning or not existing_issue):
+                        projection = dict(item)
+                        if prior_listing and not projection.get("listing_date"):
+                            projection["listing_date"] = prior_listing
                         db.execute("""INSERT INTO ipos VALUES (?,?,?,1)
                             ON CONFLICT(id) DO UPDATE SET data=excluded.data,
                             observed_at=excluded.observed_at,active=1""",
-                            (key, json.dumps(item), stamp(instant)))
+                            (key, json.dumps(projection), stamp(instant)))
                     classification = "settled" if settled else "partial" if warning else "accepted"
                     save_calendar_observation(db, key, instant, source, observation, classification)
+                    for payload in variants.keys() - {observation}:
+                        save_calendar_observation(db, key, instant, source, payload, "partial")
                     if settled:
                         continue
                     if (candidates or (url_conflict and not known)) and key == source_key:
@@ -627,7 +691,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                                    (key, stamp(instant)))
                 for key, active in db.execute("SELECT id,active FROM ipos").fetchall():
                     prior = before_visibility.get(key)
-                    if prior and prior[1] != active and datetime.fromisoformat(prior[0]) < instant:
+                    if prior and datetime.fromisoformat(prior[0]) < instant:
                         db.execute("""INSERT OR IGNORE INTO calendar_visibility
                             SELECT ?,?,? WHERE NOT EXISTS (
                             SELECT 1 FROM calendar_visibility WHERE issue_id=?)""",
@@ -691,7 +755,7 @@ def financial_revision_at(db, issue_id, at):
     previous = None
     revision = None
     relevant = ("detail_url", "issue_size_cr", "price_band_low", "price_band_high", "ofs_share")
-    for observed, row in calendar_history(db, issue_id, at):
+    for observed, row in canonical_calendar_history(db, issue_id, at):
         if row.get("source_status") == "historical_unresolved":
             continue
         fingerprint = tuple(row.get(field) for field in relevant)

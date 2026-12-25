@@ -8,7 +8,7 @@ from .checkpoints import CHECKPOINTS, bidding_sessions, checkpoint_event, decisi
 from .collection_evidence import applicable_decision, checkpoint_inputs, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, calendar_history, canonical_issue, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
+from .operations import (CORE_FINANCIALS, canonical_calendar_history, canonical_issue, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
                          refresh_details, settlement_at, stamp, subscription_readings, tracked_issues)
 
 
@@ -264,15 +264,7 @@ def derive_expectations(item, revisions, schedules, at):
 
 def expectation_evidence(db, item, at):
     key = item["issue_id"]
-    revisions = defaultdict(dict)
-    for alias in issue_aliases(db, key, at):
-        for when, payload in calendar_history(db, alias, at, include_authority=True):
-            facts = json.dumps({k: v for k, v in payload.items() if k != "calendar_authority"}, sort_keys=True)
-            if facts not in revisions[when] or payload.get("calendar_authority") == "accepted":
-                revisions[when][facts] = payload
-    return ([(when, next(iter(rows.values())) if len(rows) == 1 else
-              {"source_status": "historical_unresolved"})
-             for when, rows in sorted(revisions.items())], records(db, key, "schedule", at))
+    return canonical_calendar_history(db, key, at), records(db, key, "schedule", at)
 
 
 def issue_expectations(db, item, at):
