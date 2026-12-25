@@ -4,7 +4,7 @@ from datetime import date, datetime, time, timedelta
 import json
 
 from . import calendar, config
-from .checkpoints import CHECKPOINTS, bidding_sessions, checkpoint_event, decision_digest, instant
+from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, instant
 from .collection_evidence import applicable_decision, checkpoint_inputs, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
@@ -177,16 +177,24 @@ def checkpoint_windows(schedule, listing_date):
 def retrospective_dispute(job, event, portions, schedules, at):
     """Identify completed portions explicitly contradicted by a reviewed revision."""
     for left, right, _, previous in portions:
-        corrections = []
-        for row in schedules:
-            known_at = instant(row["ingested_at"])
-            effective = instant(row.get("effective_at"))
-            if (row.get("corrects_revision") == previous["revision"] and known_at and effective
-                    and effective < right <= known_at <= at):
-                corrections.append((known_at, row["revision"], row))
-        if not corrections:
+        # Only a linked, later correction covering this portion can resolve a dispute.
+        correction = previous
+        visited = {correction["revision"]}
+        while True:
+            successors = [row for row in schedules
+                          if row.get("corrects_revision") == correction["revision"]
+                          and row["revision"] not in visited
+                          and available_times(row, at)
+                          and instant(row["ingested_at"]) >= instant(correction["ingested_at"])
+                          and instant(row.get("effective_at"))
+                          and instant(row["effective_at"]) < right <= instant(row["ingested_at"])]
+            if not successors:
+                break
+            correction = max(successors, key=lambda row: (instant(row["ingested_at"]),
+                                                          instant(row["published_at"]), row["revision"]))
+            visited.add(correction["revision"])
+        if correction is previous:
             continue
-        _, _, correction = max(corrections, key=lambda row: row[:2])
         if job == "subscriptions":
             kept = any(slot == event and start <= max(left, instant(correction["effective_at"])) and right <= end
                        for slot, start, end, verified in subscription_windows(correction) if verified)
@@ -238,9 +246,10 @@ def derive_expectations(item, revisions, schedules, at):
 
     for (job, event), segments in sorted(grouped.items()):
         start, stop = segments[0][0], segments[-1][1]
-        if job != "subscriptions" and stop < segments[-1][4]:
-            continue
         parts = [segment[:4] for segment in segments]
+        dispute = retrospective_dispute(job, event, parts, schedules, at)
+        if job != "subscriptions" and stop < segments[-1][4] and not dispute:
+            continue
         authorities = {part[2] for part in parts}
         if authorities == {"verified"} or (job != "subscriptions" and "verified" in authorities):
             basis = "verified"
@@ -252,11 +261,11 @@ def derive_expectations(item, revisions, schedules, at):
                 intervals[-1] = (intervals[-1][0], stamp(right), interval_basis)
             else:
                 intervals.append((stamp(left), stamp(right), interval_basis))
-        dispute = retrospective_dispute(job, event, parts, schedules, at)
         if dispute:
             basis = "disputed"
         revision_facts = dict(issue_id=item["issue_id"], job=job, event=stamp(event),
-                              intervals=intervals, basis=basis)
+                              intervals=intervals, basis=basis,
+                              evidence=sorted({(row["source"], row["revision"]) for *_, row in parts}))
         if dispute:
             revision_facts["dispute"] = dispute
         revision = decision_digest(revision_facts)
@@ -296,25 +305,42 @@ def opportunity_transitions(item, revisions, schedules, at):
     boundaries = {when for when, _ in revisions}
     boundaries.update(instant(schedule["ingested_at"]) for schedule in schedules)
     previous = {}
-    seen = set()
+    seen = {}
     for when in sorted(boundary for boundary in boundaries if boundary and boundary <= at):
         current = {(job, event): (revision, basis) for job, event, _, _, basis, revision, _
                    in derive_expectations(item, revisions, schedules, when)}
+        evidence = {
+            "schedules": [{k: row[k] for k in ("source", "revision", "published_at", "observed_at",
+                           "ingested_at", "effective_at", "corrects_revision") if k in row}
+                          for row in schedules if instant(row["ingested_at"]) == when],
+            "calendar": [dict(observed_at=stamp(t), digest=decision_digest(payload))
+                         for t, payload in revisions if t == when],
+        }
+        raw = json.dumps(evidence, sort_keys=True)
         for (job, event), (prior, prior_basis) in sorted(previous.items()):
-            replacement, basis = current.get((job, event), (None, None))
-            if prior != replacement:
-                if basis == "disputed":
-                    reason = "retrospective_dispute"
-                elif prior_basis == "disputed" and replacement:
-                    reason = "dispute_resolved"
-                else:
-                    reason = "interval_revised" if replacement else "projection_removed"
-                yield stamp(when), job, stamp(event), prior, replacement, reason
-        for (job, event), (revision, basis) in sorted(current.items()):
-            signature = (job, event, revision)
-            if signature in seen and previous.get((job, event)) != (revision, basis):
-                yield stamp(when), job, stamp(event), revision, revision, "reinstated"
-            seen.add(signature)
+            target = (job, event)
+            if target not in current and job != "subscriptions":
+                alternatives = [key for key, (_, basis) in current.items()
+                                if key[0] == job and basis != "disputed"]
+                if len(alternatives) == 1:
+                    target = alternatives[0]
+            replacement, basis = current.get(target, (None, None))
+            if prior == replacement:
+                continue
+            if basis == "disputed":
+                reason = "retrospective_dispute"
+            elif prior_basis == "disputed" and replacement:
+                reason = "dispute_resolved"
+            else:
+                reason = "interval_revised" if replacement else "projection_removed"
+            yield (stamp(when), job, stamp(event), prior, replacement, reason,
+                   stamp(target[1]) if replacement else None, raw)
+        for key, (revision, basis) in sorted(current.items()):
+            if key in seen and key not in previous:
+                job, event = key
+                yield (stamp(when), job, stamp(event), seen[key], revision,
+                       "reinstated", stamp(event), raw)
+            seen[key] = revision
         previous = current
 
 
@@ -337,9 +363,12 @@ def reconcile_expectations(db, at):
             if review_job(item):
                 continue
             revisions, schedules = expectation_evidence(db, item, at)
-            db.executemany("INSERT OR IGNORE INTO opportunity_transitions VALUES (?,?,?,?,?,?,?,?)",
-                           ((item["issue_id"], *event, stamp(at))
-                            for event in opportunity_transitions(item, revisions, schedules, at)))
+            for change in opportunity_transitions(item, revisions, schedules, at):
+                known, job, event, old, new, reason, target, evidence = change
+                db.execute("INSERT OR IGNORE INTO opportunity_transitions VALUES (?,?,?,?,?,?,?,?)",
+                           (item["issue_id"], known, job, event, old, new, reason, stamp(at)))
+                db.execute("INSERT OR IGNORE INTO opportunity_transition_evidence VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           (item["issue_id"], known, job, event, old, target, new, reason, evidence, stamp(at)))
             for job, event, start, stop, basis, revision, _ in derive_expectations(item, revisions, schedules, at):
                 signature = (item["issue_id"], job, stamp(event), revision)
                 applicable.add(signature)
@@ -461,6 +490,9 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                            source=reading[1] if reading else None, observed_fields=reading[2] if reading else {},
                            invalid_fields=reading[3] if reading else [],
                            opportunity_id=decision_digest(dict(issue_id=key, job=job, event=stamp(event))),
+                           eligible_portions=[dict(start=stamp(left), end=stamp(right), basis=trust,
+                                                   source=row["source"], revision=row["revision"])
+                                              for left, right, trust, row in parts],
                            opportunity_revision_id=revision))
     summary = {}
     for job, bucket in sorted(counts.items()):

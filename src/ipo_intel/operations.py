@@ -117,6 +117,13 @@ CREATE TABLE IF NOT EXISTS expectation_supersessions (
     ended_at TEXT NOT NULL,
     PRIMARY KEY(issue_id, job, window_key, schedule_key)
 );
+CREATE TABLE IF NOT EXISTS opportunity_transition_evidence (
+    issue_id TEXT NOT NULL REFERENCES ipos(id), known_at TEXT NOT NULL,
+    job TEXT NOT NULL, event_at TEXT NOT NULL, prior_revision TEXT NOT NULL,
+    replacement_event_at TEXT, replacement_revision TEXT, reason TEXT NOT NULL,
+    source_evidence TEXT NOT NULL, recorded_at TEXT NOT NULL,
+    PRIMARY KEY(issue_id,known_at,job,event_at,prior_revision,reason)
+);
 CREATE TABLE IF NOT EXISTS opportunity_transitions (
     issue_id TEXT NOT NULL REFERENCES ipos(id),
     effective_at TEXT NOT NULL,

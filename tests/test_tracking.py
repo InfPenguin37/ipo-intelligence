@@ -934,6 +934,7 @@ def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
                     with pytest.raises(sqlite3.IntegrityError, match="fixture interrupted"):
                         reconcile_expectations(connection, at)
                     assert connection.execute("SELECT COUNT(*) FROM opportunity_transitions").fetchone() == prior
+                    assert not connection.execute("SELECT 1 FROM opportunity_transition_evidence").fetchall()
                     connection.execute("DROP TRIGGER fail_replay")
                 reconcile_expectations(connection, at)
         if mode in {"hourly", "daily"}:
@@ -945,7 +946,10 @@ def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
         transitions = connection.execute("""
             SELECT issue_id,effective_at,job,event_at,prior_revision,replacement_revision,reason
             FROM opportunity_transitions ORDER BY 1,2,3,4,5,7""").fetchall()
-        result = report, transitions, export_evidence(connection, end), [
+        links = connection.execute("""SELECT issue_id,known_at,job,event_at,prior_revision,replacement_event_at,
+            replacement_revision,reason,source_evidence FROM opportunity_transition_evidence
+            ORDER BY 1,2,3,4,5,8""").fetchall()
+        result = report, transitions, export_evidence(connection, end), links, [
             (item["issue_id"], item.get("listing_date")) for item in operations.tracked_issues(connection, end)
         ]
         connection.close()
@@ -1453,3 +1457,68 @@ def test_microsecond_boundary_excludes_future_financial_and_calendar_rows(db):
                (KEY, operations.stamp(future), ITEM["detail_url"], json.dumps(dict.fromkeys(operations.CORE_FINANCIALS, 5))))
     assert operations.tracked_issue(db, KEY, AT) == baseline
     assert operations.financial_refresh_window(db, baseline, AT) is not None
+
+
+def revise_session(db, minute, close_minutes, revision, **extra):
+    from ipo_intel.collection_evidence import schedule_at
+
+    when = AT + timedelta(minutes=minute)
+    schedule = schedule_at(db, KEY, AT)
+    schedule.update(revision=revision, published_at=when.isoformat(), observed_at=when.isoformat(), **extra)
+    schedule["session_closes"][-1] = (AT + timedelta(minutes=close_minutes)).isoformat()
+    import_evidence(db, dict(schema_version=1, schedules=[schedule]), when)
+    return when
+
+
+def test_transition_evidence_links_replaced_and_reinstated_events(db):
+    from ipo_intel.observation_jobs import reconcile_expectations, coverage_report
+
+    revise_session(db, 1, 240, "extended")
+    revise_session(db, 10, 120, "short")
+    last = revise_session(db, 15, 240, "restored")
+    end = AT + timedelta(hours=5)
+    for _ in range(2):
+        reconcile_expectations(db, end)
+    query = """SELECT event_at,replacement_event_at,reason,source_evidence,recorded_at
+               FROM opportunity_transition_evidence WHERE job='final_subscription' ORDER BY known_at,reason"""
+    links = db.execute(query).fetchall()
+    first = operations.stamp(AT + timedelta(hours=4))
+    second = operations.stamp(AT + timedelta(hours=2))
+    assert any(a == first and b == second and json.loads(raw)["schedules"][0]["revision"] == "short"
+               for a, b, _, raw, _ in links)
+    assert sum(reason == "reinstated" and b == first for _, b, reason, _, _ in links) == 1
+    assert all(recorded == operations.stamp(end) for *_, recorded in links)
+    assert not any(r["completed"] for r in coverage_report(db, last)["opportunities"])
+    assert coverage_report(db, end)["opportunity_counts"]["subscriptions"]["eligible"] == 8
+
+
+def test_dispute_reversal_requires_linked_evidence_and_preserves_cutoff(db):
+    from ipo_intel.observation_jobs import coverage_report, reconcile_expectations
+
+    revise_session(db, 0, 120, "extended")
+    effective = (AT + timedelta(hours=1)).isoformat()
+    disputed = revise_session(db, 180, 60, "withdraw", corrects_revision="extended", effective_at=effective)
+    before = coverage_report(db, disputed)
+    assert before["opportunity_counts"]["subscriptions"]["disputed"] == 2
+    assert before["opportunity_counts"]["final_subscription"]["disputed"] == 1
+    after = revise_session(db, 190, 120, "restore", corrects_revision="withdraw", effective_at=effective)
+    reconcile_expectations(db, after)
+    assert coverage_report(db, after)["opportunity_counts"]["subscriptions"]["eligible"] == 4
+    assert coverage_report(db, disputed) == before
+    assert db.execute("""SELECT COUNT(*) FROM opportunity_transitions
+        WHERE job='subscriptions' AND reason='dispute_resolved'""").fetchone() == (2,)
+
+
+def test_suspension_gap_excludes_readings_inside_only(db):
+    from ipo_intel.observation_jobs import coverage_report
+
+    extend_session(db)
+    closure_refresh(db, 10, dict(ITEM, source_status="suspended"))
+    closure_refresh(db, 20, ITEM)
+    for minute, values in [(15, {"sub_qib": 9}), (25, {"sub_retail": 0})]:
+        operations.save_subscription(db, dict(ITEM, issue_id=KEY), values,
+                                     AT + timedelta(minutes=minute), ITEM["detail_url"])
+    report = coverage_report(db, AT + timedelta(minutes=30))
+    row = next(row for row in report["opportunities"] if row["job"] == "subscriptions")
+    assert row["observed_fields"] == {"sub_retail": 0}
+    assert len(row["eligible_portions"]) == 2

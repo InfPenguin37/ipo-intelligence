@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+Section 2 C06 from `e55af58` — transition evidence now links prior and replacement events, revisions, source references and processing time. Linked corrections restore disputed completed intervals. Coverage exposes segmented windows. Three focused failures reproduced and corrected. Full Conda suite passed 286 tests in 15.30s including replay comparisons of the new evidence. Next C07, frozen decision and forecast validation. Keep ML deferred.
+
 **Section 1 reviewed locally through `aa19dc3`** on `review/phase-2-handoff`. Nine state and collection criteria now have local verification in the [register](03B-acceptance.md). The full offline suite passed 283 tests in 14.82 seconds. No live verification, publishing, merge or independent acceptance. Keep ML deferred and stay in Phase 3B.
 
 **Resume with C06–C09, eligibility and accounting**, following the [closure order](03B-closure.md). Start with opportunity provenance and reinstatement, then frozen decision validation, denominator checks and canonical labels. The remaining groups are C10–C12 collection quality and imports, C13–C17 combined validation and recovery, then C18–C19 final evidence. Recheck the register at each handoff. Section numbering in chat is descriptive. The C numbers and register control dependencies.
