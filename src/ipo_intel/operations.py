@@ -927,6 +927,10 @@ def subscription_readings(db):
 CORE_FINANCIALS = {"latest_total_income_cr", "latest_annual_pat_cr", "latest_net_worth_cr"}
 
 
+def valid_core_financial(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
 def financial_revision_at(db, issue_id, at):
     """Return the latest substantive set of issuer terms observed in the feed."""
     previous = {}
@@ -955,7 +959,7 @@ def financial_refresh_window(db, item, at):
     revision = financial_revision_at(db, item["issue_id"], at)
     local = at.astimezone(IST)
     day_start = local.replace(hour=0, minute=0, second=0, microsecond=0)
-    if not latest or not all(json.loads(latest[0]).get(field) is not None for field in CORE_FINANCIALS):
+    if not latest or not all(valid_core_financial(json.loads(latest[0]).get(field)) for field in CORE_FINANCIALS):
         return max(day_start, revision) if revision else day_start
     return revision if revision and revision > datetime.fromisoformat(latest[1]) else None
 

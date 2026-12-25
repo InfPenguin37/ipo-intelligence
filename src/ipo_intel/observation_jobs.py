@@ -9,7 +9,7 @@ from .collection_evidence import applicable_decision, artifact_inventory, checkp
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
 from .operations import (CORE_FINANCIALS, calendar_refresh_deadline, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
-                         provisional_issues, refresh_details, review_job, settlement_at, stamp, subscription_readings, tracked_issues)
+                         provisional_issues, refresh_details, review_job, settlement_at, stamp, subscription_readings, tracked_issues, valid_core_financial)
 
 
 def missed_windows(attempts, windows):
@@ -671,7 +671,7 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None, jo
         provider = provider_name(source, "financials")
         values = json.loads(payload)
         for field, value in values.items():
-            if value is not None:
+            if value is not None and (field not in CORE_FINANCIALS or valid_core_financial(value)):
                 financial_vintages[(key, provider, field)].append((day.isoformat(), stamp(when)))
         if not in_range(day):
             continue
@@ -690,10 +690,13 @@ def daily_source_quality(db, opportunities, start=None, end=None, *, at=None, jo
         for field in sorted(CORE_FINANCIALS | latest.keys()):
             observed = result.get("financial_observed_at")
             in_window = not result.get("window_start") or (observed is not None and observed >= result["window_start"])
-            received = int(in_window and latest.get(field) is not None)
+            value = latest.get(field)
+            invalid = int(in_window and value is not None and field in CORE_FINANCIALS
+                          and not valid_core_financial(value))
+            received = int(in_window and value is not None and not invalid)
             trusted = next((stamp_at for day, stamp_at in reversed(financial_vintages[(result["issue_id"], result["provider"], field)])
                             if day <= result["date_ist"]), None)
-            fields[field] = dict(expected=1, received=received, missing=1-received, invalid=0,
+            fields[field] = dict(expected=1, received=received, missing=1-received-invalid, invalid=invalid,
                                  stale=bool(trusted and not received), last_trusted_at=trusted,
                                  last_observed_at=result.get("financial_observed_at"))
         result["expected"] = 1

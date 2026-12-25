@@ -2,6 +2,8 @@
 
 ## Active checkpoint · structural closure
 
+Section 3 verification — invalid core financial values no longer satisfy collection completeness and are counted separately from missing fields. Full Conda suite passed 331 tests in 17.35s. Six targeted criteria have local evidence. A55 has shared entry-point evidence for the selected window and remains open for reconstruction of unattempted historical calendar and financial demand.
+
 C12 after `1a12cd3` — CSV and JSON share transaction and confirmation validation. Mixed batches report original rows, classify stored and tentative duplicates separately, and preserve only conflicts reproducible against committed evidence. A matched correction resolves a dated review entry while retaining the original event. Injected failures during reconciliation and review persistence rolled back and retried. Full Conda suite passed 330 tests in 16.85s.
 
 C11 after `f00805d` — shared quality counts wholly missed verified slots, separates invalid fields and tracks per-field receipt times. Planner demand surfaces unattempted financial work and the last complete calendar deadline. CLI activity, opportunity, dry run and runner paths use the same quality calculation. Focused tests covered six of ten slots, missed fields, timestamps and freshness. Next C12 mixed import failures and review resolution.

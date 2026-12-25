@@ -1924,3 +1924,20 @@ def test_json_batch_can_confirm_schedule_from_same_bundle(db):
                                      observations=[confirmation, confirmation]), close, report=True)
     assert result["inserted"] == 2
     assert [row["status"] for row in result["rows"]] == ["accepted", "accepted", "unchanged"]
+
+
+def test_invalid_financial_fields_do_not_make_work_complete(db):
+    from ipo_intel.observation_jobs import quality_report
+
+    payload = {"latest_total_income_cr": 10, "latest_annual_pat_cr": -2, "latest_net_worth_cr": "unknown"}
+    db.execute("INSERT INTO financial_snapshots VALUES (?,?,?,?)",
+               (KEY, operations.stamp(AT), ITEM["detail_url"], json.dumps(payload)))
+    at = AT + timedelta(minutes=1)
+    item = operations.tracked_issue(db, KEY, at)
+    assert operations.financial_refresh_window(db, item, at) is not None
+    report = quality_report(db, plan_jobs(db, at), at)
+    fields = next(row["expected_fields"] for row in report["sources"] if row["job"] == "financials")
+    assert fields["latest_annual_pat_cr"]["received"] == 1
+    assert fields["latest_net_worth_cr"]["invalid"] == 1
+    assert fields["latest_net_worth_cr"]["missing"] == 0
+    assert fields["latest_net_worth_cr"]["last_trusted_at"] is None
