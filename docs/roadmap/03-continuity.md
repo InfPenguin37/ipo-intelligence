@@ -2,6 +2,10 @@
 
 ## Active checkpoint · structural closure
 
+Latest tested code and tests at `0d5de44`. All six R20–R25 regressions failed at `7f0e832` and passed after correction. No schema migration or data rewrite. Previously overwritten dates without recoverable evidence cannot be reconstructed automatically. No live verification or independent sign-off. Resume with open C03–C05 cases including legacy shapes, conflicting evidence already present at identity approval, and timing changes during fetch. Continue in [closure order](03B-closure.md). Keep ML and 3C gated. The older checkpoints below describe intermediate results.
+
+Reproduce with the ipo-intel Conda environment and `PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1` exported. Run `python -m pytest -q --tb=short`, `python scripts/check_3b_acceptance.py` and the same checker with `--require-closure`. The strict check remains blocked by 40 outstanding criteria.
+
 R20–R24 in `230dc7c` from `7f0e832` covers canonical alias comparisons, missing listing dates with preserved evidence authority, visible unresolved disputes, first-time resolution and historical visibility. All five reproduced failures now pass, plus reverse-alias and legacy checks. Full offline Conda suite passed 250 tests in 13.57 seconds. The wider closure register stays open.
 
 R25 in `149f19f` moves the live guard into collection. Duplicate names need a selected issue and a validated direct URL. Stale selections are checked again. Unresolved names without any accepted row are also protected. The 23 focused checks and all 252 tests passed. No live requests were made. A subsequent Streamlit test checked the original listing date, warning, empty refresh and explicit resolution to a new date. The full suite passed 253 tests in 13.42 seconds.

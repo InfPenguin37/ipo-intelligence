@@ -6,8 +6,8 @@ Statuses are PENDING, IN_PROGRESS, IMPLEMENTED, VERIFIED, FAILED, BLOCKED or DEF
 | --- | --- | --- | --- | --- | --- |
 | A01 | Full refresh survives partial | 04 | VERIFIED | Accepted checkpoint survives partial withdrawal. `tests/test_tracking.py::test_partial_calendar_preserves_final_opportunity` | Latest local verification |
 | A02 | Provisional discovery is distinct | 02–04 | IMPLEMENTED | Cold-start display still requires parity. `tests/test_tracking.py::test_partial_discovery_cannot_establish_duplicate_identity` | 229c57c |
-| A03 | Historical calendar respects cutoff | 04 | IMPLEMENTED | Full legacy corroboration and historical visibility outstanding. `tests/test_tracking.py::test_equivalent_refresh_retains_original_discovery` | 229c57c |
-| A04 | Alternating identities remain canonical | 03 | VERIFIED | Ten alternating refreshes preserve the established identity. `tests/test_tracking.py::test_alternating_provider_and_fallback_identity` | Latest local verification |
+| A03 | Historical calendar respects cutoff | 04 | IMPLEMENTED | Historical pending visibility survives later updates. Legacy corroboration remains open. `tests/test_tracking.py::test_pending_identity_visibility_is_historical` `tests/test_tracking.py::test_missing_date_does_not_promote_legacy_authority` | 230dc7c |
+| A04 | Alternating identities remain canonical | 03 | VERIFIED | Alternation and approved aliases in both directions keep one identity and guard contradictory dates. `tests/test_tracking.py::test_alternating_provider_and_fallback_identity` `tests/test_tracking.py::test_reviewed_alias_cannot_replace_listing_date` `tests/test_tracking.py::test_provider_alias_compared_to_canonical_history` | 230dc7c |
 | A05 | Provider conflicts require review | 03 | VERIFIED | Contradictory ID enters review. `tests/test_tracking.py::test_conflicting_provider_identifiers_require_review` | Latest local verification |
 | A06 | Mapping history is auditable | 03,15 | PENDING | — | — |
 | A07 | Resolution is atomic and idempotent | 03 | IMPLEMENTED | Legacy mapping resolved with original rows preserved. `tests/test_tracking.py::test_legacy_alias_without_ipo_row_can_be_resolved` | 229c57c |
@@ -34,7 +34,7 @@ Statuses are PENDING, IN_PROGRESS, IMPLEMENTED, VERIFIED, FAILED, BLOCKED or DEF
 | A28 | Read-only source preservation | 16 | IMPLEMENTED | WAL preservation verified on the exercised reader commands; new full review CLI matrix pending. `tests/test_observation_rehearsal.py::test_quality_cli_and_export_leave_database_intact` | Latest local verification |
 | A29 | Synthetic lifecycle | 16 | IMPLEMENTED | April rehearsal passes; full combined restore/stub/second-issue fixture pending. `tests/test_observation_rehearsal.py::test_april_observation_lifecycle` | Latest local verification |
 | A30 | Open benchmark and gain | 09,16 | VERIFIED | NSE opening yields ₹22 gain in the dual-listed fixture. `tests/test_observation_rehearsal.py::test_april_observation_lifecycle` | Latest local verification |
-| A31 | Full suite | 18 | VERIFIED | Full Conda suite passed 243 tests in 13.75 seconds. | Current quality and acceptance commit |
+| A31 | Full suite | 18 | VERIFIED | Full offline Conda suite passed 253 tests in 13.42 seconds. | 0d5de44 |
 | A32 | Operating documentation accurate | 19 | PENDING | — | — |
 | A33 | Restrictions respected | 19 | VERIFIED | Local review found no real training, user database changes, remote operations or activation. | Current quality and acceptance commit |
 | A34 | Astra independent review | Astra | PENDING | — | — |
@@ -43,11 +43,11 @@ Statuses are PENDING, IN_PROGRESS, IMPLEMENTED, VERIFIED, FAILED, BLOCKED or DEF
 | A37 | Known URL contradiction guarded | 03 | VERIFIED | Trusted URL retained and conflict flagged. `tests/test_tracking.py::test_known_identity_keeps_trusted_url_on_conflict` | 229c57c |
 | A38 | Equivalent refresh preserves opportunity | 04,07 | VERIFIED | Decision export, evaluation and coverage all retain one applicable record. `tests/test_tracking.py::test_equivalent_refresh_retains_original_discovery` | 229c57c |
 | A39 | Missing alias-row legacy mapping review | 03,15 | VERIFIED | No fictitious IPO inserted. `tests/test_tracking.py::test_legacy_alias_without_ipo_row_can_be_resolved` | 229c57c |
-| A40 | Same-time conflict parity | 04 | VERIFIED | Trusted display, pending review, excluded denominator; history stays dated. `tests/test_tracking.py::test_simultaneous_calendar_conflict_keeps_trusted_state_until_review` | 229c57c |
+| A40 | Same-time conflict parity | 04 | VERIFIED | Trusted display, pending review, excluded denominator and first-discovery resolution. `tests/test_tracking.py::test_simultaneous_calendar_conflict_keeps_trusted_state_until_review` `tests/test_tracking.py::test_first_conflict_becomes_visible_on_review` | 230dc7c |
 | A41 | Parser retains conflicting rows | 02 | VERIFIED | Both contradictory dates survive both row orders. `tests/test_calendar.py::test_parser_preserves_conflicting_duplicate_rows` | 229c57c |
 | A42 | Cross-year precedence stable | 02 | PENDING | — | — |
 | A43 | Future partial rows cannot affect financials | 10 | VERIFIED | Future partial rows leave earlier financial need unchanged. `tests/test_tracking.py::test_future_partial_calendar_cannot_change_financial_window` | 229c57c |
-| A44 | Duplicate names selectable | 05 | VERIFIED | Two names with distinct IDs are selectable. `tests/test_pipeline_cli_app.py::test_streamlit_selects_distinct_same_name_ipos` | Closure verification commit |
+| A44 | Duplicate names selectable | 05 | VERIFIED | Distinct IDs selectable. Ambiguous names cannot trigger provider search. `tests/test_pipeline_cli_app.py::test_streamlit_selects_distinct_same_name_ipos` `tests/test_tracking.py::test_ambiguous_live_name_cannot_bypass_review` | 149f19f |
 | A45 | Semantic performance cache | 08 | IMPLEMENTED | UI cache key updated; end-to-end invalidation coverage open. `tests/test_tracking.py::test_equivalent_refresh_retains_original_discovery` | 229c57c |
 | A46 | Research eligibility parity | 09 | VERIFIED | Operational inventory excludes missing frozen provenance. `tests/test_feature_availability.py::test_inventory_separates_unverified_history_and_manual_predictions` | Closure verification commit |
 | A47 | Canonical operational labels | 09 | PENDING | — | — |
@@ -56,8 +56,8 @@ Statuses are PENDING, IN_PROGRESS, IMPLEMENTED, VERIFIED, FAILED, BLOCKED or DEF
 | A50 | Active roadmap links agree | 19 | VERIFIED | Master roadmap, automation continuation and continuity point to structural closure. | Current quality and acceptance commit |
 | A51 | Baseline idempotency | 04,15 | IMPLEMENTED | Original boundary survives refresh; full upgrade and mutation matrix remains open. `tests/test_tracking.py::test_equivalent_refresh_retains_original_discovery` | Closure verification commit |
 | A52 | Uncorroborated legacy excluded | 04,07 | VERIFIED | Contemporaneous listing corroboration required; later refresh cannot backdate eligibility. `tests/test_tracking.py::test_dated_legacy_listing_requires_corroborating_evidence` | Closure verification commit |
-| A53 | Trusted listing warning | 05 | IMPLEMENTED | Trusted warning resumes after review; full Streamlit assertion open. `tests/test_tracking.py::test_simultaneous_calendar_conflict_keeps_trusted_state_until_review` | 229c57c |
-| A54 | Disputed fetch blocked | 05 | PENDING | — | — |
+| A53 | Trusted listing warning | 05 | VERIFIED | Streamlit retained 28 October with a warning through omission and showed 29 October after explicit review. `tests/test_pipeline_cli_app.py::test_streamlit_keeps_disputed_listing_visible_until_resolution` `tests/test_tracking.py::test_disputed_listing_survives_omission_until_review` `tests/test_tracking.py::test_missing_listing_date_does_not_reset_authority` | 230dc7c, 0d5de44 |
+| A54 | Disputed fetch blocked | 05 | IMPLEMENTED | Live pipeline and direct selection blocked for ambiguous, unresolved and stale selections. Further runner timing checks pending. `tests/test_tracking.py::test_ambiguous_live_name_cannot_bypass_review` `tests/test_tracking.py::test_direct_collection_rechecks_stale_selection_and_unresolved_names` | 149f19f |
 | A55 | Shared quality | 11,13 | PENDING | — | — |
 | A56 | Multi-artifact aggregate bounded | 08 | PENDING | — | — |
 | A57 | Conflicting alias outcomes reviewed | 09 | VERIFIED | Explicit correction resolves conflicting aliases without removing history. `tests/test_tracking.py::test_conflicting_alias_outcomes_remain_pending_until_reviewed` | 229c57c |
