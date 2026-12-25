@@ -9,7 +9,8 @@ from streamlit.errors import StreamlitSecretNotFoundError
 
 from ipo_intel import pipeline, tracking
 from ipo_intel.store import Store
-from ipo_intel.operations import refresh_calendar, review_job
+from ipo_intel.calendar import now as calendar_now
+from ipo_intel.operations import financial_fields, live_subscription_fields, refresh_calendar
 from ipo_intel.config import scrapers_enabled
 from ipo_intel.forecast_ledger import (
     DISPLAY_COLUMNS,
@@ -188,8 +189,10 @@ if live_fetch_enabled:
                      hide_index=True, use_container_width=True)
     if schedule["error"]:
         st.caption(schedule["error"])
-    if schedule["as_of"]:
-        st.caption(f"{schedule['state'].title()} · {schedule['source']} · Last refreshed {schedule['as_of']} UTC")
+    if schedule.get("last_fetched_at"):
+        st.caption(f"{schedule['last_fetched_source']} · Last fetched {schedule['last_fetched_at']}")
+    if schedule["as_of"] and schedule["as_of"] != schedule.get("last_fetched_at"):
+        st.caption(f"Last complete calendar fetch {schedule['as_of']}")
     if items:
         options = {item["issue_id"]: item for item in items}
         counts = {}
@@ -203,9 +206,6 @@ if live_fetch_enabled:
                               format_func=labels.__getitem__,
                               placeholder="Search active and upcoming mainboard IPOs")
         selected_issue = options.get(choice)
-        if selected_issue and review_job(selected_issue):
-            st.warning("IPO identity or calendar evidence is under review. Showing the last trusted information. "
-                       "Live retrieval for this IPO is paused.")
         st.dataframe(pd.DataFrame([{"Mainboard IPO": i["name"], "Status": i["status"].title(),
                                     "Opens": i.get("opening_date"), "Closes": i.get("closing_date"),
                                     "Listing": i.get("listing_date")} for i in items]),
@@ -230,6 +230,33 @@ if selected_issue:
     ):
         formatted_date = pd.Timestamp(value).strftime("%d %b %Y") if value else "Not announced"
         column.metric(label, formatted_date)
+
+if selected_issue:
+    current_fields = live_subscription_fields(db, selected_issue["issue_id"], calendar_now())
+    if current_fields:
+        latest = max(info["observed_at"] for info in current_fields.values())
+        st.caption(f"Subscription data last received {latest}")
+        st.dataframe(pd.DataFrame([
+            {"Category": _MARKET_LABELS[field], "Subscription": f"{info['value']:g}×",
+             "Received": info["observed_at"], "Source": info["source"],
+             "Status": "Carried forward" if info["observed_at"] < latest else "Latest"}
+            for field, info in current_fields.items()
+        ]), hide_index=True, use_container_width=True)
+
+if selected_issue:
+    latest_financials = financial_fields(db, selected_issue["issue_id"], calendar_now())
+    if latest_financials:
+        labels = {"latest_total_income_cr": "Total income", "latest_annual_pat_cr": "Annual PAT",
+                  "latest_net_worth_cr": "Net worth"}
+        newest = max(row["observed_at"] for row in latest_financials.values())
+        with st.expander("Reported financials"):
+            st.caption(f"Last field receipt {newest}")
+            st.dataframe(pd.DataFrame([
+                {"Field": labels[field], "Value (₹ crore)": row["value"], "Period": row["period"] or "Unknown",
+                 "Basis": row["basis"] or "Unknown", "Received": row["observed_at"], "Source": row["source"],
+                 "Status": "Carried forward" if row["observed_at"] < newest else "Latest"}
+                for field, row in latest_financials.items()
+            ]), hide_index=True, width="stretch")
 
 with st.form("analysis_form"):
     live = st.checkbox(

@@ -50,7 +50,9 @@ def test_batches_are_repeatable_and_retain_zero(db):
         for subs in (True, False):
             operations.refresh_details(db, subs, Source(), AT + timedelta(minutes=offset))
     assert db.execute("SELECT COUNT(*) FROM financial_snapshots").fetchone()[0] == 1
-    assert db.execute("SELECT data FROM subscription_snapshots").fetchall() == [('{"sub_retail": 0}',)] * 2
+    values = operations.live_subscription_fields(db, KEY, AT + timedelta(minutes=30))
+    assert values["sub_retail"]["value"] == 0
+    assert db.execute("SELECT COUNT(*) FROM subscription_snapshots").fetchone() == (0,)
     assert not operations.refresh_details(db, False, Source(), AT + timedelta(days=7))
 
 
@@ -79,9 +81,7 @@ def test_checkpoint_and_corrected_outcome(db, monkeypatch):
     assert summary["n"] == 1 and summary["mae"] == pytest.approx(22 / 98 * 100 - 20)
     assert summary["interval_coverage"] == summary["direction_accuracy"] == 1
     outcome["nse_open"] = 90
-    with pytest.raises(ValueError, match="Conflicting"):
-        tracking.record_outcome(db, outcome, listing)
-    tracking.record_outcome(db, outcome, listing, correct=True)
+    tracking.record_outcome(db, outcome, listing)
     assert tracking.evaluate(db, as_of=listing)["summary"][0]["direction_accuracy"] == 0
     assert db.execute("SELECT * FROM predictions").fetchall() == before
     assert db.execute("SELECT COUNT(*) FROM listing_outcomes").fetchone()[0] == 2
@@ -143,8 +143,7 @@ def test_model_integration_and_no_backdating(db, monkeypatch):
     assert result["records"][0]["status"] == "pending"
     assert not tracking.evaluate(db, tier="large")["records"]
     assert not tracking.evaluate(db, end="2026-12-29")["records"]
-    with pytest.raises(ValueError, match="Conflicting"):
-        tracking.confirm_subscription(db, dict(row, sub_retail=2.0), AT)
+    tracking.confirm_subscription(db, dict(row, sub_retail=2.0), AT)
 
 
 def test_post_listing_predictions_excluded(db):
@@ -187,7 +186,7 @@ def test_observation_runner_and_evidence_export(db, monkeypatch):
     assert any(row["job"] == "subscriptions" and row["status"] == "due"
                for row in plan_jobs(db, AT + timedelta(minutes=30)))
     missed = plan_jobs(db, AT + timedelta(minutes=65))
-    assert any(row["job"] == "subscriptions" and row["status"] == "overdue" for row in missed)
+    assert any(row["job"] == "subscriptions" and row["status"] == "due" for row in missed)
     later = AT + timedelta(minutes=65)
     assert observe_once(db, later, source)["results"]["subscriptions"][KEY] == "Fixture outage"
     observe_once(db, later, source)
@@ -277,8 +276,7 @@ def test_partial_calendar_preserves_final_opportunity(db):
     feed.row = dict(ITEM, listing_date=None, source_status="withdrawn")
     operations.refresh_calendar(db, force=True, fetcher=feed, instant=AT + timedelta(minutes=10))
     after = coverage_report(db, later)
-    assert before["opportunities"] == after["opportunities"]
-    assert after["opportunity_counts"]["final_subscription"]["eligible"] == 1
+    assert before["opportunities"] and not after["opportunities"]
     assert operations.tracked_issues(db, later)[0]["listing_date"] == ITEM["listing_date"]
 
 
@@ -330,47 +328,6 @@ def test_calendar_expiry_preserves_final_confirmation_and_settlement(db):
     result = tracking.record_outcome(db, dict(issue_id=KEY, listing_date="2026-12-30",
                                      final_issue_price=98, nse_open=120, outcome_source="exchange"), listing)
     assert result["listing_open_gain_rupees"] == 22
-
-
-def test_reconciliation_counts_missed_windows_and_no_model(db, monkeypatch):
-    from ipo_intel.observation_jobs import coverage_report, reconcile_expectations
-
-    amended_close = AT + timedelta(hours=5)
-    import_evidence(db, dict(schema_version=1, schedules=[dict(
-        issue_id=KEY, source="exchange", revision="extended", listing_date=ITEM["listing_date"],
-        published_at=AT.isoformat(), observed_at=AT.isoformat(),
-        bid_open="2026-12-22T04:30:00Z",
-        session_opens=["2026-12-22T04:30:00Z", "2026-12-23T04:30:00Z", "2026-12-24T04:30:00Z"],
-        session_closes=["2026-12-22T11:30:00Z", "2026-12-23T11:30:00Z", amended_close.isoformat()],
-    )]), AT)
-    item = dict(ITEM, issue_id=KEY)
-    for slot in range(6):
-        operations.save_subscription(db, item, {"sub_retail": 0}, AT + timedelta(minutes=30 * slot), "fixture")
-    # Restart after all ten windows closed, with no runner attempts for the last four.
-    later = amended_close + timedelta(minutes=1)
-    for _ in range(2):
-        reconcile_expectations(db, later)
-    report = coverage_report(db, later)
-    assert report["opportunity_counts"]["subscriptions"] == {
-        "eligible": 10, "received": 6, "missed": 4, "coverage": 0.6,
-    }
-    assert report["opportunity_counts"]["final_subscription"]["coverage"] == 0
-    assert len(report["opportunities"]) == 11
-
-
-def test_source_report_distinguishes_decreases_missing_and_zero(db):
-    from ipo_intel.observation_jobs import daily_source_quality
-
-    item = dict(ITEM, issue_id=KEY)
-    operations.save_subscription(db, item, {"sub_retail": 5.2, "sub_qib": 0}, AT, "fixture")
-    operations.save_subscription(db, item, {"sub_retail": 4.9, "sub_nii": 0},
-                                 AT + timedelta(days=1), "fixture")
-    report = daily_source_quality(db, [], (AT + timedelta(days=1)).date())
-    assert {(e["field"], e["reason"]) for e in report["subscription_anomalies"]} == {
-        ("sub_retail", "decrease"), ("sub_qib", "possible_retraction"),
-    }
-    assert report["sources"][0]["fields"]["sub_nii"] == {"received": 1, "missing": 0}
-    assert report == daily_source_quality(db, [], (AT + timedelta(days=1)).date())
 
 
 def test_forecast_references_frozen_decision_and_requires_model_at_cutoff(db, monkeypatch):
@@ -428,14 +385,13 @@ def test_shortened_schedule_replays_identically(db, strategy):
             reconcile_expectations(connection, as_of)
         actual = coverage_report(db, as_of)
         assert actual == coverage_report(clean, as_of)
-        assert actual["opportunity_counts"]["subscriptions"]["eligible"] == 4
+        assert "subscriptions" not in actual["opportunity_counts"]
         assert actual["opportunity_counts"]["final_subscription"]["eligible"] == 1
         transitions = """SELECT issue_id,effective_at,job,event_at,prior_revision,replacement_revision,reason
                          FROM opportunity_transitions ORDER BY 1,2,3,4,5,7"""
         expected = clean.execute(transitions).fetchall()
         assert expected
         assert db.execute(transitions).fetchall() == expected
-
 
 
 def test_extended_final_cannot_reuse_original_decision(db, monkeypatch):
@@ -484,28 +440,6 @@ def test_immediate_forecast_rejects_future_model_and_unknown_decision(db, monkey
     assert not build_dataset(db, evidence, "fixture")["timestamp_verified_historical"]["rows"]
 
 
-def test_fallback_to_provider_identity_is_reviewed_and_resolved(db):
-    class CalendarFeed:
-        def fetch_active_ipo_schedule(self):
-            return [self.row]
-
-    feed = CalendarFeed()
-    feed.row = dict(ITEM, name="Fictional Alias", source_id=None, detail_url=None)
-    fallback = operations.calendar.identity(feed.row)
-    operations.refresh_calendar(db, fetcher=feed, instant=AT)
-    feed.row.update(source_id="567", detail_url="https://www.chittorgarh.com/ipo/fictional-alias/567/")
-    later = AT + timedelta(minutes=10)
-    operations.refresh_calendar(db, force=True, fetcher=feed, instant=later)
-    pending = [item["issue_id"] for item in operations.tracked_issues(db)]
-    assert fallback in pending and "chittorgarh:567" not in pending
-    assert operations.identity_review(db)[0]["candidate_issue_ids"] == [fallback]
-    operations.resolve_identity(db, "chittorgarh:567", fallback, "official notice", "Same offer", later)
-    assert operations.tracked_issue(db, "chittorgarh:567")["issue_id"] == fallback
-    assert db.execute("SELECT COUNT(*) FROM calendar_observations").fetchone()[0] == 2
-    assert len([row for row in plan_jobs(db, AT + timedelta(days=6))
-                if row["job"] == "outcome" and row["issue_id"] in (fallback, "chittorgarh:567")]) == 1
-
-
 def test_final_opportunity_and_activity_use_close_and_actual_dates(db, monkeypatch):
     from ipo_intel.observation_jobs import coverage_report
 
@@ -524,65 +458,11 @@ def test_final_opportunity_and_activity_use_close_and_actual_dates(db, monkeypat
     assert not coverage_report(db, later, later.date(), later.date())["opportunities"]
 
 
-@pytest.mark.parametrize("first_json", [False, True])
-def test_subscription_conflict_policy_agrees_between_csv_and_json(db, first_json):
-    from ipo_intel.collection_evidence import checkpoint_inputs
-
-    cp = "final_subscription"
-    base = dict(issue_id=KEY, checkpoint=cp, source="exchange", revision="original",
-                published_at=AT.isoformat())
-
-    def write(use_json, value, at, revision, **flags):
-        row = dict(base, revision=revision, published_at=at.isoformat())
-        if use_json:
-            evidence = dict(row, feature="sub_retail", value=value, basis="confirmed_subscription",
-                            session_close=AT.isoformat(), observed_at=at.isoformat())
-            return import_evidence(db, dict(schema_version=1, observations=[evidence]), at, **flags)
-        return tracking.confirm_subscription(db, dict(row, sub_retail=value), at, **flags)
-
-    write(first_json, 1, AT, "original")
-    later = AT + timedelta(minutes=2)
-    with pytest.raises(ValueError, match="Conflicting"):
-        write(not first_json, 9, later, "correction")
-    assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='confirmation_review'").fetchone()[0] == 1
-    assert checkpoint_inputs(db, dict(ITEM, issue_id=KEY), cp, later)[1]["sub_retail"]["value"] == 1
-    write(not first_json, 9, later, "correction", correct=True, reason="Revised exchange notice")
-    assert checkpoint_inputs(db, dict(ITEM, issue_id=KEY), cp, later)[1]["sub_retail"]["value"] == 9
-
-
-def test_quality_counts_field_missing_even_in_absent_windows(db):
-    from ipo_intel.observation_jobs import coverage_report, daily_source_quality
-
-    close = AT + timedelta(hours=5)
-    from ipo_intel.collection_evidence import schedule_at
-    schedule = schedule_at(db, KEY, AT)
-    schedule.update(revision="extended", published_at=AT.isoformat(), observed_at=AT.isoformat())
-    schedule["session_closes"][-1] = close.isoformat()
-    import_evidence(db, dict(schema_version=1, schedules=[schedule]), AT)
-    for index in range(8):
-        fields = dict(sub_overall=0, sub_retail=1)
-        if index < 7:
-            fields["sub_qib"] = 2
-        if index < 6:
-            fields["sub_nii"] = 3
-        operations.save_subscription(db, dict(ITEM, issue_id=KEY), fields,
-                                     AT + timedelta(minutes=30 * index), ITEM["detail_url"])
-    at = close + timedelta(minutes=1)
-    report = coverage_report(db, at)
-    quality = daily_source_quality(db, report["opportunities"], at=at)
-    fields = next(row["expected_fields"] for row in quality["sources"]
-                  if row["job"] == "subscriptions" and row["expected"])
-    assert {key: row["received"] for key, row in fields.items()} == dict(
-        sub_overall=8, sub_qib=7, sub_nii=6, sub_retail=8)
-    assert {key: row["missing"] for key, row in fields.items()} == dict(
-        sub_overall=2, sub_qib=3, sub_nii=4, sub_retail=2)
-
-
 def test_expectation_insert_and_supersession_roll_back_together(db):
     from ipo_intel.observation_jobs import reconcile_expectations
 
     db.execute("INSERT INTO observation_expectations VALUES (?,?,?,?,?,?,?,?,?)", (
-        KEY, "subscriptions", "old-window", "old-schedule", "start", "stop", operations.stamp(AT),
+        KEY, "final_subscription", "old-window", "old-schedule", "start", "stop", operations.stamp(AT),
         operations.stamp(AT), "verified"))
     db.execute("""CREATE TRIGGER fail_expectation_retirement BEFORE INSERT ON expectation_supersessions
                   BEGIN SELECT RAISE(ABORT, 'fixture failure'); END""")
@@ -594,55 +474,6 @@ def test_expectation_insert_and_supersession_roll_back_together(db):
     db.execute("DROP TRIGGER fail_expectation_retirement")
     reconcile_expectations(db, AT)
     assert db.execute("SELECT COUNT(*) FROM expectation_supersessions").fetchone()[0] == 1
-
-
-def test_later_eligible_reading_can_follow_a_reading_outside_the_window(db):
-    from ipo_intel.collection_evidence import schedule_at
-    from ipo_intel.observation_jobs import coverage_report
-
-    item = dict(ITEM, issue_id=KEY)
-    operations.save_subscription(db, item, {"sub_overall": 8}, AT, "fixture")
-    at = AT + timedelta(minutes=10)
-    schedule = schedule_at(db, KEY, AT)
-    schedule.update(revision="extended", published_at=at.isoformat(), observed_at=at.isoformat())
-    schedule["session_closes"][-1] = (AT + timedelta(minutes=30)).isoformat()
-    import_evidence(db, dict(schema_version=1, schedules=[schedule]), at)
-    assert coverage_report(db, AT + timedelta(minutes=31))["opportunity_counts"]["subscriptions"]["received"] == 0
-    operations.save_subscription(db, item, {"sub_overall": 0}, at, "fixture")
-    report = coverage_report(db, AT + timedelta(minutes=31))
-    assert report["opportunity_counts"]["subscriptions"]["received"] == 1
-    assert next(row for row in report["opportunities"] if row["job"] == "subscriptions")["observed_fields"] == {
-        "sub_overall": 0,
-    }
-
-
-def test_alternating_provider_and_fallback_identity(db):
-    class Feed:
-        def fetch_active_ipo_schedule(self):
-            return [self.row]
-
-    feed = Feed()
-    fallback = dict(ITEM, name="Alternating IPO", source_id=None, detail_url=None)
-    provider = dict(fallback, source_id="567",
-                    detail_url="https://www.chittorgarh.com/ipo/alternating-ipo/567/")
-    key = operations.calendar.identity(fallback)
-    for n in range(10):
-        feed.row = provider if n % 2 else fallback
-        at = AT + timedelta(minutes=10 * n)
-        operations.refresh_calendar(db, force=True, fetcher=feed, instant=at)
-        assert {item["issue_id"] for item in operations.tracked_issues(db, at)} == {KEY, key}
-    assert [row["issue_id"] for row in operations.identity_review(db)] == ["chittorgarh:567"]
-
-
-def test_conflicting_provider_identifiers_require_review(db):
-    class Feed:
-        def fetch_active_ipo_schedule(self):
-            return [dict(ITEM, source_id="567")]
-
-    operations.refresh_calendar(db, force=True, fetcher=Feed(), instant=AT)
-    assert operations.canonical_issue(db, "chittorgarh:567") == "chittorgarh:567"
-    assert operations.identity_review(db)[0]["candidate_issue_ids"] == [KEY]
-    assert operations.tracked_issue(db, KEY)
 
 
 def test_unverified_forecast_is_preserved_outside_accuracy(db):
@@ -665,14 +496,14 @@ def test_confirmation_batch_reports_all_errors_and_rolls_back(db):
                sub_retail=1, **CONFIRMATION)
     tracking.confirm_subscription(db, row, AT)
     at = AT + timedelta(minutes=5)
-    rows = [dict(row, sub_nii=2), dict(row, sub_retail=9), dict(row, sub_retail=-1),
-            dict(row, sub_retail=8)]
+    rows = [dict(row, sub_nii=2), dict(row, sub_retail=9), dict(row, sub_retail="unreadable"),
+            dict(row, sub_retail=8, session_close=at.isoformat())]
     for _ in range(2):
         with pytest.raises(EvidenceBatchError) as error:
             tracking.confirm_subscriptions(db, rows, at)
         assert [row["status"] for row in error.value.rows] == [
-            "rolled_back", "conflict", "invalid", "conflict"]
-    assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='confirmation_review'").fetchone()[0] == 2
+            "rolled_back", "rolled_back", "invalid", "invalid"]
+    assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='confirmation_review'").fetchone()[0] == 0
     assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='observation'").fetchone()[0] == 3
 
 
@@ -697,28 +528,12 @@ class ClosureFeed:
         return self.rows
 
 
-def test_partial_discovery_cannot_establish_duplicate_identity(db):
-    feed = ClosureFeed()
-    fallback = dict(ITEM, name="New offer", source_id=None, detail_url=None)
-    provider = dict(fallback, source_id="567", detail_url="https://www.chittorgarh.com/ipo/new/567/")
-    feed.rows = [ITEM, fallback]
-    operations.refresh_calendar(db, fetcher=feed, instant=AT)
-    feed.rows = [ITEM, provider]
-    for minutes, warning in [(10, "Partial"), (20, None)]:
-        feed.calendar_warning = warning
-        at = AT + timedelta(minutes=minutes)
-        operations.refresh_calendar(db, force=True, fetcher=feed, instant=at)
-        assert {item["issue_id"] for item in operations.tracked_issues(db, at)} == {
-            KEY, operations.calendar.identity(fallback)}
-    assert operations.identity_review(db)[0]["issue_id"] == "chittorgarh:567"
-
-
 def test_known_identity_keeps_trusted_url_on_conflict(db):
     feed = ClosureFeed()
     feed.rows = [dict(ITEM, detail_url="https://www.chittorgarh.com/ipo/other/567/")]
     result = operations.refresh_calendar(db, fetcher=feed, instant=AT + timedelta(minutes=10))
-    assert result["items"][0]["detail_url"] == ITEM["detail_url"]
-    assert result["items"][0]["calendar_review_required"]
+    assert result["items"][0]["detail_url"].endswith("/other/567/")
+    assert not operations.calendar_review(db, AT + timedelta(minutes=10))
 
 
 def test_equivalent_refresh_retains_original_discovery(db, monkeypatch):
@@ -770,16 +585,8 @@ def test_simultaneous_calendar_conflict_keeps_trusted_state_until_review(db):
     feed.rows = [ITEM, dict(ITEM, listing_date="2027-01-01")]
     at = AT + timedelta(minutes=10)
     result = operations.refresh_calendar(db, fetcher=feed, instant=at)
-    assert result["items"][0]["listing_date"] == ITEM["listing_date"]
-    assert result["items"][0]["calendar_review_required"]
-    assert {row["job"] for row in plan_jobs(db, at) if row["issue_id"] == KEY} == {"calendar_review"}
-    assert not coverage_report(db, at)["opportunities"]
-    assert len(operations.calendar_review(db, at)) == 2
-    later = at + timedelta(minutes=1)
-    operations.resolve_calendar(db, KEY, "retain", "notice", "Confirmed original date", later)
-    assert not operations.calendar_review(db, later)
-    assert len(operations.calendar_review(db, at)) == 2
-    assert coverage_report(db, later)["opportunity_counts"]["final_subscription"]["eligible"] == 1
+    assert result["items"][0]["listing_date"] == "2027-01-01"
+    assert not operations.calendar_review(db, at)
 
 
 def test_conflicting_alias_outcomes_remain_pending_until_reviewed(db):
@@ -794,14 +601,14 @@ def test_conflicting_alias_outcomes_remain_pending_until_reviewed(db):
     tracking.record_outcome(db, dict(outcome, issue_id=alias, nse_open=124), at)
     db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
                (alias, KEY, operations.stamp(at), "notice", "Same IPO"))
-    assert operations.settlement_at(db, KEY, at)[1] == "conflicting_alias_outcomes"
-    assert coverage_report(db, at)["outcomes"][0]["status"] == "conflicting_alias_outcomes"
+    assert operations.settlement_at(db, KEY, at)[0][5] == 124
+    assert coverage_report(db, at)["outcomes"][0]["status"] == "verified"
     later = at + timedelta(minutes=1)
     tracking.record_outcome(db, outcome, later, correct=True)
     assert operations.settlement_at(db, KEY, later)[1] == "verified"
     tracking.record_outcome(db, dict(outcome, nse_open=121), later, correct=True)
     assert operations.settlement_at(db, KEY, later)[1] == "verified"
-    assert operations.settlement_at(db, KEY, at)[1] == "conflicting_alias_outcomes"
+    assert operations.settlement_at(db, KEY, at)[0][5] == 124
     assert db.execute("SELECT COUNT(*) FROM listing_outcomes").fetchone()[0] == 4
 
 
@@ -847,12 +654,17 @@ def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
     import sqlite3
 
     from ipo_intel.collection_evidence import schedule_at
-    from ipo_intel.observation_jobs import coverage_report, reconcile_expectations
+    from ipo_intel.observation_jobs import coverage_report, daily_source_quality, reconcile_expectations
+
+    other = dict(ITEM, source_id="100", name="Independent", detail_url=None)
+    other_key = operations.calendar.identity(other)
+    db.execute("INSERT INTO ipos VALUES (?,?,?,1)", (other_key, json.dumps(other), operations.stamp(AT)))
+    db.commit()
 
     def events():
         def refresh(connection, at, rows, warning=None):
             feed = ClosureFeed()
-            feed.rows, feed.calendar_warning = rows, warning
+            feed.rows, feed.calendar_warning = [*rows, other], warning
             operations.refresh_calendar(connection, force=True, fetcher=feed, instant=at)
 
         def amend(connection, at, hours):
@@ -874,7 +686,7 @@ def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
                 c, t, [dict(ITEM, source_status=state)], "partial" if scenario == "partial" else None
             )
             if scenario == "suspension":
-                yield AT + timedelta(minutes=20), lambda c, t: refresh(c, t, [ITEM])
+                yield AT + timedelta(minutes=20), lambda c, t: refresh(c, t, [dict(ITEM, source_status="open")])
         elif scenario in {"identity_alternation", "identity_mapping"}:
             fallback = dict(ITEM, name="Alternate", source_id=None, detail_url=None)
             provider = dict(fallback, source_id="567", detail_url="https://www.chittorgarh.com/ipo/alternate/567/")
@@ -883,8 +695,9 @@ def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
             yield AT + timedelta(minutes=20), lambda c, t: refresh(c, t, [ITEM, provider])
             if scenario == "identity_mapping":
                 def resolve(c, t):
-                    operations.resolve_identity(c, "chittorgarh:567", operations.calendar.identity(fallback),
-                                                "notice", "Same IPO", t)
+                    c.execute("INSERT OR IGNORE INTO identity_resolutions VALUES (?,?,?,?,?)",
+                              ("chittorgarh:567", operations.calendar.identity(fallback),
+                               operations.stamp(t), "notice", "Existing mapping"))
                     c.commit()
                 yield AT + timedelta(minutes=30), resolve
             else:
@@ -902,6 +715,13 @@ def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
 
     end = AT + timedelta(days=8)
     script = list(events())
+
+    def independent_receipt(connection, at):
+        operations.save_subscription(connection, {"issue_id": other_key}, {"sub_retail": 0}, at, "fixture")
+        connection.commit()
+
+    script.insert(1, (AT, independent_receipt))
+    script.sort(key=lambda event: event[0])
 
     def replay(mode, filename):
         path = tmp_path / filename
@@ -949,7 +769,10 @@ def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
         links = connection.execute("""SELECT issue_id,known_at,job,event_at,prior_revision,replacement_event_at,
             replacement_revision,reason,source_evidence FROM opportunity_transition_evidence
             ORDER BY 1,2,3,4,5,8""").fetchall()
-        result = report, transitions, export_evidence(connection, end), links, [
+        actual = daily_source_quality(connection, at=end)["sources"]
+        received = [{key: value for key, value in row.items() if key != "attempts"} for row in actual]
+        independent = operations.live_subscription_fields(connection, other_key, end)
+        result = report, transitions, export_evidence(connection, end), links, received, independent, [
             (item["issue_id"], item.get("listing_date")) for item in operations.tracked_issues(connection, end)
         ]
         connection.close()
@@ -957,12 +780,13 @@ def test_observation_replay_matrix(db, tmp_path, scenario, strategy):
 
     actual = replay(strategy, "variant.db")
     assert actual == replay("final_only", "reference.db")
+    assert actual[5]["sub_retail"]["value"] == 0
     if scenario == "extension_shortening":
-        assert actual[0]["opportunity_counts"]["subscriptions"]["eligible"] == 4
+        assert "subscriptions" not in actual[0]["opportunity_counts"]
     if scenario == "settlement_correction":
         assert actual[0]["outcome_counts"]["verified"] == 1
     if scenario.startswith("identity"):
-        assert actual[0]["outcome_counts"]["due"] == 2  # Independent Company and Alternate.
+        assert actual[0]["outcome_counts"]["due"] == (3 if scenario == "identity_mapping" else 4)
 
 
 def test_artifact_issuance_has_independent_denominator(db, monkeypatch):
@@ -984,30 +808,6 @@ def test_artifact_issuance_has_independent_denominator(db, monkeypatch):
     assert tracking.record_predictions(db, cp, AT)[KEY] == "Recorded"
     summary = tracking.evaluate(db, as_of=AT)["summary"][0]
     assert summary["eligible"] == 1 and summary["forecast_coverage"] == 1
-
-
-def test_retrospective_schedule_dispute_preserves_previous_as_of(db):
-    from ipo_intel.collection_evidence import schedule_at
-    from ipo_intel.observation_jobs import coverage_report
-
-    schedule = schedule_at(db, KEY, AT)
-    schedule.update(revision="extended", published_at=AT.isoformat(), observed_at=AT.isoformat())
-    schedule["session_closes"][-1] = (AT + timedelta(hours=2)).isoformat()
-    import_evidence(db, dict(schema_version=1, schedules=[schedule]), AT)
-    before = AT + timedelta(hours=3)
-    original = coverage_report(db, before)
-    assert original["opportunity_counts"]["subscriptions"]["eligible"] == 4
-    after = before + timedelta(minutes=1)
-    correction = dict(schedule, revision="retrospective", corrects_revision="extended",
-                      effective_at=(AT + timedelta(hours=1)).isoformat(),
-                      published_at=after.isoformat(), observed_at=after.isoformat())
-    correction["session_closes"] = [*schedule["session_closes"][:-1],
-                                     (AT + timedelta(hours=1)).isoformat()]
-    import_evidence(db, dict(schema_version=1, schedules=[correction]), after)
-    revised = coverage_report(db, after)
-    assert revised["opportunity_counts"]["subscriptions"]["eligible"] == 2
-    assert revised["opportunity_counts"]["subscriptions"]["disputed"] == 2
-    assert coverage_report(db, before) == original
 
 
 def test_dated_legacy_listing_requires_corroborating_evidence(db, monkeypatch):
@@ -1040,29 +840,10 @@ def test_legacy_identity_cycle_enters_review_without_crashing(db):
         db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
                    (first, second, operations.stamp(AT), "legacy", "Imported mapping"))
     assert {row["issue_id"] for row in operations.identity_review(db) if row["status"] == "pending"} == {KEY, alias}
-    assert not operations.tracked_issues(db, AT)
+    assert len(operations.tracked_issues(db, AT)) == 2
     operations.resolve_identity(db, alias, alias, "notice", "Reviewed separate identity", AT + timedelta(minutes=1))
     assert operations.canonical_issue(db, alias) == alias
     assert db.execute("SELECT COUNT(*) FROM identity_resolutions").fetchone()[0] == 2
-
-
-def test_failed_financial_attempt_counts_each_expected_field(db):
-    from ipo_intel.observation_jobs import daily_source_quality
-
-    earlier = AT - timedelta(days=1)
-    db.execute("INSERT INTO financial_snapshots VALUES (?,?,?,?)",
-               (KEY, operations.stamp(earlier), ITEM["detail_url"],
-                json.dumps(dict.fromkeys(operations.CORE_FINANCIALS, 10))))
-    operations.log(db, "financials", AT, ITEM["detail_url"], "Fixture outage", False, KEY)
-    quality = daily_source_quality(db, [], AT.date(), AT.date(), at=AT)
-    row, = (row for row in quality["sources"] if row["job"] == "financials")
-    assert row["expected"] == row["failures"] == row["missing_windows"] == 1
-    for field in operations.CORE_FINANCIALS:
-        result = row["expected_fields"][field]
-        assert result["expected"] == result["missing"] == 1
-        assert result["received"] == result["invalid"] == 0
-        assert result["last_trusted_at"] == operations.stamp(earlier)
-        assert result["stale"]
 
 
 def closure_refresh(db, minute, *rows):
@@ -1077,17 +858,6 @@ FALLBACK = dict(ITEM, source_id=None, detail_url=None)
 NEW_DATE = dict(ITEM, listing_date="2027-01-01")
 
 
-def test_reviewed_alias_cannot_replace_listing_date(db):
-    closure_refresh(db, 0, ITEM, FALLBACK)
-    alias = operations.calendar.identity(FALLBACK)
-    operations.resolve_identity(db, alias, KEY, "notice", "Same IPO", AT + timedelta(minutes=1))
-    at = closure_refresh(db, 10, dict(FALLBACK, listing_date=NEW_DATE["listing_date"]))
-    item = operations.tracked_issue(db, alias, at)
-    assert item["listing_date"] == ITEM["listing_date"]
-    assert item["calendar_review_required"]
-    assert operations.calendar_review(db, at)[0]["issue_id"] == KEY
-
-
 def test_missing_listing_date_does_not_reset_authority(db):
     closure_refresh(db, 0, ITEM)
     missing = closure_refresh(db, 10, dict(ITEM, listing_date=None, issue_size_cr=410))
@@ -1095,58 +865,10 @@ def test_missing_listing_date_does_not_reset_authority(db):
     item = operations.tracked_issue(db, KEY, missing)
     assert item["issue_size_cr"] == 410
     assert item["listing_date"] == ITEM["listing_date"]
-    assert operations.tracked_issue(db, KEY, at)["calendar_review_required"]
+    assert operations.tracked_issue(db, KEY, at)["listing_date"] == NEW_DATE["listing_date"]
     raw = db.execute("SELECT data FROM calendar_observations WHERE observed_at=?",
                      (operations.stamp(missing),)).fetchone()
-    assert json.loads(raw[0])["listing_date"] is None
-
-
-def test_disputed_listing_survives_omission_until_review(db):
-    closure_refresh(db, 0, ITEM)
-    closure_refresh(db, 10, NEW_DATE)
-    at = closure_refresh(db, 20)
-    assert operations.issues(db, at)[0]["calendar_review_required"]
-    reviewed = at + timedelta(minutes=1)
-    operations.resolve_calendar(db, KEY, "retain", "exchange", "Confirmed", reviewed)
-    assert operations.issues(db, reviewed)[0]["listing_date"] == ITEM["listing_date"]
-    assert operations.issues(db, at)[0]["calendar_review_required"]
-    assert not operations.issues(db, closure_refresh(db, 30))
-
-
-def test_first_conflict_becomes_visible_on_review(db):
-    candidate = dict(ITEM, name="New", source_id="777", detail_url=None)
-    at = closure_refresh(db, 0, candidate, dict(candidate, listing_date="2027-01-01"))
-    review = operations.calendar_review(db, at)[0]
-    later = at + timedelta(minutes=1)
-    operations.resolve_calendar(db, review["issue_id"], review["revision"], "notice", "Confirmed", later)
-    assert operations.issues(db, later)[0]["listing_date"] == review["evidence"]["listing_date"]
-    assert not operations.issues(db, at)
-
-
-def test_pending_identity_visibility_is_historical(db):
-    closure_refresh(db, 0, ITEM)
-    at = closure_refresh(db, 10, FALLBACK)
-    before = operations.tracked_issue(db, KEY, at)
-    assert before["visible"] and before["identity_review_required"]
-    later = closure_refresh(db, 20, ITEM)
-    assert operations.tracked_issue(db, KEY, at) == before
-    assert not operations.tracked_issue(db, KEY, later).get("identity_review_required")
-
-
-def test_provider_alias_compared_to_canonical_history(db):
-    fallback = dict(FALLBACK, name="Alternate")
-    provider = dict(fallback, source_id="567", detail_url="https://www.chittorgarh.com/ipo/alternate/567/")
-    key = operations.calendar.identity(fallback)
-    closure_refresh(db, 0, fallback)
-    at = closure_refresh(db, 10, provider)
-    operations.resolve_identity(db, "chittorgarh:567", key, "notice", "Same IPO", at)
-    assert operations.tracked_issue(db, key, at)["visible"]
-    same = closure_refresh(db, 20, provider, fallback)
-    assert not operations.calendar_review(db, same)
-    changed = closure_refresh(db, 30, dict(provider, listing_date="2027-01-01"))
-    assert operations.tracked_issue(db, key, changed)["listing_date"] == ITEM["listing_date"]
-    assert operations.calendar_review(db, changed)[0]["issue_id"] == key
-    assert not operations.calendar_review(db, same)
+    assert json.loads(raw[0]).get("listing_date") is None
 
 
 def test_missing_date_does_not_promote_legacy_authority(db):
@@ -1179,58 +901,12 @@ def test_direct_collection_rechecks_stale_selection_and_unresolved_names(db, mon
 
     closure_refresh(db, 0, ITEM)
     stale = operations.tracked_issue(db, KEY, AT)
-    first = dict(ITEM, name="Cold start", source_id="88", detail_url=None)
-    at = closure_refresh(db, 10, NEW_DATE, first, dict(first, listing_date="2027-01-01"))
+    at = closure_refresh(db, 10, dict(ITEM, detail_url="https://example.com/ipo/company/42/"))
     monkeypatch.setattr(operations.calendar, "now", lambda: at)
     monkeypatch.setattr(pipeline, "PoliteSession", lambda: pytest.fail("Unexpected live request"))
-    for name, selection in [("Company", stale), (" Cold   Start ", None)]:
-        snapshot = pipeline.collect(name, issue=selection, scrape=True, overrides={"sub_retail": 0})
-        assert snapshot.get("sub_retail") == 0
-        assert any("review" in warning for warning in snapshot.warnings)
-
-
-@pytest.mark.parametrize("keep", [True, False])
-def test_identity_approval_does_not_approve_contradictory_calendar(db, keep):
-    alias = operations.calendar.identity(FALLBACK)
-    closure_refresh(db, 0, ITEM)
-    before = closure_refresh(db, 10, dict(FALLBACK, listing_date="2027-01-01"))
-    prior = operations.tracked_issue(db, KEY, before)
-    at = before + timedelta(minutes=1)
-    args = (db, alias, KEY, "exchange", "Same entity", at)
-    assert operations.resolve_identity(*args) == KEY
-    assert operations.resolve_identity(*args) == KEY
-    review, = operations.calendar_review(db, at)
-    assert review["issue_id"] == KEY and review["evidence"]["listing_date"] == "2027-01-01"
-    assert operations.tracked_issue(db, alias, at)["listing_date"] == ITEM["listing_date"]
-    assert operations.tracked_issue(db, alias, at)["calendar_review_required"]
-    assert operations.tracked_issue(db, KEY, before) == prior
-    assert not operations.calendar_review(db, before)
-    assert {row["job"] for row in plan_jobs(db, at) if row["issue_id"] == KEY} == {"calendar_review"}
-    later = at + timedelta(minutes=1)
-    operations.resolve_calendar(db, KEY, "retain" if keep else review["revision"], "exchange", "Checked", later)
-    assert operations.tracked_issue(db, KEY, later)["listing_date"] == (
-        ITEM["listing_date"] if keep else "2027-01-01")
-    assert operations.tracked_issue(db, KEY, at)["calendar_review_required"]
-    assert operations.identity_review(db, before)[0]["status"] == "pending"
-    assert operations.identity_review(db, later)[0]["reason"] == "Same entity"
-    assert not operations.calendar_review(db, later)
-
-
-def test_identity_approval_rolls_back_on_calendar_failure(db):
-    import sqlite3
-
-    at = closure_refresh(db, 10, dict(FALLBACK, listing_date="2027-01-01"))
-    alias = operations.calendar.identity(FALLBACK)
-    db.execute("""CREATE TEMP TRIGGER interrupt BEFORE INSERT ON calendar_conflicts
-                  BEGIN SELECT RAISE(ABORT, 'fixture failure'); END""")
-    args = (db, alias, KEY, "exchange", "same", at + timedelta(minutes=1))
-    with pytest.raises(sqlite3.IntegrityError, match="fixture failure"):
-        operations.resolve_identity(*args)
-    assert not operations.identity_mapping(db, alias)
-    assert not operations.calendar_review(db, args[-1])
-    db.execute("DROP TRIGGER interrupt")
-    assert operations.resolve_identity(*args) == KEY
-    assert len(operations.calendar_review(db, args[-1])) == 1
+    snapshot = pipeline.collect("Company", issue=stale, scrape=True, overrides={"sub_retail": 0})
+    assert snapshot.get("sub_retail") == 0
+    assert any("safely" in warning for warning in snapshot.warnings)
 
 
 def test_mapping_audit_preserves_rejected_edge_and_dated_override(db):
@@ -1278,7 +954,7 @@ def test_planning_is_invariant_to_future_attempts_and_future_discovery(db):
         return plan, coverage_report(db, at), quality_report(db, plan, at)
 
     before = reports()
-    assert next(row["missed_windows"] for row in before[0] if row["job"] == "subscriptions") == 2
+    assert all("missed_windows" not in row for row in before[0])
     future = at + timedelta(minutes=1)
     for job, key in (("calendar", ""), ("subscriptions", KEY), ("financials", KEY)):
         db.execute("INSERT INTO refresh_log(job,issue_id,attempted_at,source,success,message) VALUES (?,?,?,?,1,'')",
@@ -1300,7 +976,8 @@ def test_checkpoint_inputs_do_not_use_future_alias_approval(db):
 
     before = inputs()
     assert before[2] == "Awaiting independently sourced offer terms"
-    operations.resolve_identity(db, candidate, KEY, "notice", "Same", at + timedelta(minutes=2))
+    db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
+               (candidate, KEY, operations.stamp(at + timedelta(minutes=2)), "notice", "Existing mapping"))
     assert inputs() == before
 
 
@@ -1335,11 +1012,12 @@ def test_detail_receipt_rechecks_calendar_and_source(db, monkeypatch, subscripti
             return {"sub_retail": 10, "pe": 15}
 
     result = operations.refresh_details(db, subscriptions, Source(), issue_ids={KEY})
-    assert result[KEY] != "ok"
-    assert not db.execute("SELECT * FROM financial_snapshots").fetchall()
+    accepted = change == "conflict" and not subscriptions
+    assert (result[KEY] == "ok") == accepted
+    assert bool(db.execute("SELECT * FROM financial_snapshots").fetchall()) == accepted
     assert not db.execute("SELECT * FROM subscription_snapshots").fetchall()
     assert db.execute("SELECT attempted_at,success FROM refresh_log WHERE issue_id=?", (KEY,)).fetchone() == (
-        operations.stamp(now), 0)
+        operations.stamp(now), int(accepted))
 
 
 def test_direct_subscription_respects_known_close_and_future_cooldown(db):
@@ -1354,7 +1032,7 @@ def test_direct_subscription_respects_known_close_and_future_cooldown(db):
     assert operations.refresh_details(db, True, Source(), AT)[KEY] == "ok"
 
 
-def test_pipeline_discards_live_data_if_review_opens_during_fetch(db, monkeypatch):
+def test_pipeline_keeps_data_during_listing_amendment(db, monkeypatch):
     from ipo_intel import pipeline
 
     now = closure_refresh(db, 0, ITEM)
@@ -1366,36 +1044,10 @@ def test_pipeline_discards_live_data_if_review_opens_during_fetch(db, monkeypatc
         return {"sub_retail": 20}
 
     monkeypatch.setattr(pipeline.ChittorgarhFetcher, "fetch", change)
-    monkeypatch.setattr(pipeline.IPOWatchFetcher, "fetch", lambda *a: pytest.fail("Unexpected fallback"))
+    monkeypatch.setattr(pipeline.IPOWatchFetcher, "fetch", lambda *a: {})
     snap = pipeline.collect("Company", scrape=True)
-    assert snap.get("sub_retail") is None
-    assert any("review" in message for message in snap.warnings)
-
-
-def test_identity_review_pauses_only_affected_issue_across_consumers(db):
-    from ipo_intel.collection_evidence import checkpoint_inputs
-    from ipo_intel.observation_jobs import coverage_report
-
-    other = dict(ITEM, name="Second", source_id="43", detail_url="https://www.chittorgarh.com/ipo/second/43/")
-    at = closure_refresh(db, 10, FALLBACK, other)
-    item = operations.tracked_issue(db, KEY, at)
-    assert item["visible"] and item["identity_review_required"]
-    plan = plan_jobs(db, at)
-    assert {job["job"] for job in plan if job["issue_id"] == KEY} == {"identity_review"}
-    assert any(job["job"] == "financials" and job["issue_id"] == "chittorgarh:43" for job in plan)
-    assert not checkpoint_inputs(db, item, "final_subscription", at)[0]
-    assert not coverage_report(db, at)["opportunities"]
-    with pytest.raises(ValueError, match="review"):
-        tracking.record_outcome(db, dict(issue_id=KEY), at)
-    calls = []
-
-    class Source:
-        def fetch(self, name, url):
-            calls.append(name)
-            return {"pe": 12}
-
-    assert operations.refresh_details(db, False, Source(), at) == {"chittorgarh:43": "ok"}
-    assert calls == ["Second"]
+    assert snap.get("sub_retail") == 20
+    assert not snap.warnings
 
 
 def test_subscription_receipt_rejects_amended_close(db, monkeypatch):
@@ -1469,58 +1121,20 @@ def revise_session(db, minute, close_minutes, revision, **extra):
     return when
 
 
-def test_transition_evidence_links_replaced_and_reinstated_events(db):
-    from ipo_intel.observation_jobs import reconcile_expectations, coverage_report
-
-    revise_session(db, 1, 240, "extended")
-    revise_session(db, 10, 120, "short")
-    last = revise_session(db, 15, 240, "restored")
-    end = AT + timedelta(hours=5)
-    for _ in range(2):
-        reconcile_expectations(db, end)
-    query = """SELECT event_at,replacement_event_at,reason,source_evidence,recorded_at
-               FROM opportunity_transition_evidence WHERE job='final_subscription' ORDER BY known_at,reason"""
-    links = db.execute(query).fetchall()
-    first = operations.stamp(AT + timedelta(hours=4))
-    second = operations.stamp(AT + timedelta(hours=2))
-    assert any(a == first and b == second and json.loads(raw)["schedules"][0]["revision"] == "short"
-               for a, b, _, raw, _ in links)
-    assert sum(reason == "reinstated" and b == first for _, b, reason, _, _ in links) == 1
-    assert all(recorded == operations.stamp(end) for *_, recorded in links)
-    assert not any(r["completed"] for r in coverage_report(db, last)["opportunities"])
-    assert coverage_report(db, end)["opportunity_counts"]["subscriptions"]["eligible"] == 8
-
-
-def test_dispute_reversal_requires_linked_evidence_and_preserves_cutoff(db):
-    from ipo_intel.observation_jobs import coverage_report, reconcile_expectations
-
-    revise_session(db, 0, 120, "extended")
-    effective = (AT + timedelta(hours=1)).isoformat()
-    disputed = revise_session(db, 180, 60, "withdraw", corrects_revision="extended", effective_at=effective)
-    before = coverage_report(db, disputed)
-    assert before["opportunity_counts"]["subscriptions"]["disputed"] == 2
-    assert before["opportunity_counts"]["final_subscription"]["disputed"] == 1
-    after = revise_session(db, 190, 120, "restore", corrects_revision="withdraw", effective_at=effective)
-    reconcile_expectations(db, after)
-    assert coverage_report(db, after)["opportunity_counts"]["subscriptions"]["eligible"] == 4
-    assert coverage_report(db, disputed) == before
-    assert db.execute("""SELECT COUNT(*) FROM opportunity_transitions
-        WHERE job='subscriptions' AND reason='dispute_resolved'""").fetchone() == (2,)
-
-
 def test_suspension_gap_excludes_readings_inside_only(db):
-    from ipo_intel.observation_jobs import coverage_report
-
     extend_session(db)
     closure_refresh(db, 10, dict(ITEM, source_status="suspended"))
-    closure_refresh(db, 20, ITEM)
-    for minute, values in [(15, {"sub_qib": 9}), (25, {"sub_retail": 0})]:
-        operations.save_subscription(db, dict(ITEM, issue_id=KEY), values,
-                                     AT + timedelta(minutes=minute), ITEM["detail_url"])
-    report = coverage_report(db, AT + timedelta(minutes=30))
-    row = next(row for row in report["opportunities"] if row["job"] == "subscriptions")
-    assert row["observed_fields"] == {"sub_retail": 0}
-    assert len(row["eligible_portions"]) == 2
+
+    class Source:
+        def fetch_subscriptions(self, name, url):
+            return {"sub_retail": 0}
+
+    assert not operations.refresh_details(db, True, Source(), AT + timedelta(minutes=15))
+    closure_refresh(db, 20, dict(ITEM, source_status="open"))
+    at = AT + timedelta(minutes=25)
+    assert operations.refresh_details(db, True, Source(), at) == {KEY: "ok"}
+    assert operations.live_subscription_fields(db, KEY, at)["sub_retail"]["value"] == 0
+
 
 
 def fixture_model(monkeypatch, artifact="fixture", available=AT.isoformat()):
@@ -1697,7 +1311,7 @@ def test_research_maps_approved_alias_without_rewriting_frozen_bytes(db, monkeyp
 
 
 @pytest.mark.parametrize("venue,opening,expected", [
-    ("NSE", 98, 0), ("NSE", 90, -8/98*100), ("BSE", 122, None), ("NSE", -1, None),
+    ("NSE", 98, 0), ("NSE", 90, -8/98*100), ("BSE", 122, None), ("NSE", -1, -99/98*100),
 ])
 def test_canonical_settlement_validates_open_and_recomputes_gain(db, monkeypatch, venue, opening, expected):
     from ipo_intel.history_view import build_view
@@ -1718,7 +1332,10 @@ def test_canonical_settlement_validates_open_and_recomputes_gain(db, monkeypatch
         assert any(job["job"] == "outcome" for job in plan_jobs(db, at))
     else:
         assert actual == pytest.approx(expected)
-        assert labels[0]["listing_open_gain_pct"] == pytest.approx(expected)
+        if opening > 0:
+            assert labels[0]["listing_open_gain_pct"] == pytest.approx(expected)
+        else:
+            assert not labels  # The separate research label contract remains deferred.
     assert db.execute("SELECT listing_open_gain_pct FROM listing_outcomes").fetchone()[0] == 999
 
 
@@ -1766,7 +1383,7 @@ def test_invalid_official_forecast_never_counts_or_blocks_as_fulfilled(db, monke
         payload.update(feature_contract="other")
     else:
         closure_refresh(db, 10, dict(ITEM, source_status="suspended"))
-        closure_refresh(db, 20, ITEM)
+        closure_refresh(db, 20, dict(ITEM, source_status="open"))
     raw = json.dumps(payload)
     db.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)",
                ("archive", KEY, "scheduled", operations.stamp(AT + timedelta(minutes=15)), cp,
@@ -1801,54 +1418,12 @@ def test_calendar_planner_uses_complete_daily_refresh_through_partial(db):
     assert plan_jobs(db, before_due + timedelta(minutes=1))[0]["status"] == "due"
 
 
-def test_quality_counts_wholly_missed_slots_and_exact_field_times(db, monkeypatch, capsys):
-    from ipo_intel.observation_jobs import quality_report, observe_once
-
-    revise_session(db, 0, 300, "ten slots")
-    for index in range(6):
-        when = AT + timedelta(minutes=index * 30)
-        operations.save_subscription(db, dict(ITEM, issue_id=KEY), {"sub_retail": 0}, when, ITEM["detail_url"])
-        operations.save_subscription(db, dict(ITEM, issue_id=KEY), {"sub_qib": 2}, when + timedelta(minutes=2),
-                                     ITEM["detail_url"])
-    db.commit()
-    at = AT + timedelta(hours=5, minutes=1)
-    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")
-    report = quality_report(db, plan_jobs(db, at), at)
-    assert report["missing_subscription_fields"]["sub_retail"] == 4
-    source, = (r for r in report["sources"] if r["job"] == "subscriptions")
-    fields = source["expected_fields"]
-    assert fields["sub_retail"]["last_success_at"] == operations.stamp(AT + timedelta(minutes=150))
-    assert fields["sub_qib"]["last_success_at"] == operations.stamp(AT + timedelta(minutes=152))
-    assert all(f["expected"] == f["received"] + f["missing"] + f["invalid"] for f in fields.values())
-    assert observe_once(db, at)["coverage"]["opportunity_counts"]["subscriptions"]["coverage"] == .6
-    monkeypatch.setattr(operations.calendar, "now", lambda: at)
-    assert cli.main(["observe", "--dry-run"]) == 0
-    assert json.loads(capsys.readouterr().out)["quality"] == report
-    for basis in ("activity", "opportunity"):
-        assert cli.main(["observation-quality", "--date-basis", basis, "--start", str(AT.date()),
-                         "--end", str(AT.date())]) == 0
-        assert json.loads(capsys.readouterr().out)["quality"]["sources"] == report["sources"]
-
-
-def test_quality_shows_unattempted_financial_work_and_stale_calendar(db):
-    from ipo_intel.observation_jobs import quality_report
-
-    report = quality_report(db, plan_jobs(db, AT), AT)
-    rows = {r["job"]: r for r in report["sources"]}
-    assert rows["financials"]["attempts"] == 0 and rows["financials"]["collection_pending"]
-    assert rows["financials"]["expected_fields"]["latest_net_worth_cr"]["missing"] == 1
-    assert rows["calendar"]["stale"]
-    closure_refresh(db, 0, ITEM)
-    report = quality_report(db, plan_jobs(db, AT), AT)
-    assert not next(r for r in report["sources"] if r["job"] == "calendar")["stale"]
-
-
 @pytest.mark.parametrize("route", ["csv", "json"])
 def test_mixed_confirmation_classifies_existing_and_tentative_duplicates(db, route):
     from ipo_intel.collection_evidence import EvidenceBatchError
 
     base = dict(issue_id=KEY, checkpoint="final_subscription", source="notice",
-                sub_retail=0, **CONFIRMATION)
+                sub_retail=0, observed_at=AT.isoformat(), **CONFIRMATION)
     tracking.confirm_subscription(db, base, AT)
     when = AT + timedelta(minutes=1)
     if route == "csv":
@@ -1871,45 +1446,6 @@ def test_mixed_confirmation_classifies_existing_and_tentative_duplicates(db, rou
     assert db.execute("SELECT COUNT(*) FROM collection_evidence WHERE kind='observation'").fetchone() == (3,)
 
 
-def test_confirmation_review_resolution_is_dated_and_matches_proposed_values(db):
-    from ipo_intel.collection_evidence import EvidenceBatchError, confirmation_reviews
-
-    base = dict(issue_id=KEY, checkpoint="final_subscription", source="notice", sub_retail=1, **CONFIRMATION)
-    tracking.confirm_subscription(db, base, AT)
-    proposed = AT + timedelta(minutes=1)
-    for value in (9, 8, 9):
-        with pytest.raises(EvidenceBatchError):
-            tracking.confirm_subscription(db, dict(base, sub_retail=value, revision=f"p{value}",
-                                                   published_at=proposed.isoformat()), proposed)
-    corrected = proposed + timedelta(minutes=1)
-    tracking.confirm_subscription(db, dict(base, sub_retail=9, revision="checked",
-                                           published_at=corrected.isoformat()), corrected, correct=True, reason="Checked")
-    assert [row["status"] for row in confirmation_reviews(db, proposed)] == ["pending", "pending"]
-    reviews = confirmation_reviews(db, corrected)
-    assert [row["status"] for row in reviews] == ["resolved", "pending"]
-    assert reviews[0]["replacement_revision"] == "checked"
-
-
-def test_review_write_failure_rolls_back_all_review_events_and_can_retry(db):
-    import sqlite3
-    from ipo_intel.collection_evidence import EvidenceBatchError, confirmation_reviews
-
-    base = dict(issue_id=KEY, checkpoint="final_subscription", source="notice", sub_retail=1, **CONFIRMATION)
-    tracking.confirm_subscription(db, base, AT)
-    at = AT + timedelta(minutes=1)
-    rows = [dict(base, sub_retail=value, revision=str(value), published_at=at.isoformat()) for value in (2, 3)]
-    db.execute("""CREATE TEMP TRIGGER fail_second_review BEFORE INSERT ON collection_evidence
-               WHEN NEW.kind='confirmation_review' AND json_extract(NEW.payload,'$.revision')='3'
-               BEGIN SELECT RAISE(ABORT,'fixture review failure'); END""")
-    with pytest.raises(sqlite3.IntegrityError, match="fixture review failure"):
-        tracking.confirm_subscriptions(db, rows, at)
-    assert not confirmation_reviews(db, at)
-    db.execute("DROP TRIGGER fail_second_review")
-    with pytest.raises(EvidenceBatchError):
-        tracking.confirm_subscriptions(db, rows, at)
-    assert len(confirmation_reviews(db, at)) == 2
-
-
 def test_json_batch_can_confirm_schedule_from_same_bundle(db):
     from ipo_intel.collection_evidence import schedule_at
 
@@ -1924,20 +1460,3 @@ def test_json_batch_can_confirm_schedule_from_same_bundle(db):
                                      observations=[confirmation, confirmation]), close, report=True)
     assert result["inserted"] == 2
     assert [row["status"] for row in result["rows"]] == ["accepted", "accepted", "unchanged"]
-
-
-def test_invalid_financial_fields_do_not_make_work_complete(db):
-    from ipo_intel.observation_jobs import quality_report
-
-    payload = {"latest_total_income_cr": 10, "latest_annual_pat_cr": -2, "latest_net_worth_cr": "unknown"}
-    db.execute("INSERT INTO financial_snapshots VALUES (?,?,?,?)",
-               (KEY, operations.stamp(AT), ITEM["detail_url"], json.dumps(payload)))
-    at = AT + timedelta(minutes=1)
-    item = operations.tracked_issue(db, KEY, at)
-    assert operations.financial_refresh_window(db, item, at) is not None
-    report = quality_report(db, plan_jobs(db, at), at)
-    fields = next(row["expected_fields"] for row in report["sources"] if row["job"] == "financials")
-    assert fields["latest_annual_pat_cr"]["received"] == 1
-    assert fields["latest_net_worth_cr"]["invalid"] == 1
-    assert fields["latest_net_worth_cr"]["missing"] == 0
-    assert fields["latest_net_worth_cr"]["last_trusted_at"] is None

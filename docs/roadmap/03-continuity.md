@@ -2,9 +2,14 @@
 
 ## Active checkpoint · structural closure
 
-Joy finalized the [final collection decisions](03B-owner-decisions.md) after reviewing Section 3 at `e2ae992`. Documentation only. The old implementation still uses review gates, historical slot accounting and intraday storage. Start at step 1 of [structural closure](03B-closure.md) once implementation is authorized. Use the [register](03B-acceptance.md). Do not start directly at C13 or extend A55 with reconstructed demand.
+The final owner rules are implemented locally. Start independent review from the [acceptance register](03B-acceptance.md) and the [final collection decisions](03B-owner-decisions.md). Keep forecasts withheld and stop before Phase 3C. Current evidence is offline and synthetic.
 
-The independent review reran 331 tests successfully on the older rules. It also reproduced misrouted offer terms, divergent grouped imports and lost repeated financial receipts. Keep these as regression inputs under the new expected results. The fourth finding about unattempted windows is retired by Q7. No tests yet certify the new contract. Preserve all runtime data, keep ML deferred and stop before 3C.
+- C01–C05 and C10 — Source updates apply by dated receipt. Accepted offer IDs, legacy mappings and original data remain. Dates and values update automatically. Partial calendars apply supplied fields while retaining other offers. Separate subscription receipt metadata from current values. Keep documented milestones and retire new intraday snapshot retention. Track compatible financial statement periods and use receipts for repeated partial figures.
+- C06–C09 — Keep forecast eligibility and frozen evidence separate from current source facts. Removal of collection coverage accounting does not change the forecast denominators. Outcomes use the exchange benchmark with later sourced revisions. A zero issue price leaves the percentage undefined.
+- C11 — Share actual activity reporting across the runner, dry run and CLI. Streamlit marks carried fields with their original receipt and source. No missed-window projections or backfill. Legacy review rows remain inspectable.
+- C12 — CSV and JSON apply values through the same atomic evidence batch. The JSON import isolates offer terms from milestones and accepts documented opening and close milestones. Decode errors roll back proposed writes. Keep exact retries idempotent.
+- C13–C17 — All 96 replay cells pass with an independent IPO and actual-only quality comparisons. Original-schema tests upgrade and restore separate copies. The April rehearsal restores a copy, applies a later outcome and compares frozen bytes. The populated WAL checks protect the original file. See the register for evidence and any open criteria.
+- C18–C19 — Full Conda suite passed 311 tests in 15.44 seconds on the implementation changes. Existing tests asserting retired queue and missed-slot behavior were replaced or retired. Prior test versions remain at `e2ae992`. Operating guides describe the schema additions, actual receipts and rollback.
 
 ## Historical checkpoint before owner decisions
 

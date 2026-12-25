@@ -127,7 +127,7 @@ def confirm_subscriptions(db, rows, at, *, correct=False, reason=None, reconcile
                 values = {key: row[key] for key in SUB_COLS if row.get(key) not in ("", None)}
                 return accept_confirmation(db, record, values, at, correct=correct, reason=reason)
 
-            batch.apply([position], apply)
+            batch.apply(position, apply)
     return [dict(row, accepted=row["status"] == "accepted") for row in batch.rows]
 
 

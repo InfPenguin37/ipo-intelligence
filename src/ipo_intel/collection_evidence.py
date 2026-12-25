@@ -5,7 +5,7 @@ import json
 import math
 
 from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
-from .feature_availability import BASES, CORE, SUBSCRIPTIONS, feature_value, select_features, valid_frozen_decision
+from .feature_availability import BASES, CORE, SUBSCRIPTIONS, select_features, valid_frozen_decision
 from .operations import canonical_issue, issue_aliases, present_fields, review_job, save_subscription, stamp, supplied_number, tracked_issue, tracked_issues
 
 
@@ -17,15 +17,10 @@ def add_record(db, kind, record, at):
 
 def records(db, issue_id, kind, as_of=None):
     keys = issue_aliases(db, issue_id, as_of)
-    return [dict(json.loads(payload), ingested_at=at) for key in keys for payload, at in db.execute(
-        "SELECT payload,ingested_at FROM collection_evidence WHERE issue_id=? AND kind=? ORDER BY id", (key, kind)
-    ) if as_of is None or (instant(at) and instant(at) <= as_of)]
-
-
-class ConfirmationConflict(ValueError):
-    def __init__(self, evidence):
-        super().__init__("Conflicting checkpoint evidence requires review")
-        self.evidence = evidence
+    rows = [row for key in keys for row in db.execute(
+        "SELECT id,payload,ingested_at FROM collection_evidence WHERE issue_id=? AND kind=?", (key, kind)
+    ) if as_of is None or (instant(row[2]) and instant(row[2]) <= as_of)]
+    return [dict(json.loads(payload), ingested_at=at) for _, payload, at in sorted(rows)]
 
 
 def validate_correction(correct, reason):
@@ -50,38 +45,20 @@ class EvidenceBatch:
         self.rows = []
         self.recheck = []
 
-    def apply(self, positions, operation):
+    def apply(self, position, operation):
         self.db.execute("SAVEPOINT evidence_row")
         try:
             count = operation()
         except ValueError as exc:
             self.db.execute("ROLLBACK TO evidence_row")
-            status = "conflict" if isinstance(exc, ConfirmationConflict) else "invalid"
-            results = [dict(position, status=status, reason=str(exc)) for position in positions]
-            self.rows.extend(results)
-            if status == "conflict":
-                self.recheck.append((operation, [(row, None) for row in results]))
+            self.rows.append(dict(position, status="invalid", reason=str(exc)))
             return 0
         else:
-            if count is None:
-                return 0
-            written = count.copy() if isinstance(count, set) else None
-            results = []
-            pending = []
-            for position in positions:
-                row = {key: value for key, value in position.items() if key != "feature"}
-                field = position.get("feature")
-                accepted = field in written if written is not None else bool(count)
-                row["status"] = "accepted" if accepted else "unchanged"
-                if accepted and written is not None:
-                    written.remove(field)
-                if not accepted:
-                    pending.append((row, field))
-                results.append(row)
-            self.rows.extend(results)
-            if pending:
-                self.recheck.append((operation, pending))
-            return len(count) if isinstance(count, set) else count
+            row = dict(position, status="accepted" if count else "unchanged")
+            self.rows.append(row)
+            if not count:
+                self.recheck.append((row, operation))
+            return count
         finally:
             self.db.execute("RELEASE evidence_row")
 
@@ -143,24 +120,17 @@ def evidence_batch(db, at, *, reconcile=None):
         db.execute("ROLLBACK TO reviewed_evidence")
         if isinstance(exc, EvidenceBatchError):
             try:
-                for operation, rows in batch.recheck:
+                for row, operation in batch.recheck:
                     db.execute("SAVEPOINT classify_original")
-                    conflict = None
                     try:
-                        original = operation()
-                    except ValueError as original_error:
-                        original = None
-                        if isinstance(original_error, ConfirmationConflict):
-                            conflict = original_error.evidence
+                        unchanged = operation() == 0
+                    except ValueError:
+                        unchanged = False
                     finally:
                         db.execute("ROLLBACK TO classify_original")
                         db.execute("RELEASE classify_original")
-                    if conflict is not None and rows[0][0]["status"] == "conflict":
-                        add_record(db, "confirmation_review", conflict, at)
-                    for row, field in rows:
-                        unchanged = field not in original if isinstance(original, set) else original == 0
-                        if not unchanged and row["status"] == "unchanged":
-                            row["status"] = "rolled_back"
+                    if not unchanged:
+                        row["status"] = "rolled_back"
             except Exception:
                 db.execute("ROLLBACK TO reviewed_evidence")
                 raise
@@ -169,7 +139,7 @@ def evidence_batch(db, at, *, reconcile=None):
         db.execute("RELEASE reviewed_evidence")
 
 
-def accept_confirmation(db, record, values, at, *, correct=False, reason=None, per_field=False):
+def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
     """Append an accepted confirmation inside the caller's evidence transaction."""
     validate_correction(correct, reason)
     if not isinstance(record.get("issue_id"), str) or not isinstance(record.get("checkpoint"), str):
@@ -203,7 +173,41 @@ def accept_confirmation(db, record, values, at, *, correct=False, reason=None, p
     if written:
         save_subscription(db, item, {field: normalized[field] for field in written},
                           times[1], record["source"], checkpoint, ingested=at)
-    return written if per_field else len(written)
+    return len(written)
+
+
+def accept_subscription_milestone(db, record, at):
+    """Store a documented opening or close without adding a prediction checkpoint."""
+    times = documented_times(record)
+    key = record.get("issue_id")
+    event = instant(record.get("event_at"))
+    milestone = record.get("milestone")
+    if not isinstance(key, str) or not times or not event or not event <= times[0] <= times[1] <= at:
+        raise ValueError("Milestone requires an issue and dated source evidence")
+    schedule = schedule_at(db, key, at)
+    sessions = bidding_sessions(schedule) if schedule else None
+    if not sessions:
+        raise ValueError("Milestone requires a documented schedule")
+    opening, closes = sessions
+    supported = {"opening": (opening,), "daily_close": closes, "final": closes[-1:]}
+    if not isinstance(milestone, str) or event not in supported.get(milestone, ()):
+        raise ValueError("Milestone does not match the documented schedule")
+    raw = record.get("values")
+    if not isinstance(raw, dict) or not raw.keys() <= SUBSCRIPTIONS:
+        raise ValueError("Milestone requires subscription fields")
+    values = {field: supplied_number(value) for field, value in present_fields(raw).items()}
+    if not values or None in values.values():
+        raise ValueError("Milestone requires readable subscription fields")
+    item = tracked_issue(db, key, at)
+    if not item:
+        raise ValueError("Unknown milestone issue")
+    normalized = dict(issue_id=item["issue_id"], milestone=milestone, event_at=stamp(event),
+                      source=record["source"].strip(), revision=record["revision"].strip(),
+                      published_at=stamp(times[0]), observed_at=stamp(times[1]), values=values)
+    inserted = add_record(db, "subscription_milestone", normalized, at)
+    if inserted:
+        save_subscription(db, item, values, times[1], normalized["source"], ingested=at)
+    return inserted
 
 
 def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=None, report=False):
@@ -212,7 +216,6 @@ def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=Non
             or bundle["schema_version"] != 1):
         raise ValueError("Expected collection evidence schema version 1")
     written = 0
-    confirmations = {}
     with evidence_batch(db, at, reconcile=reconcile) as batch:
         def ingest(record, kind, position):
             if not isinstance(record, dict):
@@ -238,13 +241,8 @@ def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=Non
                     metadata.update(session_close=stamp(close), published_at=stamp(times[0]),
                                     observed_at=stamp(times[1]), source=record["source"].strip(),
                                     revision=record["revision"].strip())
-                    marker = json.dumps(metadata, sort_keys=True)
-                    values, positions = confirmations.setdefault(marker, ({}, []))
-                    if feature in values and values[feature] != supplied_number(record["value"]):
-                        raise ValueError("Conflicting duplicate confirmation fields in batch")
-                    values[feature] = supplied_number(record["value"])
-                    positions.append(dict(position, feature=feature))
-                    return None
+                    return accept_confirmation(db, metadata, {feature: record["value"]}, at,
+                                               correct=correct, reason=reason)
             elif not bidding_sessions(record):
                 raise ValueError("Require an ordered issue-specific bidding schedule")
             if kind == "schedule" and ("corrects_revision" in record or "effective_at" in record):
@@ -259,18 +257,19 @@ def import_evidence(db, bundle, at, *, correct=False, reason=None, reconcile=Non
                 excluded.update(("checkpoint", "session_close"))
             return add_record(db, kind, {k: v for k, v in record.items() if k not in excluded}, at)
 
-        for field, kind in (("schedules", "schedule"), ("observations", "observation")):
+        for field, kind in (("schedules", "schedule"), ("observations", "observation"),
+                            ("subscription_milestones", "subscription_milestone")):
             entries = bundle.get(field, [])
             if not isinstance(entries, list):
                 raise ValueError(f"{field} must be an array")
             for index, record in enumerate(entries, 1):
                 position = dict(section=field, row=index)
-                written += batch.apply([position], lambda record=record, kind=kind, position=position: ingest(record, kind, position))
-        if correct and not confirmations and not any("reason" in row for row in batch.rows):
-            raise ValueError("Correction requires confirmed subscription evidence")
-        for metadata, (values, positions) in confirmations.items():
-            written += batch.apply(positions, lambda metadata=metadata, values=values: accept_confirmation(
-                db, json.loads(metadata), values, at, correct=correct, reason=reason, per_field=True))
+                if kind == "subscription_milestone":
+                    written += batch.apply(position, lambda record=record: accept_subscription_milestone(
+                        db, record if isinstance(record, dict) else {}, at))
+                else:
+                    written += batch.apply(position, lambda record=record, kind=kind, position=position:
+                                           ingest(record, kind, position))
     return dict(inserted=written, rows=sorted(
         batch.rows, key=lambda row: (row["section"] != "schedules", row["row"])
     )) if report else written
@@ -306,9 +305,20 @@ def decode_payload(raw):
 def selected_at(db, key, checkpoint, at, close):
     grouped = defaultdict(list)
     for record in records(db, key, "observation", at):
-        if record.get("feature") in BASES:
-            grouped[record["feature"]].append(record)
-    return select_features(grouped, checkpoint, at, close)[0]
+        field = record.get("feature")
+        if field not in BASES or not available_times(record, at):
+            continue
+        if field in SUBSCRIPTIONS and (record.get("checkpoint") != checkpoint or
+                                      instant(record.get("session_close")) != close):
+            continue
+        grouped[field].append(record)
+    chosen = {}
+    for field, revisions in grouped.items():
+        latest = max(enumerate(revisions), key=lambda entry: (
+            instant(entry[1].get("observed_at")) or instant(entry[1]["ingested_at"]), entry[0]
+        ))[1]
+        chosen.update(select_features({field: [latest]}, checkpoint, at, close)[0])
+    return chosen
 
 
 def checkpoint_inputs(db, item, checkpoint, at):
@@ -500,7 +510,10 @@ def export_evidence(db, at=None):
         applicable = decision_for_opportunity(db, item, cp, at) if item else None
         destination = active if applicable == decision else historical
         destination.append(decision)
+    milestones = [dict(json.loads(payload), ingested_at=ingested) for payload, ingested in db.execute(
+        "SELECT payload,ingested_at FROM collection_evidence WHERE kind='subscription_milestone' ORDER BY id"
+    ) if instant(ingested) <= at]
     return dict(schema_version=2, as_of=stamp(at), decisions=active, historical_decisions=historical,
-                observations=[dict(json.loads(payload), ingested_at=ingested) for payload, ingested in db.execute(
+                subscription_milestones=milestones, observations=[dict(json.loads(payload), ingested_at=ingested) for payload, ingested in db.execute(
                     "SELECT payload,ingested_at FROM collection_evidence WHERE kind='observation' ORDER BY id")
                     if instant(ingested) <= at])

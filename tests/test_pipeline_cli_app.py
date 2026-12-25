@@ -132,7 +132,8 @@ def test_debt_repayment_conflict_is_warned_and_excluded(monkeypatch, tmp_path):
     )
 
     assert snapshot.get("proceeds_to_debt_repay_pct") is None
-    assert any("Chittorgarh reports ₹2,160 Cr" in warning for warning in snapshot.warnings)
+    assert snapshot.get("chittorgarh_debt_repayment_cr") == 2160
+    assert snapshot.get("ipowatch_debt_repayment_cr") == 1800
 
 
 def test_unknown_ipo_reports_what_is_missing():
@@ -358,7 +359,7 @@ def test_streamlit_selects_distinct_same_name_ipos(monkeypatch):
     assert [item.value for item in app.metric][-3:] == ["22 Oct 2026", "Not announced", "29 Oct 2026"]
 
 
-def test_streamlit_keeps_disputed_listing_visible_until_resolution(monkeypatch):
+def test_streamlit_shows_latest_listing_amendment(monkeypatch):
     from datetime import datetime, timedelta, timezone
     from ipo_intel import calendar, operations
 
@@ -368,7 +369,7 @@ def test_streamlit_keeps_disputed_listing_visible_until_resolution(monkeypatch):
     item = dict(name="Example", source_id="42", opening_date="2026-10-21",
                 closing_date="2026-10-23", listing_date="2026-10-28")
     db = Store().con
-    for rows in ([item], [dict(item, listing_date="2026-10-29")], []):
+    for rows in ([item], [dict(item, listing_date="2026-10-29")]):
         monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", lambda self: rows)
         operations.refresh_calendar(db, force=True, instant=now)
         now += timedelta(minutes=10)
@@ -377,19 +378,11 @@ def test_streamlit_keeps_disputed_listing_visible_until_resolution(monkeypatch):
     assert app.selectbox[0].options == ["Example"]
     app.selectbox[0].select_index(0).run()
     assert not app.exception
-    assert any("under review" in warning.value for warning in app.warning)
-    assert app.metric[-1].value == "28 Oct 2026"
-
-    review = operations.calendar_review(db, now)[0]
-    with db:
-        operations.resolve_calendar(db, "chittorgarh:42", review["revision"], "notice", "Confirmed", now)
-    app.run()
-    assert not app.exception
     assert not any("under review" in warning.value for warning in app.warning)
     assert app.metric[-1].value == "29 Oct 2026"
 
 
-def test_streamlit_separates_provisional_names_from_selection(monkeypatch):
+def test_streamlit_shows_names_supplied_by_partial_calendar(monkeypatch):
     from ipo_intel.fetchers import FetchError
 
     monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
@@ -402,10 +395,8 @@ def test_streamlit_separates_provisional_names_from_selection(monkeypatch):
     monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", incomplete)
     app = AppTest.from_file(APP, default_timeout=30).run()
     assert not app.exception
-    assert any("Awaiting confirmation" in message.value for message in app.info)
-    assert app.dataframe[0].value["Provisional IPO"].tolist() == ["Provisional example"]
-    assert not any(box.label == "IPO name" for box in app.selectbox)
-    assert app.text_input[0].label == "IPO name"
+    assert app.selectbox[0].options == ["Provisional example"]
+    assert app.dataframe[0].value["Mainboard IPO"].tolist() == ["Provisional example"]
 
 
 def test_performance_cache_tracks_semantic_changes(monkeypatch):

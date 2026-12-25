@@ -5,28 +5,20 @@ import json
 
 from . import calendar, config
 from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, instant
-from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, confirmation_reviews, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
+from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, calendar_refresh_deadline, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, identity_review, issue_aliases, refresh_calendar,
-                         provisional_issues, refresh_details, review_job, settlement_at, stamp, subscription_readings, tracked_issues, valid_core_financial)
+from .operations import (CORE_FINANCIALS, financial_fields, calendar_refresh_deadline, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, issue_aliases, refresh_calendar,
+                         refresh_details, review_job, settlement_at, stamp, subscription_readings, tracked_issues, live_subscription_fields)
 
 
-def missed_windows(attempts, windows):
-    successes = [instant(row[0]) for row in attempts if row[1] and not row[2]]
-    return sum(not any(start <= stamp_at < end for stamp_at in successes)
-               for start, end in windows)
-
-
-def job_state(attempt, window, at, missed=0):
+def job_state(attempt, window, at):
     if not config.scrapers_enabled():
         return "disabled", "Live collection disabled"
     if attempt and window <= instant(attempt[0]) <= at and attempt[1] and not attempt[2]:
         return "done", "Already refreshed in this window"
     if attempt and (not attempt[1] or attempt[2]) and at - instant(attempt[0]) < timedelta(minutes=5):
         return "skipped", "Waiting for retry cooldown"
-    if missed:
-        return "overdue", "Earlier applicable refresh windows were missed"
     return "due", "Refresh window open"
 
 
@@ -81,7 +73,7 @@ def plan_jobs(db, at):
         rows = history(job, key)
         return rows[-1] if rows else None
 
-    def add(job, key, status, reason, window=None, eligible=False, missed=0, end=None):
+    def add(job, key, status, reason, window=None, eligible=False, end=None):
         attempt = latest(job, key)
         if window and end is None:
             end = window + (HALF_HOUR if job == "subscriptions" else DAY)
@@ -89,23 +81,16 @@ def plan_jobs(db, at):
         out.append(dict(job=job, issue_id=key, status=status, reason=reason,
                         window=stamp(window) if window else None, eligible_checkpoint=eligible,
                         window_start=stamp(window) if window else None, window_end=stamp(end) if end else None,
-                        next_due_at=stamp(end) if end and end > at else None, missed_windows=missed,
+                        next_due_at=stamp(end) if end and end > at else None,
                         last_attempt_at=attempt[0] if attempt else None, last_success_at=success))
 
     calendar_log = history("calendar", "")
-    first = calendar_log[0][0] if calendar_log else None
-    window = calendar_window - DAY
-    earlier = []
-    while first and window + DAY > instant(first):
-        earlier.append((window, window + DAY))
-        window -= DAY
-    missed = missed_windows(calendar_log, earlier)
     calendar_attempt = latest("calendar", "")
     full = next((row for row in reversed(calendar_log) if row[1] and not row[2]), None)
     if full and instant(full[0]) >= calendar_window:
         calendar_attempt = full
-    state, reason = job_state(calendar_attempt, calendar_window, at, missed)
-    add("calendar", "", state, reason, calendar_window, missed=missed)
+    state, reason = job_state(calendar_attempt, calendar_window, at)
+    add("calendar", "", state, reason, calendar_window)
     add("market", "", "skipped", "No approved timestamped market source configured")
     for item in tracked_issues(db, at):
         key = item["issue_id"]
@@ -136,21 +121,15 @@ def plan_jobs(db, at):
             fallback = (not schedule and item["visible"] and local.weekday() < 5
                         and config.MONITOR_FROM <= local.strftime("%H:%M") < config.MONITOR_UNTIL)
             if current or fallback:
-                revisions = canonical_calendar_history(db, key, at)
-                first_seen = revisions[0][0] if revisions else instant(item["observed_at"])
-                known_since = max(first_seen, instant(schedule["ingested_at"])) if schedule else at
-                earlier = [(start, end) for _, start, end, verified in windows
-                           if verified and known_since < end <= slot]
-                missed = missed_windows(history("subscriptions", key), earlier)
                 attempt = latest("subscriptions", key)
-                state, reason = job_state(attempt, slot, at, missed)
+                state, reason = job_state(attempt, slot, at)
                 if current and state == "done" and not any(
                     left <= instant(attempt[0]) < right for left, right in intervals
                 ):
-                    state, reason = job_state(None, slot, at, missed)
+                    state, reason = job_state(None, slot, at)
                 if not current or not current[3]:
                     reason += ". Session timing unverified. Raw observations only"
-                add("subscriptions", key, state, reason, slot, missed=missed,
+                add("subscriptions", key, state, reason, slot,
                     end=current[2] if current else None)
             else:
                 add("subscriptions", key, "skipped", "Outside evidenced session or monitoring hours", slot)
@@ -213,7 +192,7 @@ def listing_date_supported(item, schedule, listing_date):
     )
 
 
-def derive_expectations(item, revisions, schedules, at):
+def derive_expectations(item, revisions, schedules, at, *, current_subscriptions=False):
     """Derive the applicable intervals using only dated evidence."""
     first = revisions[0][0] if revisions else instant(item["observed_at"])
     schedule_dates = {instant(row["ingested_at"]) for row in schedules}
@@ -235,8 +214,11 @@ def derive_expectations(item, revisions, schedules, at):
         end = segments[index + 1][0] if index + 1 < len(segments) else None
         if schedule is None or blocked:
             continue
-        windows = [("subscriptions", slot, start, stop, "verified" if valid else "inferred")
-                   for slot, start, stop, valid in subscription_windows(schedule)]
+        windows = []
+        if current_subscriptions:
+            slot_now = slot_floor(at.astimezone(calendar.IST))
+            windows.extend(("subscriptions", slot, start, stop, "verified" if valid else "inferred")
+                           for slot, start, stop, valid in subscription_windows(schedule) if slot == slot_now)
         if listing_date:
             windows.extend((cp, start or stop, start or first, stop, "verified" if verified_listing else "unverified_legacy")
                            for cp, start, stop in checkpoint_windows(schedule, listing_date))
@@ -349,7 +331,9 @@ def opportunity_transitions(item, revisions, schedules, at):
 def applicable_subscription_intervals(db, item, at):
     """Return the evidenced portions of the current slot that may satisfy collection."""
     slot = slot_floor(at.astimezone(calendar.IST))
-    for job, event, _, _, _, _, parts in issue_expectations(db, item, at):
+    revisions, schedules = expectation_evidence(db, item, at)
+    for job, event, _, _, _, _, parts in derive_expectations(item, revisions, schedules, at,
+                                                            current_subscriptions=True):
         if job == "subscriptions" and event == slot:
             intervals = [(left, right) for left, right, _, _ in parts]
             return intervals if any(left <= at < right for left, right in intervals) else []
@@ -367,18 +351,22 @@ def reconcile_expectations(db, at):
             revisions, schedules = expectation_evidence(db, item, at)
             for change in opportunity_transitions(item, revisions, schedules, at):
                 known, job, event, old, new, reason, target, evidence = change
+                if job == "subscriptions":
+                    continue
                 db.execute("INSERT OR IGNORE INTO opportunity_transitions VALUES (?,?,?,?,?,?,?,?)",
                            (item["issue_id"], known, job, event, old, new, reason, stamp(at)))
                 db.execute("INSERT OR IGNORE INTO opportunity_transition_evidence VALUES (?,?,?,?,?,?,?,?,?,?)",
                            (item["issue_id"], known, job, event, old, target, new, reason, evidence, stamp(at)))
             for job, event, start, stop, basis, revision, _ in derive_expectations(item, revisions, schedules, at):
+                if job == "subscriptions":
+                    continue
                 signature = (item["issue_id"], job, stamp(event), revision)
                 applicable.add(signature)
                 db.execute("""INSERT OR IGNORE INTO observation_expectations VALUES (?,?,?,?,?,?,?,?,?)""",
                            (*signature, stamp(start), stamp(stop), stamp(start), stamp(at), basis))
         for row in db.execute("""SELECT issue_id,job,window_key,schedule_key,created_at
                               FROM observation_expectations""").fetchall():
-            if row[:4] not in applicable and instant(row[4]) <= at:
+            if row[1] != "subscriptions" and row[:4] not in applicable and instant(row[4]) <= at:
                 db.execute("INSERT OR IGNORE INTO expectation_supersessions VALUES (?,?,?,?,?)",
                            (*row[:4], stamp(at)))
     except Exception:
@@ -392,7 +380,7 @@ def activity_report(db, at, start=None, end=None):
     events = []
     sources = (
         ("calendar_observation", "SELECT issue_id,observed_at,source FROM calendar_observations"),
-        ("financials", "SELECT issue_id,observed_at,source FROM financial_snapshots"),
+        ("detail_receipt", "SELECT issue_id,observed_at,source FROM detail_receipts"),
 
         ("forecast", "SELECT issue_id,forecasted_at,artifact_id FROM predictions WHERE origin='scheduled'"),
         ("identity_resolution", "SELECT alias,recorded_at,source FROM identity_resolutions"),
@@ -427,11 +415,6 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
     counts = defaultdict(Counter)
     items = {item["issue_id"]: item for item in tracked_issues(db, at)}
     inventory = artifact_inventory(db, at)
-    readings_by_slot = defaultdict(list)
-    for key, window, observed, source, payload, invalid in subscription_readings(db):
-        if (when := instant(observed)) and when <= at:
-            readings_by_slot[canonical_issue(db, key, at), instant(window)].append(
-                (when, source, json.loads(payload), json.loads(invalid)))
     opportunities = ((item["issue_id"], *row) for item in items.values()
                      for row in issue_expectations(db, item, at))
     for key, job, event, first, last, basis, revision, parts in opportunities:
@@ -439,27 +422,8 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
         day = event.astimezone(calendar.IST).date()
         if first > at or (start and day < start) or (end and day > end):
             continue
-        frozen = forecast_at = reading = None
-        field_times = {}
-        invalid_times = {}
-        if job == "subscriptions":
-            eligible = [row for row in readings_by_slot[key, event]
-                        if any(left <= row[0] < right for left, right, _, _ in parts)]
-            reading = max(eligible, key=lambda row: (bool(row[2]), row[0], row[1]), default=None)
-            if reading:
-                # Raw field coverage may use multiple revisions from the same provider.
-                same_source = sorted((row for row in eligible if row[1] == reading[1]), key=lambda row: row[0])
-                observed_fields = {}
-                invalid_fields = set()
-                for when, _, fields, invalid in same_source:
-                    observed_fields.update(fields)
-                    invalid_fields.update(invalid)
-                    field_times.update(dict.fromkeys(fields, stamp(when)))
-                    invalid_times.update(dict.fromkeys(invalid, stamp(when)))
-                reading = (reading[0], reading[1], observed_fields, sorted(invalid_fields - observed_fields.keys()))
-            received = bool(reading and reading[2])
-            reason = "received" if received else "missed_window" if last <= at else "pending"
-        else:
+        forecast_at = None
+        if job in CHECKPOINTS:
             listing = items[key].get("listing_date")
             frozen = decision_for_opportunity(
                 db, items[key], job, at, listing_date=listing,
@@ -482,20 +446,15 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                       "missing_timely_evidence" if last <= at else "pending")
             counts[job]["ready"] += bool(frozen)
             counts[job]["forecasts"] += bool(forecast)
-        if basis == "verified" and (job != "subscriptions" or last <= at):
+        if basis == "verified":
             counts[job]["eligible"] += 1
-            counts[job]["received"] += reason == "received"
-            counts[job]["missed"] += reason == "missed_window"
         if basis == "disputed":
             reason = "retrospective_dispute"
             counts[job]["disputed"] += 1
         values.append(dict(issue_id=key, job=job, window_start=begin, window_end=stop,
                            date_ist=day.isoformat(), opportunity_date_ist=day.isoformat(), basis=basis, reason=reason,
                            decision_at=frozen["cutoff_at"] if frozen else None, forecasted_at=forecast_at,
-                           completed=last <= at, observed_at=stamp(reading[0]) if reading else None,
-                           source=reading[1] if reading else None, observed_fields=reading[2] if reading else {},
-                           invalid_fields=reading[3] if reading else [],
-                           field_observed_at={**invalid_times, **field_times},
+                           completed=last <= at,
                            opportunity_id=decision_digest(dict(issue_id=key, job=job, event=stamp(event))),
                            eligible_portions=[dict(start=stamp(left), end=stamp(right), basis=trust,
                                                    source=row["source"], revision=row["revision"])
@@ -548,231 +507,58 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                     coverage=evaluation_verified / evaluation_total if evaluation_total else None))
 
 
-def provider_name(source, job):
-    if job == "outcomes":
-        return "Operator"
-    source = (source or "").casefold()
-    if source.startswith("chittorgarh") or source.startswith("https://www.chittorgarh.com/"):
-        return "Chittorgarh"
-    if source in ("fixture", "synthetic"):
-        return "Synthetic"
-    return "Unknown"
+def daily_source_quality(db, start=None, end=None, *, at):
+    """Describe retrievals that actually happened within the selected dates."""
+    def included(raw):
+        when = instant(raw)
+        if not when or when > at:
+            return False
+        day = when.astimezone(calendar.IST).date()
+        return (not start or start <= day) and (not end or day <= end)
 
-
-def daily_source_quality(db, opportunities, start=None, end=None, *, at=None, jobs=None):
     groups = {}
-    anomalies = []
+    def bucket(job, key, source):
+        group = (job, canonical_issue(db, key, at), source)
+        return groups.setdefault(group, dict(job=job, issue_id=group[1], source=source,
+                                             last_attempt=None, last_success=None, attempts=0,
+                                             failures=0, last_error=None, fields_received=[]))
 
-    def in_range(day):
-        return (not start or day >= start) and (not end or day <= end)
-
-    def bucket(day, issue_id, job, provider):
-        key = (day.isoformat(), issue_id, job, provider)
-        return groups.setdefault(key, dict(date_ist=key[0], issue_id=issue_id, job=job,
-                                          provider=provider, attempts=0, failures=0, partial=0,
-                                          expected=0, received=0, missing_windows=0,
-                                          fields={}, expected_fields={}, pending_windows=0, inferred_windows=0,
-                                          last_attempt=None, last_success=None, last_partial=None))
-
-    latest_slots = {}
-    if at is not None:
-        jobs = plan_jobs(db, at) if jobs is None else jobs
-        for job in jobs:
-            kind = job["job"]
-            if kind not in ("financials", "calendar") or not job["window_start"]:
-                continue
-            window = instant(job["window_start"])
-            day = window.astimezone(calendar.IST).date()
-            if not in_range(day):
-                continue
-            if kind == "financials" and job["status"] == "disabled":
-                continue
-            provider = "Chittorgarh"
-            result = bucket(day, job["issue_id"], kind, provider)
-            result["window_start"] = job["window_start"]
-            result["last_success"] = job["last_success_at"]
-            result["last_attempt"] = job["last_attempt_at"]
-            if kind == "calendar":
-                fresh = bool(instant(job["last_success_at"]) and instant(job["last_success_at"]) >= window)
-                result.update(expected=1, received=int(fresh), missing_windows=int(not fresh), stale=not fresh)
-            else:
-                result["collection_pending"] = job["status"] in ("due", "overdue", "pending")
-    tracked = {item["issue_id"]: item for item in tracked_issues(db, at)}
-    for row in opportunities:
-        if row["job"] != "subscriptions":
-            day = date.fromisoformat(row["date_ist"])
-            if in_range(day):
-                result = bucket(day, row["issue_id"], row["job"], "Reviewed evidence")
-                result.update(checkpoint=row["job"], basis=row["basis"],
-                              pending_windows=int(not row["completed"]),
-                              disputed_windows=int(row["basis"] == "disputed"),
-                              decision_at=row["decision_at"])
+    for job, key, raw, source, success, message in db.execute(
+            "SELECT job,issue_id,attempted_at,source,success,message FROM refresh_log ORDER BY attempted_at,id"):
+        if not included(raw):
             continue
-        day = date.fromisoformat(row["date_ist"])
-        url = tracked.get(row["issue_id"], {}).get("detail_url")
-        provider = provider_name(row["source"] or url, row["job"])
-        result = bucket(day, row["issue_id"], "subscriptions", provider)
-        if row["basis"] != "verified":
-            kind = "disputed_windows" if row["basis"] == "disputed" else "inferred_windows"
-            result[kind] = result.get(kind, 0) + 1
-            continue
-        if row["completed"]:
-            result["expected"] += 1
-            result["missing_windows"] += row["reason"] == "missed_window"
-            latest_slots[(row["issue_id"], provider)] = (row, result)
+        row = bucket(job, key, source)
+        row.update(last_attempt=raw, result="failed" if not success else "partial" if message else "success")
+        row["attempts"] += 1
+        if success:
+            row["last_success"] = raw
         else:
-            result["pending_windows"] += 1
-        for field in SUB_COLS:
-            counts = result["expected_fields"].setdefault(field, dict(
-                expected=0, received=0, missing=0, invalid=0, pending=0, unresolved=0,
-                stale=False, last_observed_at=None, last_success_at=None))
-            if not row["completed"]:
-                counts["pending"] += 1
-                continue
-            state = ("received" if field in row["observed_fields"] else
-                     "invalid" if field in row["invalid_fields"] else "missing")
-            counts["expected"] += 1
-            counts[state] += 1
-            if state in ("received", "invalid"):
-                counts["last_observed_at"] = row["field_observed_at"].get(field)
-            if state == "received":
-                counts["last_success_at"] = row["field_observed_at"].get(field)
-    for row, result in latest_slots.values():
-        for field, counts in result["expected_fields"].items():
-            counts["stale"] = field not in row["observed_fields"]
-    for job, key, attempted, source, success, message in db.execute("""
-            SELECT job,issue_id,attempted_at,source,success,message FROM refresh_log
-            WHERE job IN ('calendar','financials','subscriptions','outcomes') ORDER BY id"""):
-        when = instant(attempted)
-        if not when or (at and when > at) or not in_range(day := when.astimezone(calendar.IST).date()):
-            continue
-        result = bucket(day, canonical_issue(db, key, at), job, provider_name(source, job))
-        result["attempts"] += 1
-        result["failures"] += not success
-        partial = bool(success and job == "calendar" and message)
-        result["partial"] += partial
-        if partial:
-            result["last_partial"] = max(result["last_partial"] or stamp(when), stamp(when))
-        result["last_attempt"] = max(result["last_attempt"] or stamp(when), stamp(when))
-        if success and not partial:
-            result["last_success"] = max(result["last_success"] or stamp(when), stamp(when))
-            if job != "subscriptions" and "window_start" not in result:
-                result["received"] += 1
-    financial_vintages = defaultdict(list)
-    for key, observed, source, payload in db.execute("""
-            SELECT issue_id,observed_at,source,data FROM financial_snapshots
-            ORDER BY julianday(observed_at),issue_id
-    """):
-        when = instant(observed)
-        if not when or (at and when > at):
-            continue
-        day = when.astimezone(calendar.IST).date()
-        key = canonical_issue(db, key, at)
-        provider = provider_name(source, "financials")
-        values = json.loads(payload)
-        for field, value in values.items():
-            if value is not None and (field not in CORE_FINANCIALS or valid_core_financial(value)):
-                financial_vintages[(key, provider, field)].append((day.isoformat(), stamp(when)))
-        if not in_range(day):
-            continue
-        result = bucket(day, key, "financials", provider)
-        for field in sorted(CORE_FINANCIALS | values.keys()):
-            field_count = result["fields"].setdefault(field, dict(received=0, missing=0))
-            field_count["received" if values.get(field) is not None else "missing"] += 1
-        result["latest_financial_fields"] = values
-        result["financial_observed_at"] = stamp(when)
+            row["failures"] += 1
+            row["last_error"] = message
 
-    for result in groups.values():
-        if result["job"] != "financials":
+    for job, key, raw, source, fields, ingested in db.execute("""
+            SELECT job,issue_id,observed_at,source,fields,ingested_at
+            FROM detail_receipts ORDER BY observed_at,id"""):
+        if not included(raw) or instant(ingested) > at:
             continue
-        latest = result.pop("latest_financial_fields", {})
-        fields = result["expected_fields"]
-        for field in sorted(CORE_FINANCIALS | latest.keys()):
-            observed = result.get("financial_observed_at")
-            in_window = not result.get("window_start") or (observed is not None and observed >= result["window_start"])
-            value = latest.get(field)
-            invalid = int(in_window and value is not None and field in CORE_FINANCIALS
-                          and not valid_core_financial(value))
-            received = int(in_window and value is not None and not invalid)
-            trusted = next((stamp_at for day, stamp_at in reversed(financial_vintages[(result["issue_id"], result["provider"], field)])
-                            if day <= result["date_ist"]), None)
-            fields[field] = dict(expected=1, received=received, missing=1-received-invalid, invalid=invalid,
-                                 stale=bool(trusted and not received), last_trusted_at=trusted,
-                                 last_observed_at=result.get("financial_observed_at"))
-        result["expected"] = 1
-        result["missing_windows"] = int(not any(field["received"] for field in fields.values()))
-
-    previous = {}
-    readings = [(when, canonical_issue(db, key, at), window, source, payload)
-                for key, window, observed, source, payload, _ in subscription_readings(db)
-                if (when := instant(observed)) and (not at or when <= at)]
-    for when, key, window, source, payload in sorted(readings):
-        day = when.astimezone(calendar.IST).date()
-        values = json.loads(payload)
-        before = previous.get((key, source), {})
-        previous[(key, source)] = values
-        if not in_range(day):
-            continue
-        result = bucket(day, key, "subscriptions", provider_name(source, "subscriptions"))
-        result["received"] += 1
-        for field in SUB_COLS:
-            field_count = result["fields"].setdefault(field, dict(received=0, missing=0))
-            field_count["received" if field in values else "missing"] += 1
-            if field in before and (field not in values or values[field] < before[field]):
-                anomalies.append(dict(date_ist=day.isoformat(), issue_id=key, window=window, field=field,
-                                      reason="possible_retraction" if field not in values else "decrease"))
-    for key, raw, ingested in db.execute(
-        "SELECT issue_id,payload,ingested_at FROM collection_evidence WHERE kind='observation' ORDER BY id"
-    ):
-        evidence = json.loads(raw)
-        checkpoint = evidence.get("checkpoint")
-        close = instant(evidence.get("session_close"))
-        known = instant(ingested)
-        if checkpoint not in CHECKPOINTS or not close or not known or (at and known > at):
-            continue
-        day = close.astimezone(calendar.IST).date()
-        if not in_range(day):
-            continue
-        result = bucket(day, canonical_issue(db, key, at), checkpoint, evidence["source"])
-        result.update(checkpoint=checkpoint, basis="confirmed_subscription")
-        field = result["fields"].setdefault(evidence["feature"], dict(received=0, last_observed_at=None))
-        field["received"] += 1
-        observed = stamp(instant(evidence["observed_at"]))
-        field["last_observed_at"] = max(field["last_observed_at"] or observed, observed)
-
-    identity = [row["issue_id"] for row in identity_review(db, at) if row["status"] == "pending"]
-    conflicts = [row for row in confirmation_reviews(db, at)
-                 if in_range(instant(row["ingested_at"]).astimezone(calendar.IST).date())
-                 or (row["resolved_at"] and in_range(instant(row["resolved_at"]).astimezone(calendar.IST).date()))]
-    return dict(sources=[groups[key] for key in sorted(groups)], subscription_anomalies=anomalies,
-                identity_review=identity, confirmation_review=conflicts)
+        row = bucket(job, key, source)
+        values = json.loads(fields)
+        row["fields_received"] = values
+        row["last_success"] = raw
+        required = set(SUB_COLS) if job == "subscriptions" else CORE_FINANCIALS
+        row["fields_omitted"] = sorted(required - set(values))
+        if not row["last_attempt"] or raw >= row["last_attempt"]:
+            row["result"] = "partial" if row["fields_omitted"] else "success"
+        fields_now = (live_subscription_fields(db, row["issue_id"], at) if job == "subscriptions"
+                      else financial_fields(db, row["issue_id"], at))
+        row["carried_fields"] = {field: info for field, info in fields_now.items()
+                                 if info["observed_at"] < raw and field not in values}
+    return dict(sources=[groups[key] for key in sorted(groups)])
 
 
 def quality_report(db, jobs, at):
     day = at.astimezone(calendar.IST).date()
-    coverage = coverage_report(db, at, day, day)
-    daily = daily_source_quality(db, coverage["opportunities"], day, day, at=at, jobs=jobs)
-    fields = Counter()
-    missing = Counter()
-    invalid = Counter()
-    count = 0
-    for row in daily["sources"]:
-        if row["job"] == "subscriptions":
-            count += row["received"]
-            fields.update({field: values["received"] for field, values in row["expected_fields"].items()})
-            missing.update({field: values["missing"] for field, values in row["expected_fields"].items()})
-            invalid.update({field: values["invalid"] for field, values in row["expected_fields"].items()})
-    expected = Counter(row["job"] for row in jobs if row["status"] in ("due", "overdue", "done"))
-    eligible = Counter(row["job"] for row in jobs if row["eligible_checkpoint"])
-    return dict(date_ist=day.isoformat(), provisional=provisional_issues(db, at),
-                expected_current_window=dict(expected),
-                eligible_checkpoints=dict(eligible), subscription_snapshots_today=count,
-                received_subscription_fields=dict(fields),
-                missing_subscription_fields={field: missing[field] for field in SUB_COLS},
-                invalid_subscription_fields={field: invalid[field] for field in SUB_COLS},
-                stale_or_pending=[row for row in jobs if row["status"] in ("overdue", "pending")],
-                decrease_review=[row for row in daily["subscription_anomalies"] if row["reason"] == "decrease"],
-                **daily)
+    return dict(date_ist=day.isoformat(), **daily_source_quality(db, day, day, at=at))
 
 
 def observe_once(db, at=None, fetcher=None):

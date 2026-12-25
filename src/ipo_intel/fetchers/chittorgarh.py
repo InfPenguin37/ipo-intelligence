@@ -242,6 +242,9 @@ def parse_financials(tables: list[pd.DataFrame]) -> dict:
             out["quarterly_pat_loss_narrowing_pct"] = (1 - abs(latest) / abs(prior)) * 100
 
     for name, values in (
+        ("latest_total_income_cr", annual_income),
+        ("latest_annual_pat_cr", annual_pat),
+        ("latest_annual_ebitda_cr", annual_ebitda),
         ("latest_total_borrowings_cr", borrowings),
         ("latest_net_worth_cr", net_worth),
     ):
@@ -509,7 +512,25 @@ class ChittorgarhFetcher(Fetcher):
         self._detail_cache.clear()
 
     def fetch_financials(self, ipo_name: str, url: str) -> dict:
-        return self.fetch(ipo_name, url, include_subscriptions=False)
+        from ..calendar import detail_url
+
+        fields = self.fetch(ipo_name, url, include_subscriptions=False)
+        html = self._detail_cache.get(detail_url(url))
+        if html:
+            tables = T.read_tables(html)
+            periods = {}
+            for field, label in (
+                ("latest_total_income_cr", r"^(?:total income|revenue)$"),
+                ("latest_annual_pat_cr", r"^(?:profit after tax|net profit|pat)$"),
+                ("latest_net_worth_cr", r"^net worth$"),
+            ):
+                candidates = _dated_values(tables, label)
+                dates = [period for period in candidates if field.endswith("worth_cr") or period.month == 3]
+                if dates and field in fields:
+                    periods[field] = max(dates).isoformat()
+            if periods:
+                fields.update(financial_periods=periods, financial_units="INR crore")
+        return fields
 
     def fetch_subscriptions(self, ipo_name: str, url: str) -> dict:
         from ..calendar import detail_url

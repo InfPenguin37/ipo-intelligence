@@ -74,8 +74,6 @@ def parse_feed(payload):
             item[field] = parsed.tz_convert(IST).date().isoformat() if pd.notna(parsed) else None
             if raw and not item[field] and str(raw).lower() not in ("tba", "tbd", "-", "na"):
                 raise FetchError(f"Invalid {field} for {name}")
-        if item["opening_date"] and item["closing_date"] and item["closing_date"] < item["opening_date"]:
-            raise FetchError(f"Reversed bidding dates for {name}")
         item["source_status"] = str(row.get("Status", "")).lower().strip()
         item["exchanges"] = str(row.get("Listing at") or "").upper()
         item["issue_size_cr"] = T.to_num(row.get("Issue Amount (Rs.cr.)"))

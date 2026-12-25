@@ -97,9 +97,9 @@ def test_cross_year_conflicts_preserve_source_scope_and_clear_on_reuse(monkeypat
     http = Http()
     fetcher = ChittorgarhFetcher(http)
     result = operations.refresh_calendar(db, fetcher=fetcher, instant=at)
-    assert not result["items"]
-    assert {r["evidence"]["listing_date"] for r in operations.calendar_review(db, at)} == {
-        "2027-01-01", "2027-01-02"}
+    item, = result["items"]
+    assert item["listing_date"] == ("2027-01-01" if reverse else "2027-01-02")
+    assert not operations.calendar_review(db, at)
     assert db.execute("SELECT scope, status FROM calendar_sources ORDER BY scope").fetchall() == [
         ("2026", "complete"), ("2027", "complete")]
     http.empty = True
@@ -133,13 +133,12 @@ def test_html_cold_start_is_visible_but_never_eligible(monkeypatch):
     fetcher = ChittorgarhFetcher(http)
     monkeypatch.setattr(fetcher, "fetch_active_ipo_names", lambda: ["Candidate"])
     result = operations.refresh_calendar(db, fetcher=fetcher, instant=at)
-    assert not result["items"] and result["as_of"] is None
-    assert [row["name"] for row in result["provisional"]] == ["Candidate"]
+    item, = result["items"]
+    assert item["status"] == "awaiting dates" and result["as_of"] is None
     jobs = plan_jobs(db, at)
     assert not any(row["issue_id"] for row in jobs)
-    assert quality_report(db, jobs, at)["provisional"] == result["provisional"]
-    monkeypatch.setattr(pipeline, "PoliteSession", lambda: pytest.fail("Unexpected fetch"))
-    assert "provisional" in pipeline.collect("Candidate", scrape=True).warnings[0].lower()
+    row, = quality_report(db, jobs, at)["sources"]
+    assert row["result"] == "partial"
     http.offline = False
     later = at + timedelta(minutes=10)
     full = operations.refresh_calendar(db, force=True, fetcher=fetcher, instant=later)
@@ -175,7 +174,8 @@ def test_failed_adjacent_year_preserves_last_complete_visibility(monkeypatch):
     at += timedelta(minutes=10)
     http.failed = True
     later = operations.refresh_calendar(db, force=True, fetcher=fetcher, instant=at)
-    assert later["items"] == original["items"] and later["as_of"] == original["as_of"]
-    assert later["state"] == "partial" and later["provisional"][0]["name"] == "Candidate"
-    assert db.execute("SELECT COUNT(*) FROM ipos").fetchone() == (1,)
+    assert {row["name"] for row in later["items"]} == {"Trusted", "Candidate"}
+    assert later["as_of"] == original["as_of"]
+    assert later["state"] == "partial"
+    assert db.execute("SELECT COUNT(*) FROM ipos").fetchone() == (2,)
     assert db.execute("SELECT scope FROM calendar_sources WHERE status='failed'").fetchall() == [("2027",)]

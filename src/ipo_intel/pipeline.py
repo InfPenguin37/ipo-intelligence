@@ -4,10 +4,12 @@ from __future__ import annotations
 import json
 import re
 
-from . import config
+from . import calendar, config
 from .fetchers import ChittorgarhFetcher, FetchError, IPOWatchFetcher, PoliteSession, ScreenerFetcher
 from .fetchers.tables import name_matches, norm
 from .ml import load_models, predict_one
+from .ml.features import SUB_COLS
+from .operations import live_subscription_fields, present_fields, save_financials, save_subscription
 from .schema import ALL_KEYS, FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS, Snapshot, coerce
 from .scoring import long_term, short_verdict
 from .store import Store
@@ -93,29 +95,21 @@ def _live_selection(db, name, issue):
     target = norm(name)
     matches = {row["issue_id"]: row for row in operations.tracked_issues(db, at)
                if norm(row.get("name", "")) == target}
-    disputed = {operations.canonical_issue(db, row["issue_id"], at)
-                for row in operations.calendar_review(db, at)
-                if norm(row["evidence"].get("name", "")) == target}
-    provisional = {row["source_identity"] for row in operations.provisional_issues(db, at)
-                   if norm(row["name"]) == target}
-    candidates = matches.keys() | disputed | provisional
+    candidates = matches.keys()
     selected = (issue or {}).get("issue_id")
     if selected:
         key = operations.canonical_issue(db, selected, at)
         if key not in matches:
             return None, False, "Live collection paused. Review the current IPO selection."
         issue = matches[key]
-    elif provisional:
-        return None, False, "Provisional IPO name. Live collection awaits calendar confirmation."
     elif len(candidates) > 1:
         return None, False, "Ambiguous IPO name. Select an individual issue before live collection."
     elif matches:
         issue = next(iter(matches.values()))
 
     current = issue or {}
-    if (operations.review_job(current)
-            or current.get("issue_id") in disputed or (disputed and not selected)):
-        return issue, False, "Live collection is paused while the IPO is under review."
+    if operations.invalid_detail_identity(current):
+        return issue, False, "The supplied detail URL cannot be fetched safely."
     if len(candidates) > 1:
         if not calendar.detail_url(current.get("detail_url") or ""):
             return issue, False, "Ambiguous IPO name. A confirmed detail URL is required."
@@ -169,36 +163,31 @@ def collect(
                 except FetchError as exc:
                     snap.warnings.append(f"{fetcher.name}: {exc}")
                 else:
-                    collected.append((fetcher.name, data))
+                    collected.append((fetcher.name, data, calendar.now()))
                 # Validate again before accepting results or starting another provider.
                 current, restricted, warning = selection()
-                if warning or current != issue or restricted != direct_only:
+                identity = ("issue_id", "name", "detail_url")
+                if (warning or restricted != direct_only or
+                        any((current or {}).get(field) != (issue or {}).get(field) for field in identity)):
                     collected.clear()
                     snap.warnings.append(warning or "IPO selection changed during retrieval. Refresh and retry.")
                     issue = current
                     break
-            for source, data in collected:
-                for key, value in data.items():
-                    snap.set(key, value, source)
+                issue = current
+            for source, data, fetched in collected:
+                fields = present_fields(data)
+                for key, value in fields.items():
+                    snap.set(key, value, source, overwrite=True, fetched_at=fetched.isoformat())
+                if store is not None and issue:
+                    with store.con:
+                        if fields.keys() & set(SUB_COLS):
+                            save_subscription(store.con, issue, fields, fetched, source)
+                        if fields.keys() & set(FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS):
+                            save_financials(store.con, issue["issue_id"], fields, fetched, source)
 
-            chitt_repayment = snap.get("chittorgarh_debt_repayment_cr")
-            ipowatch_repayment = snap.get("ipowatch_debt_repayment_cr")
-            if chitt_repayment is not None and ipowatch_repayment is not None:
-                if abs(chitt_repayment - ipowatch_repayment) <= 1:
-                    net_proceeds = snap.get("chittorgarh_net_proceeds_cr")
-                    if net_proceeds and net_proceeds > 0:
-                        snap.set(
-                            "proceeds_to_debt_repay_pct",
-                            chitt_repayment / net_proceeds * 100,
-                            "Chittorgarh and IPOWatch",
-                        )
-                else:
-                    snap.warnings.append(
-                        "Debt-repayment proceeds differ across sources: "
-                        f"Chittorgarh reports ₹{chitt_repayment:,.0f} Cr; "
-                        f"IPOWatch reports ₹{ipowatch_repayment:,.0f} Cr. "
-                        "The score excludes this field until the prospectus is checked."
-                    )
+    if store is not None and issue:
+        for key, info in live_subscription_fields(store.con, issue["issue_id"], calendar.now()).items():
+            snap.set(key, info["value"], info["source"], overwrite=True, fetched_at=info["observed_at"])
 
     for key, value in (issue or {}).items():
         if key in ALL_KEYS:
@@ -267,5 +256,6 @@ def run(
         save_manual(name, overrides)
     snap = collect(name, scrape=scrape, screener_url=screener_url, overrides=overrides, store=store, issue=issue)
     rep = analyse(snap)
-    store.save_snapshot(name, rep)
+    stored_report = dict(rep, provenance=[row for row in rep["provenance"] if row["field"] not in SUB_COLS])
+    store.save_snapshot(name, stored_report)
     return rep

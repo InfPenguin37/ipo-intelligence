@@ -234,10 +234,7 @@ def _cmd_observation_read(a):
             if at is None:
                 raise ValueError("--as-of requires an offset-aware timestamp")
             report = coverage_report(db, at, a.start, a.end, date_basis=a.date_basis)
-            quality_opportunities = report.get("opportunities")
-            if quality_opportunities is None:
-                quality_opportunities = coverage_report(db, at, a.start, a.end)["opportunities"]
-            report["quality"] = daily_source_quality(db, quality_opportunities, a.start, a.end, at=at)
+            report["quality"] = daily_source_quality(db, a.start, a.end, at=at)
             print(json.dumps(report, indent=2, sort_keys=True))
         else:
             at = calendar.now()
@@ -323,7 +320,7 @@ def main(argv=None) -> int:
     resolution.add_argument("--source", required=True)
     resolution.add_argument("--reason", required=True)
     resolution.set_defaults(fn=_cmd_local)
-    quality = sub.add_parser("observation-quality", help="report historical observation coverage without writes")
+    quality = sub.add_parser("observation-quality", help="report actual retrieval activity and forecast evidence without writes")
     quality.add_argument("--start", type=date.fromisoformat)
     quality.add_argument("--end", type=date.fromisoformat)
     quality.add_argument("--date-basis", choices=["opportunity", "activity"], default="opportunity")

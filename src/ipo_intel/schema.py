@@ -89,14 +89,14 @@ class Snapshot:
         self.data: dict[str, Datum] = {}
         self.warnings: list[str] = []
 
-    def set(self, key: str, value: Any, source: str, overwrite: bool = False) -> None:
+    def set(self, key: str, value: Any, source: str, overwrite: bool = False, *, fetched_at: str | None = None) -> None:
         if value is None or key not in ALL_KEYS + FUNDAMENTAL_CONTEXT_KEYS:
             return
         if isinstance(value, float) and value != value:  # NaN
             return
         if key in self.data and not overwrite:
             return
-        self.data[key] = Datum(value, source)
+        self.data[key] = Datum(value, source, fetched_at or now_iso())
 
     def get(self, key: str, default: Any = None) -> Any:
         d = self.data.get(key)

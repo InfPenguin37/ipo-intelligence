@@ -33,6 +33,7 @@ CREATE INDEX IF NOT EXISTS detail_receipts_by_issue ON detail_receipts(issue_id,
 CREATE TABLE IF NOT EXISTS live_subscriptions (
     issue_id TEXT NOT NULL, field TEXT NOT NULL, value REAL NOT NULL,
     observed_at TEXT NOT NULL, ingested_at TEXT NOT NULL, source TEXT NOT NULL,
+    receipt_id INTEGER NOT NULL REFERENCES detail_receipts(id),
     PRIMARY KEY(issue_id,field)
 );
 CREATE TABLE IF NOT EXISTS financial_snapshots (
@@ -621,21 +622,6 @@ def save_calendar_observation(db, key, at, source, payload, classification):
                (*args, classification))
 
 
-def compatible_variant(rows):
-    """Prefer an evidenced superset, never synthesize a row from conflicting sources."""
-    facts = {}
-    candidates = []
-    for row in rows:
-        values = {k: v for k, v in row.items() if k != "calendar_authority" and v is not None}
-        if any(k in facts and facts[k] != v for k, v in values.items()):
-            return None
-        facts.update(values)
-        candidates.append((values, row))
-    return max((row for values, row in candidates if values == facts),
-               key=lambda row: (row.get("calendar_authority") == "accepted", json.dumps(row, sort_keys=True)),
-               default=None)
-
-
 def present_fields(values):
     return {key: value for key, value in values.items()
             if value is not None and (not isinstance(value, str)
@@ -833,16 +819,21 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                 _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", str(exc), []))
                 log(db, "calendar", instant, "Chittorgarh", str(exc), False)
             state, error = ("stale" if last else "unavailable"), str(exc)
+    successful = next(((when, source) for when, success, _, source in
+                       reversed(dated_attempts(db, "calendar", "", instant)) if success), None)
     return {"state": state, "error": error, "source": last[1] if last else None,
+            "last_fetched_at": successful[0] if successful else None,
+            "last_fetched_source": successful[1] if successful else None,
             "provisional": provisional_issues(db, instant),
             "as_of": last[0] if last else None, "items": calendar.active(issues(db, instant), instant)}
 
 
 def record_detail_receipt(db, key, job, source, observed, ingested, values):
     digest = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
-    return db.execute("""INSERT OR IGNORE INTO detail_receipts
+    inserted = db.execute("""INSERT OR IGNORE INTO detail_receipts
         (issue_id,job,source,observed_at,ingested_at,fields,content_digest) VALUES (?,?,?,?,?,?,?)""",
-        (key, job, source, stamp(observed), stamp(ingested), json.dumps(sorted(values)), digest)).rowcount
+        (key, job, source, stamp(observed), stamp(ingested), json.dumps(sorted(values)), digest))
+    return inserted.lastrowid if inserted.rowcount else None
 
 
 def supplied_number(value):
@@ -858,13 +849,22 @@ def supplied_number(value):
 def live_subscription_fields(db, key, at):
     aliases = issue_aliases(db, key, at)
     result = {}
+    readings = []
     for alias in aliases:
-        for field, value, observed, ingested, source in db.execute(
-                "SELECT field,value,observed_at,ingested_at,source FROM live_subscriptions WHERE issue_id=?",
+        for observed, source, raw in db.execute("""SELECT observed_at,source,data FROM subscription_snapshots
+            WHERE issue_id=? UNION ALL SELECT observed_at,source,data FROM subscription_observation_revisions
+            WHERE issue_id=?""", (alias, alias)):
+            when = parse_time(observed)
+            if when and when <= at:
+                readings.extend((when, -1, field, value, source)
+                                for field, value in json.loads(raw).items() if field in SUB_COLS)
+        for sequence, field, value, observed, ingested, source in db.execute(
+                "SELECT receipt_id,field,value,observed_at,ingested_at,source FROM live_subscriptions WHERE issue_id=?",
                 (alias,)):
             if parse_time(observed) <= at and parse_time(ingested) <= at:
-                if field not in result or observed > result[field]["observed_at"]:
-                    result[field] = dict(value=value, observed_at=observed, source=source)
+                readings.append((parse_time(observed), sequence, field, value, source))
+    for observed, _, field, value, source in sorted(readings, key=lambda entry: entry[:2]):
+        result[field] = dict(value=value, observed_at=stamp(observed), source=source)
     return result
 
 
@@ -878,14 +878,16 @@ def save_subscription(db, item, data, instant, source, confirmation=None, *, ing
             if number is None:
                 raise ValueError(f"Unreadable subscription field {field}")
             values[field] = number
-    if not record_detail_receipt(db, key, "subscriptions", source, instant, ingested, values):
+    receipt_id = record_detail_receipt(db, key, "subscriptions", source, instant, ingested, values)
+    if receipt_id is None:
         return 0
     for field, value in values.items():
-        db.execute("""INSERT INTO live_subscriptions VALUES (?,?,?,?,?,?)
+        db.execute("""INSERT INTO live_subscriptions VALUES (?,?,?,?,?,?,?)
             ON CONFLICT(issue_id,field) DO UPDATE SET value=excluded.value,
-            observed_at=excluded.observed_at,ingested_at=excluded.ingested_at,source=excluded.source
+            observed_at=excluded.observed_at,ingested_at=excluded.ingested_at,source=excluded.source,
+            receipt_id=excluded.receipt_id
             WHERE excluded.observed_at >= live_subscriptions.observed_at""",
-            (key, field, value, stamp(instant), stamp(ingested), source))
+            (key, field, value, stamp(instant), stamp(ingested), source, receipt_id))
     return len(values)
 
 
@@ -902,10 +904,6 @@ def subscription_readings(db):
 
 
 CORE_FINANCIALS = {"latest_total_income_cr", "latest_annual_pat_cr", "latest_net_worth_cr"}
-
-
-def valid_core_financial(value):
-    return type(value) in (int, float) and math.isfinite(value)
 
 
 def financial_revision_at(db, issue_id, at):
@@ -929,6 +927,47 @@ def financial_snapshot_at(db, key, at):
     candidates = db.execute("SELECT data,observed_at FROM financial_snapshots WHERE issue_id=?", (key,))
     return max((row for row in candidates if (when := parse_time(row[1])) and when <= at),
                key=lambda row: parse_time(row[1]), default=None)
+
+
+def save_financials(db, key, data, observed, source):
+    values = {field: value for field, value in present_fields(data).items()
+              if field in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS}
+    metadata = {field: data[field] for field in (
+        "financial_period", "financial_basis", "financial_units", "financial_periods"
+    ) if data.get(field) is not None}
+    record_detail_receipt(db, key, "financials", source, observed, observed, values)
+    encoded = json.dumps({**values, **metadata}, sort_keys=True)
+    previous = db.execute("""SELECT data FROM financial_snapshots
+        WHERE issue_id=? AND source=? AND observed_at<=? ORDER BY observed_at DESC LIMIT 1""",
+        (key, source, stamp(observed))).fetchone()
+    if values and (not previous or previous[0] != encoded):
+        db.execute("INSERT OR IGNORE INTO financial_snapshots VALUES (?,?,?,?)",
+                   (key, stamp(observed), source, encoded))
+
+
+def financial_fields(db, key, at):
+    """Latest reported figures with their original statement and receipt details."""
+    rows = []
+    for alias in issue_aliases(db, key, at):
+        rows.extend((parse_time(raw), source, json.loads(payload)) for raw, source, payload in db.execute(
+            "SELECT observed_at,source,data FROM financial_snapshots WHERE issue_id=?", (alias,))
+            if parse_time(raw) and parse_time(raw) <= at)
+    result = {}
+    for when, source, values in sorted(rows, key=lambda row: row[0]):
+        for field in values.keys() & CORE_FINANCIALS:
+            if supplied_number(values[field]) is not None:
+                result[field] = dict(value=values[field], source=source, observed_at=stamp(when),
+                                     period=values.get("financial_periods", {}).get(field)
+                                     or values.get("financial_period"),
+                                     basis=values.get("financial_basis"), units=values.get("financial_units"))
+    for alias in issue_aliases(db, key, at):
+        for raw, source, fields in db.execute("""SELECT observed_at,source,fields FROM detail_receipts
+                WHERE issue_id=? AND job='financials' AND ingested_at<=? AND observed_at<=?
+                ORDER BY observed_at,id""", (alias, stamp(at), stamp(at))):
+            for field in json.loads(fields):
+                if field in result and result[field]["source"] == source and raw > result[field]["observed_at"]:
+                    result[field]["observed_at"] = raw
+    return result
 
 
 def financial_statement_complete(db, key, at):
@@ -1046,8 +1085,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                 current = tracked_issue(db, key, observed)
                 receipt = detail_window(db, current, observed, subscriptions, force)
                 if (observed < at or not receipt or current["issue_id"] != key
-                        or current.get("detail_url") != url or receipt[0] != since
-                        or current.get("observed_at") != item.get("observed_at")):
+                        or current.get("detail_url") != url or receipt[0] != since):
                     raise ValueError("Issue, source or eligibility changed during collection")
                 if subscriptions:
                     if not all(any(left <= at <= observed < right for left, right in portions)
@@ -1061,16 +1099,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                         results[key] = str(exc)
                         continue
                 else:
-                    values = {k: v for k, v in present_fields(data).items()
-                              if k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS
-                              or k in ("financial_period", "financial_basis", "financial_units", "financial_periods")}
-                    record_detail_receipt(db, key, job, url, observed, observed,
-                                          {k: v for k, v in values.items() if not k.startswith("financial_")})
-                    encoded = json.dumps(values, sort_keys=True)
-                    latest = financial_snapshot_at(db, key, observed)
-                    if values and (not latest or latest[0] != encoded):
-                        db.execute("INSERT OR IGNORE INTO financial_snapshots VALUES(?,?,?,?)",
-                                   (key, stamp(observed), url, encoded))
+                    save_financials(db, key, data, observed, url)
                 log(db, job, observed, url, issue_id=key)
             results[key] = "ok"
         except (FetchError, ValueError) as exc:

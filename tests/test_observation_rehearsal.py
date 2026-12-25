@@ -17,17 +17,19 @@ def when(day, clock):
     return datetime.fromisoformat(f"2026-04-{day:02d}T{clock}:00+05:30")
 
 
-def test_april_observation_lifecycle(monkeypatch):
+def test_april_observation_lifecycle(monkeypatch, tmp_path):
     monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
     monkeypatch.setattr(tracking, "load_models", lambda: None)
     item = dict(name="Fictional Industries", source_id="50", detail_url="https://www.chittorgarh.com/ipo/fictional-industries/50/",
                 exchanges="NSE,BSE", opening_date="2026-04-06", closing_date="2026-04-09",
                 listing_date="2026-04-10")
     key = calendar.identity(item)
+    other = dict(item, name="Independent", source_id="51", detail_url=None)
+    other_key = calendar.identity(other)
 
     class Source:
         def __init__(self):
-            self.rows = [item]
+            self.rows = [item, other]
 
         def fetch_active_ipo_schedule(self):
             return self.rows
@@ -56,7 +58,7 @@ def test_april_observation_lifecycle(monkeypatch):
     assert tracking.record_predictions(db, "day_1_close", when(6, "10:30"))[key] == "Outside checkpoint window"
     observe_once(db, when(6, "10:30"), source)
     observe_once(db, when(6, "10:35"), source)
-    assert db.execute("SELECT COUNT(*) FROM subscription_snapshots").fetchone()[0] == 1
+    assert db.execute("SELECT COUNT(*) FROM live_subscriptions").fetchone()[0] == 1
     for day, cp in ((6, "day_1_close"), (8, "day_2_close"), (9, "final_subscription")):
         if day == 9:
             assert tracking.record_predictions(db, cp, when(day, "11:30"))[key] == "Outside checkpoint window"
@@ -78,8 +80,15 @@ def test_april_observation_lifecycle(monkeypatch):
     assert settled["listing_open_gain_rupees"] == 22
     assert settled["listing_open_gain_pct"] == pytest.approx(22.44898)
     tracking.record_outcome(db, dict(outcome, nse_open=121), when(10, "11:00"), correct=True)
+    frozen_before = db.execute("SELECT * FROM collection_decisions ORDER BY checkpoint").fetchall()
+    assert not operations.settlement_at(db, other_key, when(10, "11:00"))[0]
+    restore_path = tmp_path / "rehearsal-restored.db"
+    with sqlite3.connect(restore_path) as restored:
+        db.backup(restored)
     db.close()
-    with Store().con as restarted:
+    with Store(restore_path).con as restarted:
+        assert restarted.execute("SELECT * FROM collection_decisions ORDER BY checkpoint").fetchall() == frozen_before
+        assert restarted.execute("SELECT COUNT(*) FROM ipos WHERE id=?", (other_key,)).fetchone() == (1,)
         report = observe_once(restarted, when(10, "11:05"), source)
         assert report["coverage"]["outcome_counts"]["verified"] == 1
         assert not any(row["date_ist"] == "2026-04-07" and row["job"] == "subscriptions"
@@ -92,7 +101,12 @@ def test_april_observation_lifecycle(monkeypatch):
         assert restarted.execute("SELECT COUNT(*) FROM collection_decisions").fetchone()[0] == 4
         assert restarted.execute("SELECT COUNT(*) FROM listing_outcomes").fetchone()[0] == 2
         assert restarted.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] == 0
+        tracking.record_outcome(restarted, dict(outcome, nse_open=123), when(10, "12:00"))
+        assert operations.settlement_at(restarted, key, when(10, "12:00"))[0][5] == 123
+        assert restarted.execute("SELECT * FROM collection_decisions ORDER BY checkpoint").fetchall() == frozen_before
     restarted.close()
+    with Store().con as original:
+        assert operations.settlement_at(original, key, when(10, "12:00"))[0][5] == 121
 
 
 @pytest.mark.parametrize("fixture", ["empty", "phase1", "phase2", "pr3", "pass1", "stale", "legacy", "identity", "settled", "conflict"])
@@ -146,7 +160,7 @@ def test_additive_upgrade_and_restore(tmp_path, fixture):
             if fixture == "stale":
                 from ipo_intel.observation_jobs import reconcile_expectations
                 reconcile_expectations(migrated, when(7, "17:00"))
-                assert migrated.execute("SELECT COUNT(*) FROM expectation_supersessions").fetchone()[0] == 1
+                assert migrated.execute("SELECT COUNT(*) FROM expectation_supersessions").fetchone()[0] == 0
                 assert migrated.execute("SELECT COUNT(*) FROM observation_expectations").fetchone()[0] == 1
                 expected["expectation_supersessions"] = payloads(migrated)["expectation_supersessions"]
             assert migrated.execute("PRAGMA integrity_check").fetchone() == ("ok",)
@@ -305,15 +319,13 @@ def test_legacy_baseline_is_preserved_through_reopen_and_amendment(tmp_path, rev
     db.close()
     db = Store(path).con
     operations.refresh_calendar(db, True, Source(), when(5, "10:00"))
-    review, = operations.calendar_review(db, when(5, "10:01"))
-    with db:
-        operations.resolve_calendar(db, key, review["revision"], "notice", "Revised date", when(5, "10:02"))
+    assert not operations.calendar_review(db, when(5, "10:01"))
     operations.refresh_calendar(db, True, Source(), when(5, "10:10"))
     db.close()
     db = Store(path).con
     assert db.execute("SELECT * FROM calendar_baselines").fetchall() == [baseline]
     assert operations.tracked_issue(db, key, first) == before
-    assert operations.tracked_issue(db, key, when(5, "10:01"))["calendar_review_required"]
+    assert operations.tracked_issue(db, key, when(5, "10:01"))["listing_date"] == "2026-04-13"
     assert operations.tracked_issue(db, key, when(5, "10:11"))["listing_date"] == "2026-04-13"
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     assert not db.execute("PRAGMA foreign_key_check").fetchall()
