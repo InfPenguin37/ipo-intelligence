@@ -15,7 +15,7 @@ from .collection_evidence import (artifact_inventory, supports_decision, accept_
                                   evidence_batch, forecast_exclusion, freeze_decision)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import canonical_issue, issue_aliases, log, preserve_calendar_baseline, review_job, settlement_at, settlement_candidates, stamp, supplied_number, tracked_issue, tracked_issues
+from .operations import present_fields, canonical_issue, issue_aliases, log, preserve_calendar_baseline, review_job, settlement_at, settlement_candidates, stamp, supplied_number, tracked_issue, tracked_issues
 from .outcomes import benchmark, price
 
 def migrate_ledger(db, path, origin="legacy"):
@@ -39,6 +39,41 @@ def archive(db, records, origin="manual"):
     return count
 
 
+def _outcome_fields(db, key, cutoff, prior):
+    """Combine independently dated exchange fields, including pre-upgrade settlements."""
+    rows = []
+    for entry in prior:
+        raw = decode_payload(entry[6])
+        if "field_receipts" in raw:
+            # Retain fields inherited from a pre-upgrade settlement across later updates.
+            for field, fact in raw["field_receipts"].items():
+                if field in ("final_issue_price", "nse_open", "bse_open", "exchanges"):
+                    rows.append((parse_instant(fact["observed_at"]), 0, entry[2], fact["source"],
+                                 entry[1], None, {field: fact["value"]}))
+            continue
+        if entry[3] not in ("NSE", "BSE"):
+            continue
+        when = parse_instant(raw.get("observed_at")) or parse_instant(entry[0])
+        rows.append((when, 0, entry[2], entry[7], entry[1], raw.get("exchanges"),
+                     {"final_issue_price": entry[4], entry[3].lower() + "_open": entry[5]}))
+    for alias in issue_aliases(db, key, cutoff):
+        for seq, known, payload in db.execute("""SELECT id,ingested_at,payload FROM collection_evidence
+                WHERE issue_id=? AND kind='outcome_receipt'""", (alias,)):
+            if parse_instant(known) <= cutoff:
+                receipt = json.loads(payload)
+                rows.append((parse_instant(receipt["observed_at"]), 1, seq, receipt["source"],
+                             receipt["listing_date"], receipt["exchanges"], receipt["prices"]))
+    facts = {}
+    for when, _, _, source, day, exchanges, prices in sorted(rows, key=lambda row: row[:3]):
+        if when > cutoff:
+            continue
+        if facts and facts["listing_date"]["value"] != day:
+            facts.clear()
+        for field, value in present_fields(dict(prices, listing_date=day, exchanges=exchanges)).items():
+            facts[field] = dict(value=value, observed_at=stamp(when), source=source)
+    return facts
+
+
 def record_outcome(db, row, instant, correct=False):
     item = tracked_issue(db, row["issue_id"], instant)
     if not item:
@@ -50,31 +85,45 @@ def record_outcome(db, row, instant, correct=False):
     listing = date.fromisoformat(row["listing_date"])
     if not source or listing > instant.astimezone(IST).date():
         raise ValueError("Require a sourced outcome on or after actual listing")
-    known, supplied = benchmark(item.get("exchanges")), benchmark(row.get("exchanges"))
-    venue = supplied or known
-    if not venue:
-        raise ValueError("Exchange eligibility unconfirmed")
-    field = venue.lower() + "_open"
-    prior = settlement_candidates(db, key, instant)
-    previous = max(prior, key=lambda entry: (parse_instant(entry[0]), entry[2]), default=None)
-    previous = previous if previous and previous[1] == listing.isoformat() else None
-    issue = supplied_number(row.get("final_issue_price"))
-    opening = supplied_number(row.get(field))
-    if previous is not None:
-        if issue is None and row.get("final_issue_price") in ("", None):
-            issue = previous[4]
-        if opening is None and row.get(field) in ("", None) and previous[3] == venue:
-            opening = previous[5]
-    if opening is None:
-        return f"Pending {venue} opening price"
-    if issue is None:
-        return "Pending final issue price"
-    gain = opening - issue
-    pct = gain / issue * 100 if issue else None
-    evidence = json.dumps({**row, "final_issue_price": issue, field: opening}, sort_keys=True)
-    if previous and previous[0] == stamp(instant) and previous[6] == evidence and previous[7] == source:
-        return "Unchanged"
+    observed = parse_instant(row["observed_at"]) if row.get("observed_at") else instant
+    if observed is None or observed > instant:
+        raise ValueError("Outcome observation requires an offset-aware time at or before import")
+    supplied = present_fields(row)
+    prices = {}
+    for name in ("final_issue_price", "nse_open", "bse_open"):
+        if name in supplied:
+            prices[name] = supplied_number(supplied[name])
+            if prices[name] is None:
+                raise ValueError(f"Unreadable {name}")
+    receipt = dict(listing_date=listing.isoformat(), source=source, observed_at=stamp(observed),
+                   exchanges=supplied.get("exchanges"), prices=prices)
     with db:
+        saved = db.execute("""INSERT OR IGNORE INTO collection_evidence
+            (issue_id,kind,ingested_at,payload) VALUES (?,'outcome_receipt',?,?)""",
+            (key, stamp(instant), json.dumps(receipt, sort_keys=True)))
+        if not saved.rowcount:
+            return "Unchanged"
+        prior = settlement_candidates(db, key, instant)
+        latest = max(prior, key=lambda entry: (parse_instant(entry[0]), entry[2]), default=None)
+        facts = _outcome_fields(db, key, instant, prior)
+        venue = benchmark(facts.get("exchanges", {}).get("value")) or benchmark(item.get("exchanges"))
+        if not venue:
+            return "Exchange eligibility unconfirmed"
+        field = venue.lower() + "_open"
+        if field not in facts:
+            return f"Pending {venue} opening price"
+        if "final_issue_price" not in facts:
+            return "Pending final issue price"
+        listing = date.fromisoformat(facts["listing_date"]["value"])
+        issue = facts["final_issue_price"]["value"]
+        opening = facts[field]["value"]
+        gain = opening - issue
+        pct = gain / issue * 100 if issue else None
+        evidence = json.dumps({**{name: fact["value"] for name, fact in facts.items()},
+                               "field_receipts": facts}, sort_keys=True)
+        if latest and latest[6] == evidence:
+            return "Unchanged"
+        source = facts[field]["source"]
         inserted = db.execute("""INSERT INTO listing_outcomes
             (issue_id,verified_at,listing_date,source,evidence,listing_open_exchange,final_issue_price,
              listing_open_price,listing_open_gain_rupees,listing_open_gain_pct)
@@ -97,8 +146,6 @@ def import_outcomes(db, path, correct=False, instant=None):
     results = {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(csv.DictReader(stream))
-    if len({r.get("issue_id") for r in rows}) != len(rows):
-        raise ValueError("Duplicate issue_id in outcomes file")
     for row in rows:
         key = row["issue_id"]
         at = instant or calendar.now()

@@ -279,3 +279,42 @@ def test_equivalent_csv_and_json_updates_do_not_create_conflicts():
     for connection in (db, csv):
         assert not connection.execute("SELECT 1 FROM collection_evidence WHERE kind='confirmation_review'").fetchall()
     csv.close()
+
+
+def test_outcome_fields_arrive_separately_and_late_csv_cannot_rewind(tmp_path):
+    db = Store().con
+    seed(db)
+    day = AT + timedelta(days=6)
+    base = dict(issue_id=KEY, listing_date=IPO["listing_date"], outcome_source="Exchange")
+    assert tracking.record_outcome(db, dict(base, final_issue_price=98), day) == "Pending NSE opening price"
+    db.close()
+    db = Store().con
+    later = day + timedelta(minutes=30)
+    path = tmp_path / "prices.csv"
+    path.write_text("issue_id,listing_date,outcome_source,nse_open,observed_at\n"
+                    f"{KEY},{IPO['listing_date']},A,120,{later.isoformat()}\n"
+                    f"{KEY},{IPO['listing_date']},B,110,{(day + timedelta(minutes=5)).isoformat()}\n")
+    imported = later + timedelta(hours=1)
+    tracking.import_outcomes(db, path, instant=imported)
+    assert operations.settlement_at(db, KEY, later)[0] is None
+    outcome = operations.settlement_at(db, KEY, imported)[0]
+    assert outcome[4:6] == (98, 120)
+    fields = json.loads(outcome[6])["field_receipts"]
+    assert fields["nse_open"]["source"] == "A"
+    assert fields["final_issue_price"]["observed_at"] == operations.stamp(day)
+    assert db.execute("SELECT listing_open_gain_rupees FROM listing_outcomes").fetchall() == [(22,)]
+    tracking.import_outcomes(db, path, instant=imported + timedelta(days=1))
+    assert db.execute("SELECT COUNT(*) FROM listing_outcomes").fetchone() == (1,)
+
+
+def test_outcome_repeated_amendments_retain_legacy_issue_price():
+    db = Store().con
+    seed(db)
+    day = AT + timedelta(days=6)
+    db.execute("""INSERT INTO listing_outcomes VALUES
+        (1,?,?,?,'Exchange','{}','NSE',98,120,22,22.45)""",
+        (KEY, operations.stamp(day), IPO["listing_date"]))
+    for minute in (1, 2):
+        result = tracking.record_outcome(db, dict(issue_id=KEY, listing_date=IPO["listing_date"],
+            outcome_source="Updated", nse_open=120 + minute), day + timedelta(minutes=minute))
+        assert result["listing_open_gain_rupees"] == 22 + minute
