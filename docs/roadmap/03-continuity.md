@@ -2,6 +2,14 @@
 
 ## Active checkpoint · structural closure
 
+**Section 2 completed locally through `465f19b` on `review/phase-2-handoff`.** Twelve eligibility and accounting criteria have local evidence in the [acceptance register](03B-acceptance.md). No independent sign-off, PR update, merge or activation. ML remains deferred. No real training data or models were used. See the [operating notes](../FORECAST_HISTORY.md) for the additive evidence table and coverage definitions.
+
+**Next for Sol after owner authorization is Section 3, [C10–C12 collection quality and imports](03B-closure-03-quality.md).** Read the [master roadmap](README.md) and [closure order](03B-closure.md). Seven primary criteria remain in this section, A18, A19, A21–A24 and A55. Start with tests for entirely missed slots in the summary, per-field observation time, unattempted financial opportunities and calendar freshness. Then handle mixed CSV/JSON batches, rollback, deduplicated conflicts and closing the matching review after correction. Use separate commits and update this file after each section. Recheck the register before C13–C17 validation and recovery, followed by C18–C19 documentation and evidence. Stop for A34 and A35 before 3C.
+
+Use the existing ipo-intel Conda environment with `PYTHONPATH=src`, `OMP_NUM_THREADS=1` and `OPENBLAS_NUM_THREADS=1`. The offline `python -m pytest -q --tb=short` run passed 321 tests in 16.84s. Run `python scripts/check_3b_acceptance.py` and repeat with `--require-closure`. The strict check remains blocked on 19 criteria. All tests used isolated synthetic fixtures. The rates below are test expectations, not model performance.
+
+## Historical checkpoints · Section 2
+
 Final C07 parity check after `3d641e7` — the recording path incorrectly returned Already recorded for a mismatched model, contract or a forecast inside a suspension. Those three red tests pass after using the same forecast validation and eligible portions across issuance, coverage and evaluation. Seven archive cases preserve payloads. Full suite passed 321 tests in 16.84s.
 
 C09 after `f0d7502` — five failures reproduced, including an alias label lost from research and incorrect cached gains accepted in evaluation. Outcome selection now verifies primary prices and exchange and preserves original source and decision IDs. Tests cover positive, negative and flat openings, missing NSE, BSE-only, same name/day, alias conflicts, corrections and unchanged stored bytes. Full suite passed 313 tests in 15.69s followed by seven targeted passes including same-name isolation. Next run final parity checks and record the Section 2 register.
@@ -11,6 +19,8 @@ C08 after `1fc3c54` — independently dated artifact eligibility is tied to oppo
 C07 after `e24484a` — nine failing negative cases corrected. Shared frozen-decision validation checks the actual source schedule, selected evidence, event, IDs, version, cutoff, digest and eligible intervals. Invalid payloads remain archived and cannot be reused. The availability boundary matrix passed. Full offline suite passed 302 tests in 15.47s. Next C08 independent artifact cohorts and semantic cache tests.
 
 Section 2 C06 from `e55af58` — transition evidence now links prior and replacement events, revisions, source references and processing time. Linked corrections restore disputed completed intervals. Coverage exposes segmented windows. Three focused failures reproduced and corrected. Full Conda suite passed 286 tests in 15.30s including replay comparisons of the new evidence. Next C07, frozen decision and forecast validation. Keep ML deferred.
+
+## Historical handoff · Section 1
 
 **Section 1 reviewed locally through `aa19dc3`** on `review/phase-2-handoff`. Nine state and collection criteria now have local verification in the [register](03B-acceptance.md). The full offline suite passed 283 tests in 14.82 seconds. No live verification, publishing, merge or independent acceptance. Keep ML deferred and stay in Phase 3B.
 
