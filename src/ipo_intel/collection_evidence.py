@@ -95,10 +95,10 @@ def evidence_batch(db, at):
 def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
     """Append an accepted confirmation inside the caller's evidence transaction."""
     validate_correction(correct, reason)
-    item = tracked_issue(db, record.get("issue_id"))
+    item = tracked_issue(db, record.get("issue_id"), at)
     times = documented_times(record)
     checkpoint = record.get("checkpoint")
-    if not item or not times or times[1] > at or not item.get("listing_date"):
+    if not item or item.get("calendar_review_required") or not times or times[1] > at or not item.get("listing_date"):
         raise ValueError("Confirmation requires a known issue and sourced publication and observation times")
     schedule = schedule_at(db, item["issue_id"], at)
     if not schedule or item.get("source_status") in ("listed", "withdrawn", "postponed", "suspended"):
@@ -222,7 +222,7 @@ def select_schedule(schedules, at):
 
 
 def checkpoint_inputs(db, item, checkpoint, at):
-    if item.get("source_status") in ("withdrawn", "postponed", "suspended", "listed"):
+    if item.get("calendar_review_required") or item.get("source_status") in ("withdrawn", "postponed", "suspended", "listed"):
         return None, {}, "Issue unavailable"
     schedule = schedule_at(db, item["issue_id"], at)
     if not schedule or not item.get("listing_date"):

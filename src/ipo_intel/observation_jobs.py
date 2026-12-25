@@ -12,9 +12,9 @@ from .operations import (CORE_FINANCIALS, calendar_history, canonical_issue, fin
                          refresh_details, stamp, subscription_readings, tracked_issues)
 
 
-def latest_attempt(db, job, key=""):
+def latest_attempt(db, job, key, at):
     return db.execute("""SELECT attempted_at,success,message,source FROM refresh_log
-        WHERE job=? AND issue_id=? ORDER BY attempted_at DESC,id DESC LIMIT 1""", (job, key)).fetchone()
+        WHERE job=? AND issue_id=? AND attempted_at<=? ORDER BY attempted_at DESC,id DESC LIMIT 1""", (job, key, stamp(at))).fetchone()
 
 
 def missed_windows(db, job, key, windows):
@@ -82,12 +82,12 @@ def plan_jobs(db, at):
     out = []
 
     def add(job, key, status, reason, window=None, eligible=False, missed=0, end=None):
-        attempt = latest_attempt(db, job, key)
+        attempt = latest_attempt(db, job, key, at)
         if window and end is None:
             end = window + (HALF_HOUR if job == "subscriptions" else DAY)
         success = db.execute("""SELECT MAX(julianday(attempted_at)), attempted_at FROM refresh_log
-                               WHERE job=? AND issue_id=? AND success=1 AND message=''""",
-                             (job, key)).fetchone()[1]
+                               WHERE job=? AND issue_id=? AND success=1 AND message='' AND attempted_at<=?""",
+                             (job, key, stamp(at))).fetchone()[1]
         out.append(dict(job=job, issue_id=key, status=status, reason=reason,
                         window=stamp(window) if window else None, eligible_checkpoint=eligible,
                         window_start=stamp(window) if window else None, window_end=stamp(end) if end else None,
@@ -101,13 +101,16 @@ def plan_jobs(db, at):
         earlier.append((window, window + DAY))
         window -= DAY
     missed = missed_windows(db, "calendar", "", earlier)
-    state, reason = job_state(latest_attempt(db, "calendar"), calendar_window, at, missed)
+    state, reason = job_state(latest_attempt(db, "calendar", "", at), calendar_window, at, missed)
     add("calendar", "", state, reason, calendar_window, missed=missed)
     add("market", "", "skipped", "No approved timestamped market source configured")
-    for item in tracked_issues(db):
+    for item in tracked_issues(db, at):
         key = item["issue_id"]
         status = calendar.status(item, at)
         listing = item.get("listing_date")
+        if item.get("calendar_review_required"):
+            add("calendar_review", key, "pending", ", ".join(item["review_reasons"]))
+            continue
         settled = outcome_as_of(db, key, at)
         if not settled and listing and day >= listing and status not in ("withdrawn", "postponed", "suspended"):
             add("outcome", key, "pending", "Awaiting verified exchange open and final issue price")
@@ -117,7 +120,7 @@ def plan_jobs(db, at):
         schedule = schedule_at(db, key, at)
         if item.get("detail_url") and (item["visible"] or schedule):
             window = financial_refresh_window(db, item, at)
-            state, reason = job_state(latest_attempt(db, "financials", key), window or day_start, at)
+            state, reason = job_state(latest_attempt(db, "financials", key, at), window or day_start, at)
             if state != "disabled" and window is None:
                 state, reason = "skipped", "Complete financials without a material revision"
             add("financials", key, state, reason, window)
@@ -136,7 +139,7 @@ def plan_jobs(db, at):
                 earlier = [(start, end) for _, start, end, verified in windows
                            if verified and known_since < end <= slot]
                 missed = missed_windows(db, "subscriptions", key, earlier)
-                attempt = latest_attempt(db, "subscriptions", key)
+                attempt = latest_attempt(db, "subscriptions", key, at)
                 state, reason = job_state(attempt, slot, at, missed)
                 if current and state == "done" and not any(
                     left <= instant(attempt[0]) < right for left, right in intervals
@@ -230,6 +233,8 @@ def expectation_evidence(db, item, at):
 
 
 def issue_expectations(db, item, at):
+    if item.get("calendar_review_required"):
+        return iter(())
     revisions, schedules = expectation_evidence(db, item, at)
     return derive_expectations(item, revisions, schedules, at)
 
@@ -272,6 +277,8 @@ def reconcile_expectations(db, at):
     try:
         applicable = set()
         for item in tracked_issues(db, at):
+            if item.get("calendar_review_required"):
+                continue
             revisions, schedules = expectation_evidence(db, item, at)
             db.executemany("INSERT OR IGNORE INTO opportunity_transitions VALUES (?,?,?,?,?,?,?,?)",
                            ((item["issue_id"], *event, stamp(at))
@@ -394,6 +401,9 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
     unresolved = []
     for key, item in items.items():
         lifecycle = calendar.status(item, at)
+        if item.get("calendar_review_required"):
+            unresolved.append(dict(issue_id=key, reason="calendar_review_required"))
+            continue
         if lifecycle in ("suspended", "withdrawn", "postponed"):
             unresolved.append(dict(issue_id=key, reason=f"issue_{lifecycle}"))
         elif item.get("source_status") == "historical_unresolved":
@@ -596,7 +606,7 @@ def observe_once(db, at=None, fetcher=None):
             fetcher.clear_detail_cache()
         at = at if injected_clock else calendar.now()
         with db:
-            for item in tracked_issues(db):
+            for item in tracked_issues(db, at):
                 for checkpoint in CHECKPOINTS:
                     decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
                     if state == "ready":

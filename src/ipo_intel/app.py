@@ -187,11 +187,21 @@ if live_fetch_enabled:
     if schedule["as_of"]:
         st.caption(f"{schedule['state'].title()} · {schedule['source']} · Last refreshed {schedule['as_of']} UTC")
     if items:
-        options = {item["name"]: item for item in items}
-        ipo_names = list(options)
-        choice = st.selectbox("IPO name", options=ipo_names, index=None,
+        options = {item["issue_id"]: item for item in items}
+        counts = {}
+        for item in items:
+            counts[item["name"]] = counts.get(item["name"], 0) + 1
+        labels = {key: (item["name"] if counts[item["name"]] == 1 else
+                        f"{item['name']} · {item.get('opening_date') or 'Date pending'} · {key}")
+                  for key, item in options.items()}
+        ipo_names = list(labels.values())
+        choice = st.selectbox("IPO name", options=list(options), index=None,
+                              format_func=labels.__getitem__,
                               placeholder="Search active and upcoming mainboard IPOs")
         selected_issue = options.get(choice)
+        if selected_issue and selected_issue.get("calendar_review_required"):
+            st.warning("Calendar evidence is under review. Showing the last trusted information. "
+                       "Live retrieval for this IPO is paused.")
         st.dataframe(pd.DataFrame([{"Mainboard IPO": i["name"], "Status": i["status"].title(),
                                     "Opens": i.get("opening_date"), "Closes": i.get("closing_date"),
                                     "Listing": i.get("listing_date")} for i in items]),

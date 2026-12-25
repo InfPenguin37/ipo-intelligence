@@ -16,7 +16,7 @@ from . import calendar, config, pipeline, report, tracking
 from .collection_evidence import EvidenceBatchError, export_evidence, import_evidence, validate_correction
 from .checkpoints import instant
 from .observation_jobs import coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report, reconcile_expectations
-from .operations import identity_review, resolve_identity, refresh_calendar, refresh_details
+from .operations import calendar_review, identity_review, resolve_calendar, resolve_identity, refresh_calendar, refresh_details
 from .outcomes import verified_history
 from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
 from .fetchers.tables import read_tables
@@ -159,6 +159,12 @@ def _cmd_local(a):
             result = {"inserted": import_evidence(db, json.loads(a.path.read_text()), at, correct=a.correct, reason=a.reason)}
             with db:
                 reconcile_expectations(db, at)
+        elif a.cmd == "resolve-calendar":
+            at = calendar.now()
+            with db:
+                key = resolve_calendar(db, a.issue, a.revision, a.source, a.reason, at)
+                reconcile_expectations(db, at)
+            result = {"canonical_issue_id": key}
         elif a.cmd == "resolve-identity":
             at = calendar.now()
             with db:
@@ -180,7 +186,7 @@ def _cmd_local(a):
     except EvidenceBatchError as exc:
         print(json.dumps(exc.report(), indent=2))
         return 1
-    except (OSError, ValueError, KeyError, FetchError) as exc:
+    except (OSError, ValueError, KeyError, FetchError, sqlite3.Error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
@@ -194,6 +200,11 @@ def _cmd_observation_read(a):
         db = store.con
         if a.cmd == "identity-review":
             print(json.dumps(identity_review(db), indent=2, sort_keys=True))
+        elif a.cmd == "calendar-review":
+            at = instant(a.as_of) if a.as_of else calendar.now()
+            if at is None:
+                raise ValueError("--as-of requires an offset-aware timestamp")
+            print(json.dumps(calendar_review(db, at), indent=2))
         elif a.cmd == "evaluate-predictions":
             result = tracking.evaluate(db, a.checkpoint, a.artifact, a.tier, a.start, a.end)
             history = store.load_history()
@@ -278,6 +289,15 @@ def main(argv=None) -> int:
     observations.add_argument("--dry-run", action="store_true", help="show due work without writes or network")
     observations.set_defaults(fn=lambda a: _cmd_observation_read(a) if a.dry_run else _cmd_local(a))
     sub.add_parser("identity-review").set_defaults(fn=_cmd_observation_read)
+    calendar_cases = sub.add_parser("calendar-review")
+    calendar_cases.add_argument("--as-of")
+    calendar_cases.set_defaults(fn=_cmd_observation_read)
+    calendar_resolution = sub.add_parser("resolve-calendar")
+    calendar_resolution.add_argument("--issue", required=True)
+    calendar_resolution.add_argument("--revision", required=True, help="Review revision ID or retain")
+    calendar_resolution.add_argument("--source", required=True)
+    calendar_resolution.add_argument("--reason", required=True)
+    calendar_resolution.set_defaults(fn=_cmd_local)
     resolution = sub.add_parser("resolve-identity")
     resolution.add_argument("--candidate", required=True)
     choice = resolution.add_mutually_exclusive_group(required=True)

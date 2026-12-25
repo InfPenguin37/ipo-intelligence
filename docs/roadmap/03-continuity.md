@@ -4,6 +4,9 @@
 
 Baseline at `e62e49d` passed 124 tests in 6.48 seconds. Six focused regressions failed on the baseline and pass with the first state changes. Full suite passed 130 tests in 6.62 seconds. Starting checkout was `e62e49d` on `review/phase-2-handoff`. Use the [closure plan](03B-closure.md) and [acceptance register](03B-acceptance.md). Start with C01–C05. Use disposable data and the existing Conda environment. Phase 3C and ML remain gated.
 
+- C02–C04 first state slice is `97347b0`. Six passing regressions cover partial identity promotion, known provider URL conflict, original discovery, legacy alias without an IPO row, future partial financial evidence and duplicate parser rows.
+- C04–C05 added a dated calendar review and resolution workflow, shared as-of tracking, planner and collection safeguards, and canonical Streamlit selection. Full suite passed 131 tests in 6.63 seconds. The state foundation still needs field-specific legacy corroboration, full visibility and historical lifecycle parity, and broader migration and UI evidence.
+
 ## Historical handoff · independent review of corrective pass 3
 
 Sol started from `ee2c24e` on `review/phase-2-handoff`. The tracked remote remains at `d9dece9`. Follow the [pass 3 checklist](03B-corrections-3.md) and [review record](03B-review-3.md).

@@ -1,6 +1,7 @@
 """Local operational storage and refresh jobs. All recorded instants are UTC."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from datetime import datetime, timedelta, timezone
@@ -147,6 +148,21 @@ CREATE TABLE IF NOT EXISTS calendar_conflicts (
     evidence TEXT NOT NULL,
     PRIMARY KEY(issue_id,observed_at,reason,evidence)
 );
+CREATE TABLE IF NOT EXISTS calendar_visibility (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    changed_at TEXT NOT NULL,
+    visible INTEGER NOT NULL,
+    PRIMARY KEY(issue_id,changed_at)
+);
+CREATE TABLE IF NOT EXISTS calendar_conflict_resolutions (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    resolved_at TEXT NOT NULL,
+    latest_conflict_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    PRIMARY KEY(issue_id,resolved_at)
+);
 CREATE TABLE IF NOT EXISTS identity_review_timestamps (
     candidate TEXT PRIMARY KEY REFERENCES ipos(id),
     recorded_at TEXT NOT NULL
@@ -277,12 +293,53 @@ def preserve_calendar_baseline(db, key):
 
 def calendar_conflicts_at(db, at):
     conflicts = {}
-    for key, when, reason in db.execute(
-        "SELECT issue_id,observed_at,reason FROM calendar_conflicts WHERE observed_at<=? ORDER BY observed_at",
-        (stamp(at),)
-    ):
-        conflicts.setdefault(canonical_issue(db, key, at), set()).add(reason)
+    for row in calendar_review(db, at):
+        key = canonical_issue(db, row["issue_id"], at)
+        conflicts.setdefault(key, set()).add(row["reason"])
     return conflicts
+
+
+def calendar_review(db, at):
+    out = []
+    for key, when, reason, evidence in db.execute("""
+        SELECT c.issue_id,c.observed_at,c.reason,c.evidence FROM calendar_conflicts c
+        WHERE c.observed_at<=? AND NOT EXISTS (
+            SELECT 1 FROM calendar_conflict_resolutions r WHERE r.issue_id=c.issue_id
+            AND r.resolved_at<=? AND c.observed_at<=r.latest_conflict_at
+        ) ORDER BY 1,2,3,4
+    """, (stamp(at), stamp(at))):
+        revision = hashlib.sha256(evidence.encode()).hexdigest()
+        out.append(dict(issue_id=key, observed_at=when, reason=reason,
+                        revision=revision, evidence=json.loads(evidence)))
+    return out
+
+
+def resolve_calendar(db, key, revision, source, reason, at):
+    if not source.strip() or not reason.strip():
+        raise ValueError("Calendar resolution requires source and reason")
+    pending = [row for row in calendar_review(db, at) if row["issue_id"] == key]
+    if not pending:
+        raise ValueError("No pending calendar conflict")
+    if revision == "retain":
+        history = calendar_history(db, key, at)
+        if not history:
+            raise ValueError("No trusted calendar revision to retain")
+        evidence = history[-1][1]
+    else:
+        evidence = next((row["evidence"] for row in pending if row["revision"] == revision), None)
+        if not evidence:
+            raise ValueError("Unknown calendar evidence revision")
+    raw_url = evidence.get("detail_url")
+    url = calendar.detail_url(raw_url or "")
+    if raw_url and (not url or (evidence.get("source_id") and
+            url.rstrip("/").rsplit("/", 1)[-1] != str(evidence["source_id"]))):
+        raise ValueError("Resolve contradictory source identifiers before accepting this calendar revision")
+    payload = json.dumps(evidence, sort_keys=True)
+    db.execute("INSERT INTO calendar_conflict_resolutions VALUES (?,?,?,?,?,?)",
+               (key, stamp(at), max(row["observed_at"] for row in pending), source, reason, payload))
+    save_calendar_observation(db, key, at, source, payload, "accepted")
+    db.execute("UPDATE ipos SET data=?, observed_at=? WHERE id=?", (payload, stamp(at), key))
+    return key
 
 
 def calendar_history(db, issue_id, at):
@@ -326,6 +383,14 @@ def tracked_issues(db, at=None):
                and (not row["recorded_at"] or datetime.fromisoformat(row["recorded_at"]) <= cutoff)}
     conflicts = calendar_conflicts_at(db, cutoff)
     stored = {item["issue_id"]: item for item in _stored_issues(db)}
+    visibility = {}
+    for key, when, visible in db.execute(
+        "SELECT issue_id,changed_at,visible FROM calendar_visibility ORDER BY changed_at"
+    ):
+        if key not in visibility:
+            visibility[key] = False
+        if datetime.fromisoformat(when) <= cutoff:
+            visibility[key] = bool(visible)
     provisional_matches = {candidate for key, review in pending.items()
                            if stored.get(key, {}).get("visible")
                            for candidate in review["candidate_issue_ids"]}
@@ -344,6 +409,7 @@ def tracked_issues(db, at=None):
             continue
         if at is None and stored[key].get("source_status") == "listed":
             item.update(source_status="listed", listing_date=stored[key].get("listing_date"))
+        item["visible"] = visibility.get(key, item["visible"])
         if canonical in provisional_matches:
             item.update(visible=True, identity_review_required=True)
         if canonical in conflicts:
@@ -406,6 +472,9 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                 raise FetchError(warning)
             established = {item["issue_id"]: item for item in tracked_issues(db, instant)}
             with db:
+                before_visibility = {key: (observed, active) for key, observed, active in db.execute(
+                    "SELECT id,observed_at,active FROM ipos"
+                )}
                 if not warning:
                     db.execute("UPDATE ipos SET active=0")
                 groups = {}
@@ -468,6 +537,16 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                                    (key, json.dumps(sorted(candidates))))
                         db.execute("INSERT OR IGNORE INTO identity_review_timestamps VALUES (?,?)",
                                    (key, stamp(instant)))
+                for key, active in db.execute("SELECT id,active FROM ipos").fetchall():
+                    prior = before_visibility.get(key)
+                    if prior and prior[1] != active and datetime.fromisoformat(prior[0]) < instant:
+                        db.execute("""INSERT OR IGNORE INTO calendar_visibility
+                            SELECT ?,?,? WHERE NOT EXISTS (
+                            SELECT 1 FROM calendar_visibility WHERE issue_id=?)""",
+                            (key, *prior, key))
+                    if not prior or prior[1] != active:
+                        db.execute("INSERT OR IGNORE INTO calendar_visibility VALUES (?,?,?)",
+                                   (key, stamp(instant), active))
                 log(db, "calendar", instant, source, warning or "")
             if not warning:
                 last = (stamp(instant), source)
@@ -551,8 +630,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
     fetcher = fetcher or ChittorgarhFetcher()
     job = "subscriptions" if subscriptions else "financials"
     results = {}
-    for item in tracked_issues(db) if issue_ids is not None else issues(db):
-        at = instant or calendar.now()
+    at = instant or calendar.now()
+    for item in tracked_issues(db, at) if issue_ids is not None else issues(db, at):
         local = at.astimezone(IST)
         day = local.date().isoformat()
         key, url = item["issue_id"], item.get("detail_url")

@@ -746,3 +746,22 @@ def test_future_partial_calendar_cannot_change_financial_window(db):
     assert operations.financial_refresh_window(db, item, AT) is None
     operations.save_calendar_observation(db, KEY, AT + timedelta(hours=1), "fixture", "{}", "partial")
     assert operations.financial_refresh_window(db, item, AT) is None
+
+
+def test_simultaneous_calendar_conflict_keeps_trusted_state_until_review(db):
+    from ipo_intel.observation_jobs import coverage_report
+
+    feed = ClosureFeed()
+    feed.rows = [ITEM, dict(ITEM, listing_date="2027-01-01")]
+    at = AT + timedelta(minutes=10)
+    result = operations.refresh_calendar(db, fetcher=feed, instant=at)
+    assert result["items"][0]["listing_date"] == ITEM["listing_date"]
+    assert result["items"][0]["calendar_review_required"]
+    assert {row["job"] for row in plan_jobs(db, at) if row["issue_id"] == KEY} == {"calendar_review"}
+    assert not coverage_report(db, at)["opportunities"]
+    assert len(operations.calendar_review(db, at)) == 2
+    later = at + timedelta(minutes=1)
+    operations.resolve_calendar(db, KEY, "retain", "notice", "Confirmed original date", later)
+    assert not operations.calendar_review(db, later)
+    assert len(operations.calendar_review(db, at)) == 2
+    assert coverage_report(db, later)["opportunity_counts"]["final_subscription"]["eligible"] == 1

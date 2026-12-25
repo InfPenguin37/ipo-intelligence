@@ -39,9 +39,11 @@ def archive(db, records, origin="manual"):
 
 
 def record_outcome(db, row, instant, correct=False):
-    item = tracked_issue(db, row["issue_id"])
+    item = tracked_issue(db, row["issue_id"], instant)
     if not item:
         raise ValueError(f"Unknown or unresolved issue {row['issue_id']}")
+    if item.get("calendar_review_required"):
+        raise ValueError("Calendar conflict requires review before settlement")
     key = item["issue_id"]
     source = row.get("outcome_source", "").strip()
     listing = date.fromisoformat(row["listing_date"])
@@ -135,8 +137,8 @@ def in_window(item, checkpoint, instant, schedule=None):
 def record_predictions(db, checkpoint, instant=None):
     models = load_models()
     results = {}
-    for item in tracked_issues(db):
-        at = instant or calendar.now()
+    at = instant or calendar.now()
+    for item in tracked_issues(db, at):
         key = item["issue_id"]
         if item.get("source_status") in ("listed", "withdrawn", "postponed"):
             continue

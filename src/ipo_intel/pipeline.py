@@ -98,7 +98,9 @@ def collect(
     snap = Snapshot(name)
 
     if scrape:
-        if not config.scrapers_enabled():
+        if (issue or {}).get("calendar_review_required"):
+            snap.warnings.append("Live collection is paused while the calendar conflict is under review.")
+        elif not config.scrapers_enabled():
             snap.warnings.append("Live fetch requested but disabled by IPO_ENABLE_SCRAPERS=0; skipped.")
         else:
             http = PoliteSession()
