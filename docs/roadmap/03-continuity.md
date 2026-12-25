@@ -1,6 +1,10 @@
 # Phase 3 continuity
 
-## Active handoff · independent review of corrective pass 3
+## Active checkpoint · structural closure
+
+Start at `e62e49d` on `review/phase-2-handoff`. Use the [closure plan](03B-closure.md) and [acceptance register](03B-acceptance.md). Start with C01–C05. Use disposable data and the existing Conda environment. Phase 3C and ML remain gated.
+
+## Historical handoff · independent review of corrective pass 3
 
 Sol started from `ee2c24e` on `review/phase-2-handoff`. The tracked remote remains at `d9dece9`. Follow the [pass 3 checklist](03B-corrections-3.md) and [review record](03B-review-3.md).
 

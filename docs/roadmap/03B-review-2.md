@@ -1,5 +1,7 @@
 # Phase 3B corrective pass 2 · review and acceptance
 
+**Historical record.** Follow the [active structural closure plan](03B-closure.md) for execution.
+
 **25 December 2026.** Independent review of [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) at `d9dece9` against `4bf30b2` requested changes. The original suite passed 101 tests in 5.78 seconds and the planning handoff rerun passed 101 in 6.02 seconds. These are pre-fix results. Additional probes used isolated SQLite and synthetic evidence. See the [implementation guide](03B-corrections-2.md) and [continuity](03-continuity.md).
 
 | Section | Reproduction at reviewed revision | Required result | Fix commit and regression |

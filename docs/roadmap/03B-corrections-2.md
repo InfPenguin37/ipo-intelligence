@@ -1,5 +1,7 @@
 # Phase 3B corrective pass 2 · Sol implementation guide
 
+**Historical record.** Follow the [active structural closure plan](03B-closure.md) for execution.
+
 **Implementation and review handoff.** The [acceptance record](03B-review-2.md) lists the tested corrections and open cases. The checklists below retain the original implementation criteria. Baseline [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) at `d9dece9` on `review/phase-2-handoff`, upstream `origin/phase-3a-3b-observations`, main `4bf30b2`. See the [review findings and acceptance record](03B-review-2.md).
 
 ## 3B.9 · Handoff and operating rules

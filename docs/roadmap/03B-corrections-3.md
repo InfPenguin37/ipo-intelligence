@@ -1,5 +1,7 @@
 # Phase 3B corrective pass 3
 
+**Historical record.** Follow the [active structural closure plan](03B-closure.md) for execution.
+
 Start from pass 2 at `ee2c24e`. Read the [master roadmap](README.md), [continuity](03-continuity.md), [automation requirements](03-automation.md), both earlier corrective plans and reviews, the source and forecast guides, and the [ML pause](02-ml-deferred.md). See [review evidence](03B-review-3.md).
 
 | Section | Implementation and acceptance |

@@ -1,5 +1,7 @@
 # Phase 3B corrective review · open
 
+**Historical record.** Follow the [active structural closure plan](03B-closure.md) for execution.
+
 **Disposition at handoff — changes requested.** [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) was reviewed at `6d2f6cd` against `4bf30b2`. Local branch `review/phase-2-handoff` tracks `origin/phase-3a-3b-observations`. Recheck both revisions before coding. No corrective implementation or acceptance has been recorded.
 
 ## Evidence before corrections

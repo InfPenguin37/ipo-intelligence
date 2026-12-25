@@ -1,6 +1,6 @@
 # Phase 3 · Automated collection and outcome tracking
 
-Follow the [master order](README.md#schedule-and-review-points). [Corrective pass 3](03B-corrections-3.md) is ready for independent review of its [evidence and open cases](03B-review-3.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
+Follow the [master order](README.md#schedule-and-review-points). Complete [structural closure](03B-closure.md) and its [acceptance register](03B-acceptance.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
 
 Use the [continuity log](03-continuity.md) for implementation status, commands and remaining evidence.
 
@@ -50,7 +50,7 @@ Use one evidenced session rule for all paths, including manual confirmations. If
 
 ## Stop after 3B
 
-Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test_tracking.py` and shared checks. Demonstrate two runs in one window, the next window, a missed window and an outage. Show that disabling the runner stops future work and earlier observations remain available. Hand off example records, field coverage, source restrictions, cutoff rules and any missing live evidence. Complete [the corrective review](03B-review.md) before requesting acceptance. Stop before 3C.
+Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test_tracking.py` and shared checks. Demonstrate two runs in one window, the next window, a missed window and an outage. Show that disabling the runner stops future work and earlier observations remain available. Hand off example records, field coverage, source restrictions, cutoff rules and any missing live evidence. Complete [the acceptance register](03B-acceptance.md) before requesting acceptance. Stop before 3C.
 
 ## 3C · Make retries safe
 
@@ -91,4 +91,4 @@ Stop here for the owner's review. A passing test suite alone does not authorize 
 
 ## Continuation prompt
 
-> Use the [master order](README.md#schedule-and-review-points). For 3B follow [pass 2](03B-corrections-2.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
+> Use the [master order](README.md#schedule-and-review-points). For 3B follow [structural closure](03B-closure.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.

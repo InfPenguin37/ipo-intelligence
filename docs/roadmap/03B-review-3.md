@@ -1,5 +1,7 @@
 # Phase 3B corrective pass 3 review
 
+**Historical record.** Follow the [active structural closure plan](03B-closure.md) for execution.
+
 Independent review at `ee2c24e` requested changes. The earlier full suite passed 115 tests in 5.97 seconds. The following were reproduced independently using disposable data.
 
 | ID | Baseline behavior | Required behavior |
