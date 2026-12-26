@@ -132,7 +132,8 @@ def test_debt_repayment_conflict_is_warned_and_excluded(monkeypatch, tmp_path):
     )
 
     assert snapshot.get("proceeds_to_debt_repay_pct") is None
-    assert any("Chittorgarh reports ₹2,160 Cr" in warning for warning in snapshot.warnings)
+    assert snapshot.get("chittorgarh_debt_repayment_cr") == 2160
+    assert snapshot.get("ipowatch_debt_repayment_cr") == 1800
 
 
 def test_unknown_ipo_reports_what_is_missing():
@@ -334,3 +335,106 @@ def test_calendar_empty_and_unavailable_are_distinct(monkeypatch):
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert not at.exception
     assert any("calendar unavailable" in i.value for i in at.error)
+
+
+def test_streamlit_selects_distinct_same_name_ipos(monkeypatch):
+    from datetime import datetime, timezone
+    from ipo_intel import calendar
+
+    at = datetime(2026, 10, 20, tzinfo=timezone.utc)
+    monkeypatch.setattr(calendar, "now", lambda: at)
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    items = [
+        dict(name="Example", source_id="42", opening_date="2026-10-21", listing_date="2026-10-28"),
+        dict(name="Example", source_id="567", opening_date="2026-10-22", listing_date="2026-10-29"),
+    ]
+    monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", lambda self: items)
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    assert not app.exception
+    assert app.selectbox[0].options == [
+        "Example · 2026-10-21 · chittorgarh:42", "Example · 2026-10-22 · chittorgarh:567",
+    ]
+    app.selectbox[0].select_index(1).run()
+    assert not app.exception
+    assert [item.value for item in app.metric][-3:] == ["22 Oct 2026", "Not announced", "29 Oct 2026"]
+
+
+def test_streamlit_shows_latest_listing_amendment(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from ipo_intel import calendar, operations
+
+    now = datetime(2026, 10, 20, tzinfo=timezone.utc)
+    monkeypatch.setattr(calendar, "now", lambda: now)
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    item = dict(name="Example", source_id="42", opening_date="2026-10-21",
+                closing_date="2026-10-23", listing_date="2026-10-28")
+    db = Store().con
+    for rows in ([item], [dict(item, listing_date="2026-10-29")]):
+        monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", lambda self: rows)
+        operations.refresh_calendar(db, force=True, instant=now)
+        now += timedelta(minutes=10)
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    assert not app.exception
+    assert app.selectbox[0].options == ["Example"]
+    app.selectbox[0].select_index(0).run()
+    assert not app.exception
+    assert not any("under review" in warning.value for warning in app.warning)
+    assert app.metric[-1].value == "29 Oct 2026"
+
+
+def test_streamlit_shows_names_supplied_by_partial_calendar(monkeypatch):
+    from ipo_intel.fetchers import FetchError
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+
+    def incomplete(self):
+        self.calendar_source = "Chittorgarh HTML"
+        self.calendar_warning = str(FetchError("JSON unavailable"))
+        return [dict(name="Provisional example")]
+
+    monkeypatch.setattr(ChittorgarhFetcher, "fetch_active_ipo_schedule", incomplete)
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    assert not app.exception
+    assert app.selectbox[0].options == ["Provisional example"]
+    assert app.dataframe[0].value["Mainboard IPO"].tolist() == ["Provisional example"]
+
+
+def test_performance_cache_tracks_semantic_changes(monkeypatch):
+    from ipo_intel import tracking
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")
+    calls = []
+    evaluate = tracking.evaluate
+
+    def counted(db, *args, **kwargs):
+        calls.append(1)
+        return evaluate(db, *args, **kwargs)
+
+    monkeypatch.setattr(tracking, "evaluate", counted)
+    db = Store().con
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    app.run()
+    assert not app.exception and len(calls) == 1
+    with db:
+        db.execute("INSERT INTO ipos VALUES ('a','{}','2026-01-01T00:00:00Z',1)")
+    app.run()
+    with db:
+        db.execute("UPDATE ipos SET active=0 WHERE id='a'")
+    app.run()
+    assert not app.exception and len(calls) == 3
+    with db:
+        db.execute("INSERT INTO refresh_log(job,source) VALUES ('financials','fixture')")
+    app.run()
+    assert len(calls) == 3
+    at = "2026-01-01T00:00:00Z"
+    with db:
+        db.execute("INSERT INTO collection_evidence(issue_id,kind,ingested_at,payload) VALUES ('a','schedule',?,'{}')", (at,))
+    app.run()
+    with db:
+        db.execute("INSERT INTO identity_resolutions VALUES ('old','a',?,'notice','fixture')", (at,))
+    app.run()
+    with db:
+        db.execute("INSERT INTO listing_outcomes(issue_id,verified_at,listing_date) VALUES ('a',?,'2026-01-01')", (at,))
+    app.run()
+    assert not app.exception and len(calls) == 6
+    db.close()

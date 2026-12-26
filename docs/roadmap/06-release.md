@@ -1,5 +1,7 @@
 # Phase 6 · Release readiness and operations
 
+**Research-only readiness while [ML is deferred](02-ml-deferred.md).** Require accepted 5B–5C and authorization for this review. Test withheld forecast and empty accuracy states. Mark model-only checks inapplicable with reasons, preserve historical evidence privately and record disabled jobs. Reopen model gates before any forecast release. Readiness does not authorize launch. Obtain explicit research-only release approval and launch authorization.
+
 Read the [working agreement](README.md#working-agreement), Phase 4 cost and recovery decisions and approved 5B–5C preview report. Goal: produce a documented go/no-go decision and launch only with explicit owner authorization. Work in staging or an isolated local equivalent first.
 
 ## 6A · Release checklist

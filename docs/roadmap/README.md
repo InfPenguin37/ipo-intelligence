@@ -1,6 +1,10 @@
 # IPO Intelligence roadmap
 
-Start here when handing the repository to a new coding agent. Phase 1 merged in [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) at `8d30ecb`. Development is paused pending milestone authorization. These files describe future work and the evidence needed to accept it. The owner controls each transition.
+**Read the [final collection decisions](03B-owner-decisions.md) first.** Phase 3B passed review and received merge authorization. Phase 3C requires separate approval after merge. See the [continuity checkpoint](03-continuity.md#active-checkpoint--structural-closure).
+
+**[Phase 3B structural closure](03B-closure.md) is approved.** See the [acceptance register](03B-acceptance.md) and [continuity](03-continuity.md).
+
+**[ML development is deferred by Joy](02-ml-deferred.md).** Keep forecasts withheld. No historical cleaning, EDA, feature engineering, training, tuning, replacement or publication. Only Joy can restart this work in a dedicated joint session. The approved order allows observation-only automation, hosting and website work with separate approval at every milestone.
 
 ## Schedule and review points
 
@@ -11,19 +15,26 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 | Milestone | Entry requirement | Required owner decision | Target / actual | Decision and evidence |
 | --- | --- | --- | --- | --- |
 | [1 · Local foundation](01-local-foundation.md) | Existing app | Accept local tracking | Merged | [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) |
-| [2A–2B · Data audit and features](02-data-and-ml.md) | 1 merged | Accept evidence inventory and collection gaps | TBD / — | Pending |
-| [3A–3B · Observation collection](03-automation.md) | 2A–2B reviewed | Accept observation quality and cutoff rules | TBD / — | Pending |
-| [2C–2E · ML experiments](02-data-and-ml.md) | 3A–3B reviewed | Approve or withhold each output by tier and checkpoint | TBD / — | Pending |
-| [3C–3D · Production automation](03-automation.md) | 2C–2E reviewed, including withheld decisions | Accept reliability and live evidence | TBD / — | Pending |
-| [4 · Hosting](04-hosting.md) | 3C–3D reviewed | Approve architecture, cost and recovery | TBD / — | Pending |
+| [2A–2B · Data audit and features](02-data-and-ml.md) | 1 merged | Review outstanding evidence gaps | — / 2026-12-24 | [PR #2 merged](https://github.com/InfPenguin37/ipo-intelligence/pull/2), zero eligible rows |
+| [3A–3B · Initial collection](03-automation.md) | 2A–2B reviewed | Resolve review findings | Approved | [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) |
+| [3B corrections, pass 1](03B-corrections.md) | Initial review | Revise | Reviewed 2026-12-25 | [First pass](03B-review.md), PR head `d9dece9` |
+| [3B corrections, pass 2](03B-corrections-2.md) | First pass reviewed | Independent review requested changes | Reviewed locally | [Acceptance record](03B-review-2.md) |
+| [3B corrections, pass 3](03B-corrections-3.md) | Pass 2 review requested changes | Independent review of fixes and open criteria | Local review handoff | [Review evidence](03B-review-3.md) |
+| [3B structural closure](03B-closure.md) | Pass 3 review requested changes | Verify mandatory acceptance criteria | Verified | [Register](03B-acceptance.md) |
+| 3B acceptance | Closure evidence ready | Independent review, then owner approval to merge PR #3 | Approved 2026-12-26 | Stop before 3C |
+| [3C · Observation reliability](03-automation.md#3c--make-retries-safe) | Corrected 3B accepted and merged, approval to start | Accept retries, recovery and controls | Pending | No activation implied |
+| [3D · Operational rehearsal](03-automation.md#3d--acceptance-rehearsal) | 3C accepted and approval to start | Accept live lifecycle and simulated evidence separately | Pending | Forecast rehearsal deferred |
+| [4 · Hosting](04-hosting.md) | 3D accepted and approval to start | Approve architecture, cost and recovery | TBD / — | Pending |
 | [5A · Prototypes](05-website.md) | 4 approved | Approve mobile and desktop designs | TBD / — | Pending |
 | [5B–5C · Website](05-website.md) | 5A approved | Accept functional preview | TBD / — | Pending |
-| [6 · Release](06-release.md) | 5B–5C approved | Explicit go/no-go and launch authorization | TBD / — | Pending |
+| [6 · Release](06-release.md) | 5B–5C approved | Research-only readiness, separate go/no-go and launch authorization | TBD / — | Pending |
 | [7 · Extensions](07-extensions.md) | 6 reviewed | Approve a single experiment | Unscheduled | Parked |
+
+[2C–2E](02-ml-deferred.md) is a separate deferred workstream. Observation-only work can proceed through its own approval gates. Serving forecasts still requires joint review, per-output 2E approval, forecast-specific rehearsal and explicit publication approval.
 
 ## Prompt for the next agent
 
-> Execute only the milestone I name. Read its Markdown file and this working agreement. Verify the prior review, use the existing Conda environment and follow the checklist in order. Record separate logical commits, testing evidence and remaining blockers. Stop at the milestone review even if more sections follow in the file.
+> Execute only the milestone Joy names. For 3B verify PR #3, use [structural closure](03B-closure.md) and update [continuity](03-continuity.md). Read the working agreement, use the existing Conda environment and follow the checklist in order. Record separate logical commits, testing evidence and remaining blockers. Stop for independent review. ML stays deferred.
 
 ## Keeping progress across sessions
 
@@ -70,7 +81,7 @@ Use these defaults to plan reversible work. Record any changes here and in the a
 
 - Start with mainboard IPOs and a local research user. Public anonymous read access is a proposal for later review. Avoid accounts and personal investment recommendations by default.
 - Evaluate final confirmed subscription first. Keep pre-open and both bid-day closes separate. Prioritize median percentage gain and an uncertainty interval. Probability and implied rupee prices need independent validation and clear assumptions.
-- Collect observations after 2B even when the historical audit succeeds. Freeze the experiment inputs after 3B. Revisit withheld outputs only when new evidence meets the recorded requirements.
+- Collect observations after 2B even when the historical audit succeeds. Preserve dated evidence. Experiment design, data cleaning and evaluation wait for the [joint restart](02-ml-deferred.md).
 - Keep Streamlit usable until a replacement earns approval. Select hosting and frontend technologies using measured requirements. No provider is preselected.
 - A milestone can be reviewed with documented limitations. Record the owner's decision as accepted, revise, or deferred, with a date and any prerequisites for resuming.
 

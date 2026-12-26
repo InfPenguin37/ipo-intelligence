@@ -31,9 +31,13 @@ Live values take precedence over seed values. Saved manual overrides supersede b
 
 Run `ipo refresh-calendar` daily and `ipo refresh-subscriptions` every 30 minutes during bidding. Streamlit shows the schedule source and freshness and keeps a manual search option during outages. These commands use local SQLite. No scheduler or cloud service is provisioned.
 
+Use `ipo observation-quality` for local collection coverage and `ipo identity-review` for unresolved calendar matches. The [operating guide](docs/FORECAST_HISTORY.md) covers dated reports, reviewed corrections and backup.
+
 Listing gain per share equals the NSE listing open minus the final issue price. Use BSE only for BSE-only listings. Percentage gain divides the difference by the final issue price and multiplies by 100. The upper bid price is a forecast input only. See [forecast history](docs/FORECAST_HISTORY.md) for checkpoint confirmation, verified outcomes and evaluation.
 
 ## Train a local listing-open model
+
+**Deferred reference only.** Leave the following history and training commands for the [joint ML workstream](docs/roadmap/02-ml-deferred.md). The [current handoff](docs/roadmap/03-continuity.md) covers observation collection.
 
 ```bash
 ipo collect-history --from-year 2015
@@ -52,3 +56,5 @@ When at least one tier qualifies, training saves `data/models/models_gmp_free.jo
 GMP collection, overrides, forecast features and the old heuristic and backtest were retired. Old local model files are ignored and the bundled model was removed. Existing SQLite tables and values, snapshots, cached responses and manual files remain on disk. Retired fields are ignored during collection and training. Existing forecast rows and their original data remain in local ledgers. New forecasts and active CSV exports use the current fields.
 
 See [deployment notes](docs/DEPLOYMENT.md) for hosting and [the ML plan](docs/ML_PLAN.md) for future evaluation work.
+
+For the current rollout order, review gates and evidence limitations, see the [project roadmap](docs/roadmap/README.md). The [forecast history guide](docs/FORECAST_HISTORY.md) describes official evaluation eligibility and SQLite rollback.

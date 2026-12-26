@@ -1,5 +1,7 @@
 # Phase 4 · Persistent storage and zero-cost hosting
 
+**Observation-only milestone.** Require accepted 3D evidence and separate authorization. Size and test a ₹0 path from authorized sources through a private writer and persistent evidence store to a permitted read-only snapshot. Forecast and accuracy fields must support unavailable states. Treat inference and offline training in later diagrams as future optional components. Do not provision models or run ML jobs. [Restart rules](02-ml-deferred.md)
+
 Read the [working agreement](README.md#working-agreement), [current deployment notes](../DEPLOYMENT.md) and the accepted 3C–3D review. Bring measured calls, storage and runtime. The goal is a recoverable staging system with a hard ₹0 operating budget. Keep the current local workflow available throughout.
 
 ## 4A · Make the hosting decision

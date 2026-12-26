@@ -1,14 +1,17 @@
 """Local operational storage and refresh jobs. All recorded instants are UTC."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from . import calendar, config
 from .calendar import IST
+from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
 from .ml.features import SUB_COLS
+from .outcomes import benchmark
 from .schema import FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS
 
 SCHEMA = """
@@ -20,13 +23,39 @@ CREATE TABLE IF NOT EXISTS refresh_log (
     success INTEGER, message TEXT
 );
 CREATE INDEX IF NOT EXISTS refresh_by_job ON refresh_log(job, issue_id, id);
+CREATE TABLE IF NOT EXISTS detail_receipts (
+    id INTEGER PRIMARY KEY,
+    issue_id TEXT NOT NULL, job TEXT NOT NULL, source TEXT NOT NULL,
+    observed_at TEXT NOT NULL, ingested_at TEXT NOT NULL, fields TEXT NOT NULL,
+    content_digest TEXT NOT NULL, UNIQUE(issue_id,job,source,observed_at,content_digest)
+);
+CREATE INDEX IF NOT EXISTS detail_receipts_by_issue ON detail_receipts(issue_id,job,observed_at);
+CREATE TABLE IF NOT EXISTS live_subscriptions (
+    issue_id TEXT NOT NULL, field TEXT NOT NULL, value REAL NOT NULL,
+    observed_at TEXT NOT NULL, ingested_at TEXT NOT NULL, source TEXT NOT NULL,
+    receipt_id INTEGER NOT NULL REFERENCES detail_receipts(id),
+    PRIMARY KEY(issue_id,field)
+);
 CREATE TABLE IF NOT EXISTS financial_snapshots (
     issue_id TEXT REFERENCES ipos(id), observed_at TEXT, source TEXT, data TEXT,
     PRIMARY KEY(issue_id, observed_at)
 );
+-- Legacy financial_snapshots has a single slot per IPO and instant.
+CREATE TABLE IF NOT EXISTS financial_snapshot_variants (
+    receipt_id INTEGER PRIMARY KEY REFERENCES detail_receipts(id), data TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS subscription_snapshots (
     issue_id TEXT REFERENCES ipos(id), window TEXT, observed_at TEXT, source TEXT,
     data TEXT, confirmation TEXT, PRIMARY KEY(issue_id, window)
+);
+CREATE TABLE IF NOT EXISTS subscription_observation_revisions (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    window TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    data TEXT NOT NULL,
+    invalid_fields TEXT NOT NULL,
+    PRIMARY KEY(issue_id, window, observed_at, source)
 );
 CREATE TABLE IF NOT EXISTS predictions (
     forecast_id TEXT PRIMARY KEY, issue_id TEXT REFERENCES ipos(id), origin TEXT NOT NULL,
@@ -41,18 +70,192 @@ CREATE TABLE IF NOT EXISTS forecast_opportunities (
     issue_id TEXT, checkpoint TEXT, artifact_id TEXT, tier TEXT, listing_date TEXT,
     PRIMARY KEY(issue_id, checkpoint, artifact_id)
 );
+CREATE TABLE IF NOT EXISTS artifact_availability_evidence (
+    artifact_id TEXT NOT NULL,
+    feature_contract TEXT NOT NULL,
+    tier TEXT NOT NULL CHECK(tier IN ('small','large')),
+    tier_cutoff_cr REAL NOT NULL CHECK(tier_cutoff_cr>0),
+    available_at TEXT NOT NULL,
+    unavailable_at TEXT,
+    recorded_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    PRIMARY KEY(artifact_id,tier,recorded_at)
+);
 CREATE TABLE IF NOT EXISTS listing_outcomes (
     revision INTEGER PRIMARY KEY, issue_id TEXT REFERENCES ipos(id), verified_at TEXT,
     listing_date TEXT, source TEXT, evidence TEXT, listing_open_exchange TEXT,
     final_issue_price REAL, listing_open_price REAL, listing_open_gain_rupees REAL,
     listing_open_gain_pct REAL
 );
+CREATE TABLE IF NOT EXISTS outcome_supersessions (
+    replacement INTEGER NOT NULL REFERENCES listing_outcomes(revision),
+    prior INTEGER NOT NULL REFERENCES listing_outcomes(revision),
+    PRIMARY KEY(replacement,prior)
+);
 CREATE INDEX IF NOT EXISTS latest_outcome ON listing_outcomes(issue_id, revision);
+CREATE TABLE IF NOT EXISTS collection_evidence (
+    id INTEGER PRIMARY KEY,
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    kind TEXT NOT NULL,
+    ingested_at TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    UNIQUE(issue_id, kind, payload)
+);
+CREATE INDEX IF NOT EXISTS collection_evidence_by_issue ON collection_evidence(issue_id, kind, id);
+CREATE TABLE IF NOT EXISTS collection_decisions (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    checkpoint TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY(issue_id, checkpoint)
+);
+CREATE TABLE IF NOT EXISTS checkpoint_decision_revisions (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    checkpoint TEXT NOT NULL,
+    event_at TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY(issue_id, checkpoint, event_at)
+);
+CREATE TABLE IF NOT EXISTS observation_expectations (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    job TEXT NOT NULL,
+    window_key TEXT NOT NULL,
+    schedule_key TEXT NOT NULL,
+    window_start TEXT NOT NULL,
+    window_end TEXT NOT NULL,
+    first_known_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    basis TEXT NOT NULL,
+    PRIMARY KEY(issue_id, job, window_key, schedule_key)
+);
+CREATE TABLE IF NOT EXISTS expectation_supersessions (
+    issue_id TEXT NOT NULL,
+    job TEXT NOT NULL,
+    window_key TEXT NOT NULL,
+    schedule_key TEXT NOT NULL,
+    ended_at TEXT NOT NULL,
+    PRIMARY KEY(issue_id, job, window_key, schedule_key)
+);
+CREATE TABLE IF NOT EXISTS opportunity_transition_evidence (
+    issue_id TEXT NOT NULL REFERENCES ipos(id), known_at TEXT NOT NULL,
+    job TEXT NOT NULL, event_at TEXT NOT NULL, prior_revision TEXT NOT NULL,
+    replacement_event_at TEXT, replacement_revision TEXT, reason TEXT NOT NULL,
+    source_evidence TEXT NOT NULL, recorded_at TEXT NOT NULL,
+    PRIMARY KEY(issue_id,known_at,job,event_at,prior_revision,reason)
+);
+CREATE TABLE IF NOT EXISTS opportunity_transitions (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    effective_at TEXT NOT NULL,
+    job TEXT NOT NULL,
+    event_at TEXT NOT NULL,
+    prior_revision TEXT NOT NULL,
+    replacement_revision TEXT,
+    reason TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    PRIMARY KEY(issue_id, effective_at, job, event_at, prior_revision, reason)
+);
+CREATE TABLE IF NOT EXISTS issue_identity_review (
+    issue_id TEXT PRIMARY KEY REFERENCES ipos(id),
+    candidates TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS identity_resolutions (
+    alias TEXT PRIMARY KEY,
+    canonical_id TEXT NOT NULL REFERENCES ipos(id),
+    recorded_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    reason TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS identity_resolution_overrides (
+    alias TEXT PRIMARY KEY REFERENCES ipos(id),
+    canonical_id TEXT NOT NULL REFERENCES ipos(id),
+    recorded_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    reason TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reviewed_source_aliases (
+    alias TEXT PRIMARY KEY,
+    canonical_id TEXT NOT NULL REFERENCES ipos(id),
+    recorded_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    reason TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS identity_resolutions_target ON identity_resolutions(canonical_id);
+CREATE INDEX IF NOT EXISTS identity_overrides_target ON identity_resolution_overrides(canonical_id);
+CREATE INDEX IF NOT EXISTS source_aliases_target ON reviewed_source_aliases(canonical_id);
+CREATE TABLE IF NOT EXISTS alias_calendar_holds (
+    alias TEXT PRIMARY KEY REFERENCES ipos(id),
+    canonical_id TEXT NOT NULL REFERENCES ipos(id),
+    recorded_at TEXT NOT NULL,
+    through_observation TEXT NOT NULL,
+    reason TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS calendar_sources (
+    refreshed_at TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    message TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY(refreshed_at, scope)
+);
+CREATE TABLE IF NOT EXISTS calendar_baselines (
+    issue_id TEXT PRIMARY KEY REFERENCES ipos(id),
+    observed_at TEXT NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS calendar_conflicts (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    observed_at TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    PRIMARY KEY(issue_id,observed_at,reason,evidence)
+);
+CREATE TABLE IF NOT EXISTS calendar_visibility (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    changed_at TEXT NOT NULL,
+    visible INTEGER NOT NULL,
+    PRIMARY KEY(issue_id,changed_at)
+);
+CREATE TABLE IF NOT EXISTS calendar_conflict_resolutions (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    resolved_at TEXT NOT NULL,
+    latest_conflict_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    PRIMARY KEY(issue_id,resolved_at)
+);
+CREATE TABLE IF NOT EXISTS identity_review_timestamps (
+    candidate TEXT PRIMARY KEY REFERENCES ipos(id),
+    recorded_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS calendar_observations (
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    observed_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY(issue_id, observed_at, data)
+);
+CREATE TABLE IF NOT EXISTS calendar_receipt_order (
+    id INTEGER PRIMARY KEY, issue_id TEXT NOT NULL, observed_at TEXT NOT NULL,
+    source TEXT NOT NULL, data TEXT NOT NULL,
+    UNIQUE(issue_id,observed_at,source,data)
+);
+CREATE INDEX IF NOT EXISTS calendar_receipt_by_issue ON calendar_receipt_order(issue_id,observed_at,id);
+CREATE TABLE IF NOT EXISTS calendar_observation_authority (
+    issue_id TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    data TEXT NOT NULL,
+    classification TEXT NOT NULL CHECK(classification IN ('accepted','partial','settled')),
+    PRIMARY KEY(issue_id, observed_at, data),
+    FOREIGN KEY(issue_id, observed_at, data) REFERENCES calendar_observations(issue_id, observed_at, data)
+);
 """
 
 
 def stamp(instant):
-    return instant.astimezone(timezone.utc).isoformat(timespec="seconds")
+    if instant.utcoffset() is None:
+        raise ValueError("An offset-aware instant is required")
+    return instant.astimezone(timezone.utc).isoformat(timespec="microseconds")
 
 
 def log(db, job, instant, source, message="", success=True, issue_id=""):
@@ -60,22 +263,502 @@ def log(db, job, instant, source, message="", success=True, issue_id=""):
                (job, issue_id, stamp(instant), source, success, message))
 
 
-def issues(db):
-    return [dict(json.loads(data), issue_id=key, observed_at=observed)
-            for key, data, observed in db.execute("SELECT id,data,observed_at FROM ipos WHERE active=1")]
+def dated_attempts(db, job, key, at):
+    """Order by actual instants, including historical offsets and exact cutoff ties."""
+    rows = db.execute("""SELECT attempted_at,success,message,source FROM refresh_log
+                       WHERE job=? AND issue_id=? ORDER BY id""", (job, key))
+    return sorted(((stamp(when), success, message, source) for raw, success, message, source in rows
+                   if (when := parse_time(raw)) and when <= at), key=lambda row: row[0])
+
+
+def conflicting_automatic_mapping(alias, canonical, reason):
+    return (alias != canonical and alias.startswith("chittorgarh:")
+            and canonical.startswith("chittorgarh:") and reason == "Exact validated detail URL")
+
+
+def identity_mapping(db, alias, at=None):
+    for table in ("reviewed_source_aliases", "identity_resolution_overrides", "identity_resolutions"):
+        row = db.execute(f"SELECT canonical_id,recorded_at,source,reason FROM {table} WHERE alias=?",
+                         (alias,)).fetchone()
+        if row and (at is None or datetime.fromisoformat(row[1]) <= at):
+            if table == "identity_resolutions" and conflicting_automatic_mapping(alias, row[0], row[3]):
+                return None
+            return row
+    return None
+
+
+def follow_identity(db, issue_id, at=None):
+    seen = set()
+    while issue_id not in seen:
+        seen.add(issue_id)
+        row = identity_mapping(db, issue_id, at)
+        if not row or row[0] == issue_id:
+            return issue_id
+        issue_id = row[0]
+    return None
+
+
+def canonical_issue(db, issue_id, at=None):
+    # The unresolved original key stays available for diagnostics.
+    return follow_identity(db, issue_id, at) or issue_id
+
+
+def issue_aliases(db, issue_id, at=None):
+    # Find only possible descendants. The dated resolver verifies any superseded edges.
+    candidates = db.execute("""
+        WITH RECURSIVE descendants(key) AS (
+            SELECT ?
+            UNION SELECT r.alias FROM descendants d JOIN identity_resolutions r ON r.canonical_id=d.key
+            UNION SELECT r.alias FROM descendants d JOIN identity_resolution_overrides r ON r.canonical_id=d.key
+            UNION SELECT r.alias FROM descendants d JOIN reviewed_source_aliases r ON r.canonical_id=d.key
+        )
+        SELECT ipos.id FROM descendants JOIN ipos ON ipos.id=descendants.key ORDER BY ipos.id
+        """, (issue_id,))
+    return [key for (key,) in candidates if canonical_issue(db, key, at) == issue_id]
+
+
+def identity_review(db, at=None):
+    reviews = {}
+    for key, candidates, when in db.execute("""
+        SELECT r.issue_id,r.candidates,t.recorded_at FROM issue_identity_review r
+        LEFT JOIN identity_review_timestamps t ON t.candidate=r.issue_id
+    """):
+        reviews[key] = (json.loads(candidates), when)
+    history = {}
+    for table in ("identity_resolutions", "identity_resolution_overrides", "reviewed_source_aliases"):
+        for alias, canonical, when, source, reason in db.execute(
+            f"SELECT alias,canonical_id,recorded_at,source,reason FROM {table}"
+        ):
+            if at and datetime.fromisoformat(when) > at:
+                continue
+            reviews.setdefault(alias, ([canonical], when))
+            history.setdefault(alias, []).append(dict(
+                canonical_id=canonical, recorded_at=when, source=source, reason=reason, storage=table))
+    aliases = history.keys()
+    cyclic = {alias for alias in aliases if follow_identity(db, alias, at) is None}
+    for alias in cyclic:
+        mapping = identity_mapping(db, alias, at)
+        reviews.setdefault(alias, ([mapping[0]], mapping[1]))
+    result = []
+    for key, (candidates, when) in sorted(reviews.items()):
+        if at and when and datetime.fromisoformat(when) > at:
+            continue
+        mapping = identity_mapping(db, key, at) if key not in cyclic else None
+        canonical, resolved, source, reason = mapping or (None, None, None, None)
+        result.append(dict(issue_id=key, candidate_issue_ids=candidates, recorded_at=when,
+                           canonical_id=canonical, resolved_at=resolved, source=source, reason=reason,
+                           mapping_history=history.get(key, []),
+                           status="resolved" if resolved else "pending"))
+    return result
+
+
+def resolve_identity(db, candidate, canonical, source, reason, at):
+    if not source.strip() or not reason.strip():
+        raise ValueError("Identity resolution requires source and reason")
+    # Identity approval and any separate calendar review must roll back together.
+    # Leave the outer transaction to the caller, including CLI reconciliation.
+    outer = db.in_transaction
+    if not outer:
+        db.execute("BEGIN")
+    db.execute("SAVEPOINT approve_identity")
+    try:
+        result = _approve_identity(db, candidate, canonical, source.strip(), reason.strip(), at)
+    except Exception:
+        db.execute("ROLLBACK TO approve_identity")
+        db.execute("RELEASE approve_identity")
+        if not outer:
+            db.rollback()
+        raise
+    else:
+        db.execute("RELEASE approve_identity")
+        return result
+
+
+def _approve_identity(db, candidate, canonical, source, reason, at):
+    cyclic = follow_identity(db, candidate, at) is None
+    existing = identity_mapping(db, candidate, at)
+    if existing and not cyclic:
+        if (existing[0], *existing[2:]) == (canonical, source.strip(), reason.strip()):
+            return canonical
+        raise ValueError("Identity already resolved differently")
+    if not any(row["issue_id"] == candidate for row in identity_review(db, at)):
+        raise ValueError("Unknown identity review candidate")
+    if not db.execute("SELECT 1 FROM ipos WHERE id=?", (canonical,)).fetchone():
+        raise ValueError("Unknown canonical identity")
+    if canonical != candidate and (canonical_issue(db, canonical, at) != canonical or any(
+        review["issue_id"] == canonical and review["status"] == "pending" for review in identity_review(db, at)
+    )):
+        raise ValueError("Resolve directly to an independent canonical identity")
+    table = ("identity_resolution_overrides" if db.execute(
+        "SELECT 1 FROM identity_resolutions WHERE alias=?", (candidate,)).fetchone()
+        else "identity_resolutions")
+    if cyclic or (table == "identity_resolution_overrides" and not db.execute(
+        "SELECT 1 FROM ipos WHERE id=?", (candidate,)
+    ).fetchone()):
+        table = "reviewed_source_aliases"
+    if candidate != canonical:
+        trusted = canonical_calendar_history(db, canonical, at)
+        incoming = merged_calendar_history(calendar_history(db, candidate, at, include_authority=True))
+        if incoming and trusted:
+            when, row = incoming[-1]
+            prior_date = trusted[-1][1].get("listing_date")
+            if row.get("source_status") == "historical_unresolved":
+                raise ValueError("Resolve ambiguous source calendar evidence before merging identities")
+            reason_code = None
+            if invalid_detail_identity(row):
+                reason_code = "provider_url_conflict"
+            elif prior_date and row.get("listing_date") and row["listing_date"] != prior_date:
+                reason_code = "listing_date_conflict"
+            if reason_code:
+                # Retain the source observations for audit. Only a dated calendar
+                # resolution may introduce these disputed facts on the target.
+                db.execute("INSERT INTO alias_calendar_holds VALUES (?,?,?,?,?)",
+                           (candidate, canonical, stamp(at), stamp(when), reason_code))
+                evidence = {k: v for k, v in row.items() if k != "calendar_authority"}
+                record_calendar_conflict(db, canonical, at, source,
+                                         {json.dumps(evidence, sort_keys=True): evidence}, reason_code)
+    db.execute(f"INSERT INTO {table} VALUES (?,?,?,?,?)",
+               (candidate, canonical, stamp(at), source, reason))
+    return canonical
+
+
+def settlement_candidates(db, key, at):
+    """Latest evidence per original issue, minus explicitly reviewed supersessions."""
+    aliases = issue_aliases(db, key, at)
+    rows = []
+    for alias in aliases:
+        revisions = db.execute("""SELECT verified_at,listing_date,revision,listing_open_exchange,
+                                  final_issue_price,listing_open_price,evidence,source,issue_id
+                                  FROM listing_outcomes WHERE issue_id=?""", (alias,))
+        latest = max(((when, row[2], row) for row in revisions
+                      if (when := parse_time(row[0])) and when <= at), default=None)
+        if latest:
+            rows.append(latest[2])
+    suppressed = set()
+    remaining = [row[2] for row in rows]
+    while remaining:
+        replacement = remaining.pop()
+        for (prior,) in db.execute("SELECT prior FROM outcome_supersessions WHERE replacement=?", (replacement,)):
+            if prior not in suppressed:
+                suppressed.add(prior)
+                remaining.append(prior)
+    return [row for row in rows if row[2] not in suppressed]
+
+
+def valid_settlement(db, candidate):
+    """Use verified primary prices, never a cached return or a closing price."""
+    verified, listing, _, venue, issue, opening, raw, source, original = candidate
+    when = parse_time(verified)
+    try:
+        day = date.fromisoformat(listing)
+        evidence = json.loads(raw or "{}")
+    except (ValueError, TypeError):
+        return False
+    if (not when or day > when.astimezone(IST).date() or not isinstance(evidence, dict)
+            or not isinstance(source, str) or not source.strip() or supplied_number(issue) is None or supplied_number(opening) is None):
+        return False
+    history = canonical_calendar_history(db, original, when)
+    if history:
+        item = history[-1][1]
+    else:
+        # An older label can have documented venue but no timestamped calendar.
+        row = db.execute("SELECT data,observed_at FROM ipos WHERE id=?", (original,)).fetchone()
+        item = json.loads(row[0]) if row and not parse_time(row[1]) else {}
+    known, supplied = benchmark(item.get("exchanges")), benchmark(evidence.get("exchanges"))
+    if not venue or venue != (supplied or known):
+        return False
+    return all(field not in evidence or supplied_number(evidence[field]) == value
+               for field, value in (("final_issue_price", issue), (venue.lower() + "_open", opening)))
+
+
+def settlement_at(db, key, at):
+    candidates = settlement_candidates(db, key, at)
+    if not candidates:
+        return None, "outcome_pending"
+    latest = max(candidates, key=lambda row: (parse_time(row[0]), row[2]))
+    return (latest, "verified") if valid_settlement(db, latest) else (None, "invalid_latest_outcome")
+
+
+def _stored_issues(db):
+    for key, payload, observed, active in db.execute("SELECT id,data,observed_at,active FROM ipos ORDER BY id"):
+        yield dict(json.loads(payload), issue_id=key, observed_at=observed, visible=bool(active))
+
+
+def issues(db, at=None):
+    return [item for item in tracked_issues(db, at) if item["visible"]]
+
+
+def legacy_projection(db, key):
+    """A stored projection predating every source observation is a dated legacy fact."""
+    row = db.execute("""SELECT observed_at,data FROM ipos WHERE id=?
+                        AND NOT EXISTS (SELECT 1 FROM calendar_baselines WHERE issue_id=ipos.id)""",
+                     (key,)).fetchone()
+    if not row or not (when := parse_time(row[0])):
+        return None
+    # SQLite julianday rounds to milliseconds. Compare exact instants here.
+    for (observed,) in db.execute("SELECT observed_at FROM calendar_observations WHERE issue_id=?", (key,)):
+        prior = parse_time(observed)
+        if not prior or prior <= when:
+            return None
+    return row
+
+
+def preserve_calendar_baseline(db, key):
+    if row := legacy_projection(db, key):
+        db.execute("INSERT OR IGNORE INTO calendar_baselines VALUES (?,?,?)", (key, *row))
+
+
+def calendar_conflicts_at(db, at):
+    conflicts = {}
+    for row in calendar_review(db, at):
+        key = canonical_issue(db, row["issue_id"], at)
+        conflicts.setdefault(key, set()).add(row["reason"])
+    return conflicts
+
+
+def calendar_review(db, at):
+    out = []
+    for key, when, reason, evidence in db.execute("""
+        SELECT c.issue_id,c.observed_at,c.reason,c.evidence FROM calendar_conflicts c
+        WHERE c.observed_at<=? AND NOT EXISTS (
+            SELECT 1 FROM calendar_conflict_resolutions r WHERE r.issue_id=c.issue_id
+            AND r.resolved_at<=? AND c.observed_at<=r.latest_conflict_at
+        ) ORDER BY 1,2,3,4
+    """, (stamp(at), stamp(at))):
+        revision = hashlib.sha256(evidence.encode()).hexdigest()
+        out.append(dict(issue_id=key, observed_at=when, reason=reason,
+                        revision=revision, evidence=json.loads(evidence)))
+    return out
+
+
+def invalid_detail_identity(row):
+    raw = row.get("detail_url")
+    if not raw:
+        return False
+    url = calendar.detail_url(raw)
+    return not url
+
+
+def resolve_calendar(db, key, revision, source, reason, at):
+    if not source.strip() or not reason.strip():
+        raise ValueError("Calendar resolution requires source and reason")
+    pending = [row for row in calendar_review(db, at) if row["issue_id"] == key]
+    if not pending:
+        raise ValueError("No pending calendar conflict")
+    if revision == "retain":
+        history = canonical_calendar_history(db, key, at)
+        if not history:
+            raise ValueError("No trusted calendar revision to retain")
+        evidence = dict(history[-1][1])
+        evidence.pop("calendar_authority", None)
+    else:
+        evidence = next((row["evidence"] for row in pending if row["revision"] == revision), None)
+        if not evidence:
+            raise ValueError("Unknown calendar evidence revision")
+    if invalid_detail_identity(evidence):
+        raise ValueError("Resolve contradictory source identifiers before accepting this calendar revision")
+    payload = json.dumps(evidence, sort_keys=True)
+    db.execute("INSERT INTO calendar_conflict_resolutions VALUES (?,?,?,?,?,?)",
+               (key, stamp(at), max(row["observed_at"] for row in pending), source, reason, payload))
+    save_calendar_observation(db, key, at, source, payload, "accepted")
+    db.execute("UPDATE ipos SET data=?, observed_at=?, active=1 WHERE id=?", (payload, stamp(at), key))
+    db.execute("INSERT OR REPLACE INTO calendar_visibility VALUES (?,?,1)", (key, stamp(at)))
+    return key
+
+
+def calendar_history(db, issue_id, at, *, include_authority=False):
+    """Return dated accepted revisions. Legacy refresh logs establish prior authority."""
+    hold = None
+    # Read-only evaluation can be run directly on the previous schema.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='alias_calendar_holds'").fetchone():
+        hold = db.execute("SELECT through_observation FROM alias_calendar_holds WHERE alias=? AND recorded_at<=?",
+                          (issue_id, stamp(at))).fetchone()
+    through = datetime.fromisoformat(hold[0]) if hold else None
+    by_time = {}
+    entries = list(db.execute("""
+        SELECT o.observed_at,o.data,CASE WHEN o.source='Stored calendar' THEN 0 ELSE 1 END FROM calendar_observations o
+        LEFT JOIN calendar_observation_authority a USING (issue_id,observed_at,data)
+        WHERE o.issue_id=? AND (
+            a.classification='accepted' OR (a.classification IS NULL AND (
+                o.source='Stored calendar' OR EXISTS (
+                    SELECT 1 FROM refresh_log r WHERE r.job='calendar'
+                    AND r.success=1 AND r.message='' AND r.attempted_at=o.observed_at
+                    AND r.source=o.source
+                )
+            ))
+        )
+        UNION ALL SELECT observed_at,data,0 FROM calendar_baselines WHERE issue_id=?
+        UNION ALL SELECT resolved_at,evidence,1 FROM calendar_conflict_resolutions WHERE issue_id=?
+        """, (issue_id, issue_id, issue_id)))
+    if row := legacy_projection(db, issue_id):
+        entries.append((*row, 0))
+    received = {}
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='calendar_receipt_order'").fetchone():
+        for raw, payload in db.execute("""SELECT observed_at,data FROM calendar_receipt_order
+                WHERE issue_id=? AND observed_at<=? ORDER BY id""", (issue_id, stamp(at))):
+            received.setdefault(parse_time(raw), {}).update(present_fields(json.loads(payload)))
+    for observed, payload, trusted in entries:
+        when = parse_time(observed)
+        if when and when <= at and (through is None or when > through):
+            decoded = json.loads(payload)
+            normalized = json.dumps(decoded, sort_keys=True)
+            at_time = by_time.setdefault(when, {})
+            prior = at_time.get(normalized)
+            if include_authority:
+                decoded["calendar_authority"] = "accepted" if trusted or (
+                    prior and prior.get("calendar_authority") == "accepted"
+                ) else "dated_legacy"
+            at_time[normalized] = decoded
+    for when, values in received.items():
+        if include_authority:
+            values["calendar_authority"] = "accepted"
+        by_time[when] = {"received": values}
+    return [(when, next(iter(rows.values())) if len(rows) == 1 else
+             {"source_status": "historical_unresolved"})
+            for when, rows in sorted(by_time.items())]
+
+
+def save_calendar_observation(db, key, at, source, payload, classification):
+    args = (key, stamp(at), payload)
+    db.execute("INSERT OR IGNORE INTO calendar_observations VALUES (?,?,?,?)",
+               (key, stamp(at), source, payload))
+    db.execute("INSERT OR IGNORE INTO calendar_observation_authority VALUES (?,?,?,?)",
+               (*args, classification))
+
+
+def present_fields(values):
+    return {key: value for key, value in values.items()
+            if value is not None and (not isinstance(value, str)
+                                      or value.strip().casefold() not in ("", "-", "n/a", "na", "—"))}
+
+
+def merged_calendar_history(entries):
+    """Project the latest supplied field values at each receipt."""
+    current = {}
+    history = []
+    for when, payload in sorted(entries, key=lambda entry: entry[0]):
+        if payload.get("source_status") == "historical_unresolved":
+            if not current:
+                history.append((when, payload))
+            continue
+        values = present_fields(payload)
+        if "listing_date" in values:
+            values["listing_date_authority"] = values.get("calendar_authority")
+        current.update(values)
+        history.append((when, current.copy()))
+    return history
+
+
+def canonical_calendar_history(db, key, at):
+    return merged_calendar_history(
+        entry for alias in issue_aliases(db, canonical_issue(db, key, at), at)
+        for entry in calendar_history(db, alias, at, include_authority=True)
+    )
+
+
+def tracked_issues(db, at=None):
+    cutoff = at or calendar.now()
+    stored = {item["issue_id"]: item for item in _stored_issues(db)}
+    visibility = {}
+    for key, when, visible in db.execute(
+        "SELECT issue_id,changed_at,visible FROM calendar_visibility ORDER BY changed_at"
+    ):
+        if key not in visibility:
+            visibility[key] = False
+        if datetime.fromisoformat(when) <= cutoff:
+            visibility[key] = bool(visible)
+    grouped = {}
+    visible_keys = set()
+    for key, item in stored.items():
+        canonical = canonical_issue(db, key, cutoff)
+        history = calendar_history(db, key, cutoff, include_authority=True)
+        if not history:
+            continue
+        if visibility.get(key, item["visible"]):
+            visible_keys.add(canonical)
+        grouped.setdefault(canonical, []).extend(history)
+
+    settled_keys = {canonical_issue(db, key, cutoff) for key, verified in db.execute(
+        "SELECT issue_id,verified_at FROM listing_outcomes"
+    ) if (when := parse_time(verified)) and when <= cutoff}
+    tracked = {}
+    for canonical, entries in grouped.items():
+        when, payload = merged_calendar_history(entries)[-1]
+        original = stored[canonical]
+        if payload.get("source_status") == "historical_unresolved":
+            payload = dict(payload, name=original["name"])
+        item = dict(payload, issue_id=canonical, observed_at=stamp(when),
+                    visible=canonical in visible_keys)
+        if canonical in settled_keys:
+            outcome, _ = settlement_at(db, canonical, cutoff)
+            if outcome:
+                item.update(source_status="listed", listing_date=outcome[1])
+        item.setdefault("calendar_authority", "dated_legacy")
+        tracked[canonical] = item
+    return list(tracked.values())
+
+
+def tracked_issue(db, issue_id, at=None):
+    resolved = canonical_issue(db, issue_id, at)
+    return next((item for item in tracked_issues(db, at) if item["issue_id"] == resolved), None)
+
+
+def record_calendar_conflict(db, key, at, source, variants, reason):
+    key = canonical_issue(db, key, at)
+    preserve_calendar_baseline(db, key)
+    if not db.execute("SELECT 1 FROM ipos WHERE id=?", (key,)).fetchone():
+        first = variants[min(variants)]
+        db.execute("INSERT INTO ipos VALUES (?,?,?,0)",
+                   (key, json.dumps({"name": first["name"]}), stamp(at)))
+    else:
+        db.execute("UPDATE ipos SET active=1 WHERE id=?", (key,))
+    for payload in variants:
+        save_calendar_observation(db, key, at, source, payload, "partial")
+        db.execute("INSERT OR IGNORE INTO calendar_conflicts VALUES (?,?,?,?)",
+                   (key, stamp(at), reason, payload))
+
+
+def _record_calendar_sources(db, fetcher, at, fallback):
+    parts = getattr(fetcher, "calendar_sources", None) or [fallback]
+    db.executemany("INSERT OR IGNORE INTO calendar_sources VALUES (?,?,?,?,?,?)", (
+        (stamp(at), scope, stamp(received), status, message, json.dumps(rows, sort_keys=True))
+        for scope, received, status, message, rows in parts
+    ))
+
+
+def provisional_issues(db, at):
+    """Return only new candidates from the last successful, incomplete retrieval."""
+    latest = next(((when, message) for when, success, message, _ in
+                   reversed(dated_attempts(db, "calendar", "", at)) if success), None)
+    if not latest or not latest[1]:
+        return []
+    known = {item["issue_id"] for item in tracked_issues(db, at)}
+    candidates = {}
+    for (data,) in db.execute("""SELECT data FROM calendar_sources
+            WHERE refreshed_at=? AND status!='failed' ORDER BY scope""", (latest[0],)):
+        for row in json.loads(data):
+            key = canonical_issue(db, calendar.identity(row), at)
+            if key not in known and calendar.status(row, at) in ("upcoming", "open", "closing today", "awaiting dates"):
+                candidates[key] = dict(name=row["name"], source_identity=key, observed_at=latest[0])
+    return [candidates[key] for key in sorted(candidates)]
+
+
+def calendar_refresh_deadline(at):
+    local = at.astimezone(IST)
+    deadline = local.replace(hour=7, minute=0, second=0, microsecond=0)
+    return deadline if local >= deadline else deadline - timedelta(days=1)
 
 
 def refresh_calendar(db, force=False, fetcher=None, instant=None):
+    fixed_time = instant is not None
     instant = instant or calendar.now()
-    local = instant.astimezone(IST)
-    due = local.replace(hour=7, minute=0, second=0, microsecond=0)
-    if local < due:
-        due -= timedelta(days=1)
-    last = db.execute("""SELECT attempted_at,source FROM refresh_log WHERE job='calendar'
-                         AND success=1 ORDER BY id DESC LIMIT 1""").fetchone()
-    attempt = db.execute("""SELECT attempted_at,success,message FROM refresh_log
-                            WHERE job='calendar' ORDER BY id DESC LIMIT 1""").fetchone()
+    due = calendar_refresh_deadline(instant)
+    attempts = dated_attempts(db, "calendar", "", instant)
+    last = next(((when, source) for when, success, message, source in reversed(attempts)
+                 if success and not message), None)
+    attempt = attempts[-1] if attempts else None
     failed = attempt and not attempt[1]
+    partial = attempt and attempt[1] and attempt[2]
     retry = not attempt or instant - datetime.fromisoformat(attempt[0]) >= timedelta(minutes=5)
     state = "cached" if last else "unavailable"
     error = attempt[2] if attempt else ""
@@ -85,95 +768,368 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
         state = "stale"
     if not config.scrapers_enabled():
         state = "disabled"
-    elif retry and (force or failed or not last or datetime.fromisoformat(last[0]) < due):
+    elif retry and (force or not last or datetime.fromisoformat(last[0]) < due):
         fetcher = fetcher or ChittorgarhFetcher()
         try:
             visible = fetcher.fetch_active_ipo_schedule()
+            if not fixed_time:
+                instant = calendar.now()
             rows = getattr(fetcher, "calendar_rows", visible)
             source = getattr(fetcher, "calendar_source", "Chittorgarh JSON")
             warning = getattr(fetcher, "calendar_warning", None)
-            if warning and last and source == "Chittorgarh HTML":
-                raise FetchError(warning)
             with db:
+                _record_calendar_sources(db, fetcher, instant, (
+                    source, instant, "partial" if warning else "complete", warning or "", rows))
+                before_visibility = {key: (observed, active) for key, observed, active in db.execute(
+                    "SELECT id,observed_at,active FROM ipos"
+                )}
                 if not warning:
                     db.execute("UPDATE ipos SET active=0")
-                for item in rows:
-                    key = calendar.identity(item)
-                    db.execute("""INSERT INTO ipos VALUES (?,?,?,1)
-                        ON CONFLICT(id) DO UPDATE SET data=excluded.data,
-                        observed_at=excluded.observed_at,active=1""",
-                        (key, json.dumps(item), stamp(instant)))
+                for row in rows:
+                    key = canonical_issue(db, calendar.identity(row), instant)
+                    preserve_calendar_baseline(db, key)
+                    supplied = present_fields(row)
+                    previous = db.execute("SELECT data,observed_at FROM ipos WHERE id=?", (key,)).fetchone()
+                    projection = json.loads(previous[0]) if previous else {}
+                    if not previous or not parse_time(previous[1]) or parse_time(previous[1]) <= instant:
+                        projection.update(supplied)
+                        db.execute("""INSERT INTO ipos VALUES (?,?,?,1)
+                            ON CONFLICT(id) DO UPDATE SET data=excluded.data,
+                            observed_at=excluded.observed_at,active=1""",
+                            (key, json.dumps(projection), stamp(instant)))
+                    evidence = json.dumps(supplied, sort_keys=True)
+                    save_calendar_observation(db, key, instant, source, evidence, "partial" if warning else "accepted")
+                    db.execute("""INSERT OR IGNORE INTO calendar_receipt_order
+                        (issue_id,observed_at,source,data) VALUES (?,?,?,?)""",
+                        (key, stamp(instant), source, evidence))
+                for key, active in db.execute("SELECT id,active FROM ipos").fetchall():
+                    prior = before_visibility.get(key)
+                    if prior and datetime.fromisoformat(prior[0]) < instant:
+                        db.execute("""INSERT OR IGNORE INTO calendar_visibility
+                            SELECT ?,?,? WHERE NOT EXISTS (
+                            SELECT 1 FROM calendar_visibility WHERE issue_id=?)""",
+                            (key, *prior, key))
+                    if not prior or prior[1] != active:
+                        db.execute("INSERT OR IGNORE INTO calendar_visibility VALUES (?,?,?)",
+                                   (key, stamp(instant), active))
                 log(db, "calendar", instant, source, warning or "")
-            last = (stamp(instant), source)
+            if not warning:
+                last = (stamp(instant), source)
             state, error = ("partial" if warning else "live"), warning or ""
         except FetchError as exc:
+            if not fixed_time:
+                instant = calendar.now()
             with db:
+                _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", str(exc), []))
                 log(db, "calendar", instant, "Chittorgarh", str(exc), False)
             state, error = ("stale" if last else "unavailable"), str(exc)
+    successful = next(((when, source) for when, success, _, source in
+                       reversed(dated_attempts(db, "calendar", "", instant)) if success), None)
     return {"state": state, "error": error, "source": last[1] if last else None,
-            "as_of": last[0] if last else None, "items": calendar.active(issues(db), instant)}
+            "last_fetched_at": successful[0] if successful else None,
+            "last_fetched_source": successful[1] if successful else None,
+            "provisional": provisional_issues(db, instant),
+            "as_of": last[0] if last else None, "items": calendar.active(issues(db, instant), instant)}
 
 
-def save_subscription(db, item, data, instant, source, confirmation=None):
-    values = {k: data[k] for k in SUB_COLS if data.get(k) is not None}
-    if not values or any(not math.isfinite(v) or v < 0 for v in values.values()):
-        raise ValueError("Missing or invalid subscription figures")
-    local = instant.astimezone(IST)
-    window = confirmation or stamp(local.replace(minute=local.minute // 30 * 30, second=0, microsecond=0))
-    with db:
-        return db.execute("INSERT OR IGNORE INTO subscription_snapshots VALUES(?,?,?,?,?,?)",
-                          (item["issue_id"], window, stamp(instant), source,
-                           json.dumps(values), confirmation)).rowcount
+def _content_digest(values):
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 
-def refresh_details(db, subscriptions=False, fetcher=None, instant=None):
-    """The caller schedules market-hour jobs. Final snapshots require explicit confirmation."""
+def record_detail_receipt(db, key, job, source, observed, ingested, values, *, metadata=None):
+    digest = _content_digest(values if metadata is None else {"statement": {**values, **metadata}})
+    inserted = db.execute("""INSERT OR IGNORE INTO detail_receipts
+        (issue_id,job,source,observed_at,ingested_at,fields,content_digest) VALUES (?,?,?,?,?,?,?)""",
+        (key, job, source, stamp(observed), stamp(ingested), json.dumps(sorted(values)), digest))
+    return inserted.lastrowid if inserted.rowcount else None
+
+
+def supplied_number(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+        return number if math.isfinite(number) else None
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def live_subscription_fields(db, key, at):
+    aliases = issue_aliases(db, key, at)
+    result = {}
+    readings = []
+    for alias in aliases:
+        for observed, source, raw in db.execute("""SELECT observed_at,source,data FROM subscription_snapshots
+            WHERE issue_id=? UNION ALL SELECT observed_at,source,data FROM subscription_observation_revisions
+            WHERE issue_id=?""", (alias, alias)):
+            when = parse_time(observed)
+            if when and when <= at:
+                readings.extend((when, -1, field, value, source)
+                                for field, value in json.loads(raw).items() if field in SUB_COLS)
+        for sequence, field, value, observed, ingested, source in db.execute(
+                "SELECT receipt_id,field,value,observed_at,ingested_at,source FROM live_subscriptions WHERE issue_id=?",
+                (alias,)):
+            if parse_time(observed) <= at and parse_time(ingested) <= at:
+                readings.append((parse_time(observed), sequence, field, value, source))
+    for observed, _, field, value, source in sorted(readings, key=lambda entry: entry[:2]):
+        result[field] = dict(value=value, observed_at=stamp(observed), source=source)
+    return result
+
+
+def save_subscription(db, item, data, instant, source, confirmation=None, *, ingested=None):
+    key = item["issue_id"]
+    ingested = ingested or instant
+    values = {}
+    for field, raw in present_fields(data).items():
+        if field in SUB_COLS:
+            number = supplied_number(raw)
+            if number is None:
+                raise ValueError(f"Unreadable subscription field {field}")
+            values[field] = number
+    receipt_id = record_detail_receipt(db, key, "subscriptions", source, instant, ingested, values)
+    if receipt_id is None:
+        return 0
+    for field, value in values.items():
+        db.execute("""INSERT INTO live_subscriptions VALUES (?,?,?,?,?,?,?)
+            ON CONFLICT(issue_id,field) DO UPDATE SET value=excluded.value,
+            observed_at=excluded.observed_at,ingested_at=excluded.ingested_at,source=excluded.source,
+            receipt_id=excluded.receipt_id
+            WHERE excluded.observed_at >= live_subscriptions.observed_at""",
+            (key, field, value, stamp(instant), stamp(ingested), source, receipt_id))
+    return len(values)
+
+
+def subscription_readings(db):
+    """Read append-only observations and earlier snapshot-only history once each."""
+    return db.execute("""SELECT issue_id,window,observed_at,source,data,invalid_fields
+        FROM subscription_observation_revisions
+        UNION ALL
+        SELECT s.issue_id,s.window,s.observed_at,s.source,s.data,'[]' FROM subscription_snapshots s
+        WHERE s.confirmation IS NULL AND NOT EXISTS (
+            SELECT 1 FROM subscription_observation_revisions r WHERE r.issue_id=s.issue_id
+            AND r.window=s.window AND r.observed_at=s.observed_at AND r.source=s.source)
+        ORDER BY issue_id,observed_at,window,source""")
+
+
+CORE_FINANCIALS = {"latest_total_income_cr", "latest_annual_pat_cr", "latest_net_worth_cr"}
+
+
+def financial_revision_at(db, issue_id, at):
+    """Return the latest substantive set of issuer terms observed in the feed."""
+    previous = {}
+    revision = None
+    relevant = ("detail_url", "issue_size_cr", "price_band_low", "price_band_high", "ofs_share")
+    for observed, row in canonical_calendar_history(db, issue_id, at):
+        if row.get("source_status") == "historical_unresolved":
+            continue
+        if row.get("calendar_authority") != "accepted":
+            continue
+        terms = {field: row[field] for field in relevant if row.get(field) is not None}
+        if any(previous.get(field) != value for field, value in terms.items()):
+            revision = observed
+            previous.update(terms)
+    return revision
+
+
+def save_financials(db, key, data, observed, source):
+    values = {field: value for field, value in present_fields(data).items()
+              if field in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS}
+    metadata = {field: data[field] for field in (
+        "financial_period", "financial_basis", "financial_units", "financial_periods"
+    ) if data.get(field) is not None}
+    receipt_id = record_detail_receipt(db, key, "financials", source, observed, observed,
+                                       values, metadata=metadata)
+    if not receipt_id or not values:
+        return
+    encoded = json.dumps({**values, **metadata}, sort_keys=True)
+    previous = db.execute("""SELECT 1 FROM financial_snapshots
+        WHERE issue_id=? AND source=? AND observed_at<=? AND data=? LIMIT 1""",
+        (key, source, stamp(observed), encoded)).fetchone()
+    if previous:
+        return
+    inserted = db.execute("INSERT INTO financial_snapshots VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+                          (key, stamp(observed), source, encoded))
+    if not inserted.rowcount:
+        db.execute("INSERT INTO financial_snapshot_variants VALUES (?,?)", (receipt_id, encoded))
+
+
+def _financial_history(db, key, at):
+    """Resolve receipts to their payload before ordering across sources and aliases."""
+    events = []
+    for alias in issue_aliases(db, key, at):
+        for raw, source, payload in db.execute(
+                "SELECT observed_at,source,data FROM financial_snapshots WHERE issue_id=?", (alias,)):
+            when = parse_time(raw)
+            if when and when <= at:
+                events.append((when, 0, alias, source, json.loads(payload), None))
+        for seq, raw, ingested, source, digest, payload in db.execute("""
+                SELECT r.id,r.observed_at,r.ingested_at,r.source,r.content_digest,v.data
+                FROM detail_receipts r LEFT JOIN financial_snapshot_variants v ON v.receipt_id=r.id
+                WHERE r.issue_id=? AND r.job='financials'""", (alias,)):
+            when = parse_time(raw)
+            if when and when <= at and parse_time(ingested) <= at:
+                events.append((when, seq, alias, source, json.loads(payload) if payload else None, digest))
+
+    payloads = {}
+    history = []
+    for when, seq, alias, source, values, digest in sorted(events, key=lambda event: event[:2]):
+        if values is not None:
+            payloads[alias, source, _content_digest({"statement": values})] = values
+            # Older receipts hashed only the supplied figures, excluding statement metadata.
+            figures = {k: v for k, v in values.items() if k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS}
+            payloads[alias, source, _content_digest(figures)] = values
+        else:
+            values = payloads.get((alias, source, digest))
+        if values:
+            history.append((when, source, values))
+    return history
+
+
+def financial_fields(db, key, at):
+    """Latest reported figures with their original statement and receipt details."""
+    result = {}
+    for when, source, values in _financial_history(db, key, at):
+        for field in values.keys() & CORE_FINANCIALS:
+            if supplied_number(values[field]) is not None:
+                result[field] = dict(value=values[field], source=source, observed_at=stamp(when),
+                                     period=values.get("financial_periods", {}).get(field)
+                                     or values.get("financial_period"),
+                                     basis=values.get("financial_basis"), units=values.get("financial_units"))
+    return result
+
+
+def financial_statement_complete(db, key, at):
+    return _statement_complete(_financial_history(db, key, at))
+
+
+def _statement_complete(history):
+    if not history:
+        return False
+    latest = history[-1][2]
+
+    def statement(payload, field):
+        return (payload.get("financial_periods", {}).get(field) or payload.get("financial_period"),
+                payload.get("financial_basis"), payload.get("financial_units"))
+
+    latest_statements = [statement(latest, field) for field in CORE_FINANCIALS if field in latest]
+    known = [scope for scope in latest_statements if all(scope)]
+    if not known:
+        return (len({scope[0] for scope in latest_statements if scope[0]}) <= 1
+                and all(supplied_number(latest.get(field)) is not None for field in CORE_FINANCIALS))
+    if len(set(known)) != 1:
+        return False
+    scope = known[0]
+    return all(any(statement(values, field) == scope and supplied_number(values.get(field)) is not None
+                   for _, _, values in history) for field in CORE_FINANCIALS)
+
+
+def financial_refresh_window(db, item, at):
+    history = _financial_history(db, item["issue_id"], at)
+    revision = financial_revision_at(db, item["issue_id"], at)
+    local = at.astimezone(IST)
+    day_start = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    if not _statement_complete(history):
+        return max(day_start, revision) if revision else day_start
+    return revision if revision and revision > history[-1][0] else None
+
+
+def review_job(item):
+    """Single gate for actions that need trusted IPO identity and calendar facts."""
+    if invalid_detail_identity(item):
+        return "identity_review"
+    return None
+
+
+def detail_window(db, item, at, subscriptions, force):
+    """Use the same eligibility rules immediately before dispatch and at receipt."""
+    from .collection_evidence import schedule_at
+    from .observation_jobs import applicable_subscription_intervals, slot_floor
+
+    if not item or review_job(item) or not item.get("detail_url"):
+        return None
+    local = at.astimezone(IST)
+    state = calendar.status(item, at)
+    listing = item.get("listing_date")
+    if (state in ("withdrawn", "postponed", "suspended", "listed", "awaiting dates")
+            or (listing and local.date().isoformat() >= listing) or (not listing and state == "closed")):
+        return None
+    key = item["issue_id"]
+    schedule = schedule_at(db, key, at)
+    if not item["visible"] and not schedule:
+        return None
+    if not subscriptions:
+        since = financial_refresh_window(db, item, at)
+        if since is None and not force:
+            return None
+        return since, [(since, at + timedelta(microseconds=1))]
+    since = slot_floor(local)
+    if schedule:
+        portions = applicable_subscription_intervals(db, item, at)
+        return (since, portions) if portions else None
+    if (local.weekday() >= 5 or state not in ("open", "closing today")
+            or not config.MONITOR_FROM <= local.strftime("%H:%M") < config.MONITOR_UNTIL):
+        return None
+    return since, [(since, since + timedelta(minutes=30))]
+
+
+def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None, force=False):
+    """Collect once per eligible window without holding a database lock during I/O."""
     if not config.scrapers_enabled():
         raise ValueError("Live collection disabled")
     fetcher = fetcher or ChittorgarhFetcher()
     job = "subscriptions" if subscriptions else "financials"
     results = {}
-    for item in issues(db):
+    initial = instant or calendar.now()
+    keys = issue_ids if issue_ids is not None else {row["issue_id"] for row in issues(db, initial)}
+    for key in sorted(keys):
         at = instant or calendar.now()
-        local = at.astimezone(IST)
-        day = local.date().isoformat()
-        key, url = item["issue_id"], item.get("detail_url")
-        if not url or calendar.status(item, at) in ("withdrawn", "postponed", "listed", "awaiting dates"):
+        item = tracked_issue(db, key, at)
+        if not item or item["issue_id"] != key:
             continue
-        if (item.get("listing_date") and day >= item["listing_date"]) or (
-            not item.get("listing_date") and calendar.status(item, at) == "closed"
-        ):
+        window = detail_window(db, item, at, subscriptions, force)
+        if not window:
             continue
-        if subscriptions:
-            if calendar.status(item, at) not in ("open", "closing today") or local.weekday() >= 5:
-                continue
-            if not config.MONITOR_FROM <= local.strftime("%H:%M") <= config.MONITOR_UNTIL:
-                continue
-            since = local.replace(minute=local.minute // 30 * 30, second=0, microsecond=0)
-        else:
-            since = local.replace(hour=0, minute=0, second=0, microsecond=0)
-        if db.execute("""SELECT 1 FROM refresh_log WHERE job=? AND issue_id=?
-                         AND success=1 AND attempted_at>=?""", (job, key, stamp(since))).fetchone():
+        since, allowed = window
+        url = item["detail_url"]
+        attempts = dated_attempts(db, job, key, at)
+        if attempts and not attempts[-1][1] and at - parse_time(attempts[-1][0]) < timedelta(minutes=5):
             continue
+        if not force and any(success and source == url and any(
+            left <= parse_time(when) < right for left, right in allowed
+        ) for when, success, _, source in attempts):
+            continue
+        if db.in_transaction:
+            raise ValueError("Finish pending database writes before live retrieval")
+        observed = None
         try:
-            data = fetcher.fetch(item["name"], url)
+            method = "fetch_subscriptions" if subscriptions else "fetch_financials"
+            fetch = getattr(fetcher, method, None) or fetcher.fetch
+            data = fetch(item["name"], url)
             observed = instant or calendar.now()
-            if subscriptions:
-                save_subscription(db, item, data, observed, url)
-            else:
-                values = {k: data[k] for k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS if k in data}
-                if not values:
-                    raise ValueError("No financial fields")
-                encoded = json.dumps(values, sort_keys=True)
-                latest = db.execute("""SELECT data FROM financial_snapshots WHERE issue_id=?
-                    ORDER BY observed_at DESC LIMIT 1""", (key,)).fetchone()
-                if not latest or latest[0] != encoded:
-                    db.execute("INSERT OR IGNORE INTO financial_snapshots VALUES(?,?,?,?)",
-                               (key, stamp(observed), url, encoded))
-            log(db, job, observed, url, issue_id=key)
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                current = tracked_issue(db, key, observed)
+                receipt = detail_window(db, current, observed, subscriptions, force)
+                if (observed < at or not receipt or current["issue_id"] != key
+                        or current.get("detail_url") != url or receipt[0] != since):
+                    raise ValueError("Issue, source or eligibility changed during collection")
+                if subscriptions:
+                    if not all(any(left <= at <= observed < right for left, right in portions)
+                               for portions in (allowed, receipt[1])):
+                        raise ValueError("Reading arrived outside the requested interval")
+                    try:
+                        save_subscription(db, current, data, observed, url)
+                    except ValueError as exc:
+                        # Retain the eligible raw invalid-field evidence for quality reporting.
+                        log(db, job, observed, url, str(exc), False, key)
+                        results[key] = str(exc)
+                        continue
+                else:
+                    save_financials(db, key, data, observed, url)
+                log(db, job, observed, url, issue_id=key)
             results[key] = "ok"
         except (FetchError, ValueError) as exc:
-            log(db, job, at, url, str(exc), False, key)
+            with db:
+                log(db, job, observed or instant or calendar.now(), url, str(exc), False, key)
             results[key] = str(exc)
-        db.commit()
     return results

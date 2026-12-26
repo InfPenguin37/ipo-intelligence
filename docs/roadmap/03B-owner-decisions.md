@@ -1,0 +1,30 @@
+# Phase 3B · Final collection decisions
+
+Joy settled Q1–Q7 after the Section 3 review at `e2ae992`. These are requirements for the next implementation. They supersede conflicting collection rules anywhere in the roadmap, earlier reviews, test expectations and handoffs. Existing product documentation describes the old build until C19. No implementation, deployment or ML work is authorized by this document.
+
+## How to decide what to show
+
+1. **Trust supplied facts.** Do not judge plausibility, reject a number because of its sign or range, reconcile it against other sources, or require review. Zero, decreases and unusual numbers replace older values. An absent field, null, blank or source-defined missing marker supplies no value. Keep the prior value and its original receipt time and source. Without one, show unavailable. A failed fetch cannot advance field times.
+2. **Latest fetch wins across sources.** For each IPO and field use the newest observation that supplied it. No provider ranking or manual override. Use actual retrieval time, independent of publication time, file import order and processing delays. For manual data use the supplied observation time or receipt time when absent, labelled accordingly. At a historical cutoff require both observation and ingestion by then. Equal retrieval times have no inherent winner. Use a stable stored capture sequence for ties and preserve it on replay. Exact retries of the same event do nothing. A genuinely new fetch of the same value advances its receipt time.
+3. **Apply amendments automatically.** Replace supplied names, dates, statuses, identifiers and values on an attributable offer without a review queue, warning about disagreement or action freeze. A partial response updates what arrived. Omission alone never deletes a field. An explicit withdrawal or complete calendar membership change affects visibility while history survives. Use existing stable offer keys and mappings. A name alone cannot identify two offerings. Keep distinct offers separate. Preserve old review records as history without letting old flags veto newer data.
+4. **Keep financial periods separate.** Key statements by period, standalone or consolidated basis and units. Carry forward within compatible statements. Show latest available individual figures with their periods, including older figures. Do not calculate ratios across incompatible or unknown periods. Treat unknown periods as unknown. Never infer an accounting year. An older PAT does not complete a newer statement.
+5. **Retain selected subscription milestones only.** Keep the latest live state with per-field provenance. Refresh every eligible half hour. Do not build a permanent series of intraday figures, including through raw logs, exports or repeated projections. Keep lightweight attempt metadata. Preserve actual opening, daily close and final subscription observations when available. An opening requires evidence for the opening. The first fetch after downtime is simply a live reading. One final close can serve both daily and final roles. Keep dated milestone revisions. Never fill a missed milestone from another time or label carried fields as newly received. The existing pre-open decision is distinct from an opening observation. No new prediction checkpoints. Keep existing historical rows, prior snapshots, calendar and financial revisions, outcomes and frozen decisions intact. No purge or retroactive compaction.
+6. **Show freshness simply.** Show the latest successful fetch and mark older carried fields with an accessible detail giving actual receipt time and source. Distinguish failed attempts from successful responses. Never advance the clock of an omitted field. Show no value when never fetched.
+7. **Report actual activity only.** Per source and job report last attempt, last successful retrieval, result, available fields, omissions, carried values and errors. Separate partial from complete. No collection reliability percentages, reconstructed expected slots, downtime penalties, synthetic readings, catch-up queues or backfill. On restart handle only work relevant now. Keep existing forecast evaluation denominators separate from collection monitoring. Historical intraday detail unavailable under this policy stays unknown.
+
+## Boundaries and examples
+
+Structural decoding, safe network destinations, transaction integrity, field routing and timestamp parsing still matter. An unreadable response is a technical error. A supplied value outside a business expectation is a fact. Preserve it even if a derived calculation is undefined. For example, a zero issue price leaves percentage gain undefined. Use the opening price on NSE for dual or NSE listings and BSE for BSE-only. A newer BSE price is a different field from an NSE open. Preserve realized opening gain and its history separately from frozen inputs.
+
+| Scenario | Required result |
+| --- | --- |
+| A supplies retail 5, QIB 12 at 10:00. B supplies only QIB 0 at 10:30 | Retail 5 marked 10:00 from A, QIB 0 from B, last fetch 10:30 |
+| Later QIB is negative, dates and name change on the same offer | Apply all supplied changes immediately without operator intervention |
+| Same values arrive again tomorrow | Receipt advances for present fields, even when a payload is reused |
+| FY25 PAT 50 and FY26 revenue 650 | Show both years, leave combined margin unavailable |
+| Offline through close, then next morning's refresh | No closing observation invented, no missed-job accounting, resume current work |
+| A later figure changes an outcome | Latest outcome updates current results, earlier as-of results and frozen predictions stay intact |
+
+## Closure boundary
+
+Use the [execution order](03B-closure.md). Test each example through the consumers that expose it. Replace obsolete assertions explicitly and record which rule changed. Historical fixtures remain migration evidence. Do not add data adjudication, new integrations, a warehouse, paid services, new forecast logic or extra review stages. Log optional enhancements outside this phase. Resolve failures of the agreed rules before requesting independent review.

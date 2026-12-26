@@ -1,6 +1,6 @@
 # Phase 2 · Verify data and evaluate listing-gain models
 
-**Two separate milestones.** Start 2A–2B from the merged Phase 1 baseline. Resume 2C–2E after the [3A–3B review](03-automation.md). Read the [working agreement](README.md#working-agreement), [benchmark history](../ML_TECHNIQUES.md) and [operating guide](../FORECAST_HISTORY.md). The goal is to determine which forecasts have enough evidence to display. A documented decision to withhold a model is valid. Avoid spending time tuning an unverified target.
+**ML development is deferred by Joy.** The 2A–2B audit tooling merged with outstanding verification gaps. Preserve historical evidence below. The older restart instructions describe that review only. Leave historical cleaning, EDA, training, evaluation and promotion for the [joint restart](02-ml-deferred.md). Follow the [master order](README.md#schedule-and-review-points) for observation-only work.
 
 ## Starting points
 
@@ -97,11 +97,22 @@ The Kaggle mapper stores `Offer Price` as `price_band_high` and can reuse it as 
 
 **Recommended owner decision.** Accept the audit and tooling with the evidence gap recorded. Keep public forecasts withheld. Before 2C–2E, collect official verified labels, dated size and upper-band evidence, actual bidding sessions, publication and observation timestamps, stable issue IDs, revisions, and final confirmed subscription values. Record eligible opportunities even if there is no model. The current shortfall is all 60 small or 25 large fitting observations and all 50 independent holdout issues per proposed displayed tier/checkpoint. Actual collection needs are higher under the chronological-window and split rules. Focus first on final subscription. Continue the unresolved 2A exchange-evidence and identity review in parallel with authorized collection. No model was trained and no database backfill was performed.
 
-**Resume here.** Review the Phase 2A samples and 2B export contract, approve the 3A–3B observation milestone, and use these fields as its collection requirements. Keep the observed and synthetic results separate when populating the next review.
+**Historical handoff before PR #3.** Review the Phase 2A samples and 2B export contract, approve the 3A–3B observation milestone, and use these fields as its collection requirements. Keep the observed and synthetic results separate when populating the next review.
+
+### Post-merge review
+
+Reviewed the tree merged in [PR #2](https://github.com/InfPenguin37/ipo-intelligence/pull/2) at `4bf30b2`. Reran the suite with 84 passes. Read-only checks reproduced 746 history rows, 745 legacy opening labels, zero verified labels, 141 operational issues, zero subscription snapshots and zero cutoff-ready rows. The implementation covers audit and export. The remaining 2A verification tasks and 2B real-data checks stay open.
+
+1. **Before relying on live checkpoints**, unify scheduling and research eligibility in 3A. A synthetic schedule with Monday, Wednesday and Thursday sessions reproduced four disagreements between `tracking.in_window` and `feature_availability.session_window`. See the [3A acceptance cases](03-automation.md#checkpoint-parity).
+2. **Before accepting a backfill**, enforce one-to-one reviewed identity mapping. A synthetic pair of distinct source IDs with separate symbols mapped to the same history name and listing day. Both received `accepted` for review. Quarantine all collisions, record both source IDs and require a documented resolution. Cover renamed issuers and overlapping history and operational IDs in the export. Continue official checks for disputed NSE opens, BSE-only evidence and issues around the size boundary.
+3. **Before experiments**, demonstrate one complete observed issue from capture through the Phase 2B exporter. Its default input has no decision or observation records. The collector must supply evidence explicitly. Keep unverified opening prices and ambiguous band inputs excluded.
+4. **Before any model replacement**, isolate candidate training. The current `ipo train` reads history directly and writes to the active model path when a tier qualifies. It bypasses the cutoff audit. In 2C use isolated candidates and vetted checkpoint datasets, and in 2E require explicit promotion. Test that both rejected and partial candidates preserve active artifacts.
 
 ## 2C · Lock the experiment before scoring
 
-- [ ] After the 3B review, reconcile any new observations, freeze the dataset and predeclare a dated development/holdout boundary using counts only. By default reserve the latest 20% of distinct listing dates across tiers and checkpoints. Keep all observations of an IPO together. Leave a future holdout untouched if the available window is too small. Record the policy and hashes before reading holdout performance.
+**Deferred together with 2D and 2E.** The following is a proposal for the joint ML session.
+
+- [ ] After the explicit joint ML restart and agreement on cleaning and EDA, reconcile any new observations, freeze the dataset and predeclare a dated development/holdout boundary using counts only. By default reserve the latest 20% of distinct listing dates across tiers and checkpoints. Keep all observations of an IPO together. Leave a future holdout untouched if the available window is too small. Record the policy and hashes before reading holdout performance.
 - [ ] In development, use expanding time windows and whole listing-date groups. At each simulated forecast include only training labels available before its decision timestamp. Purge overlapping outcomes. Fit preprocessing, feature selection and calibration inside each training window. Freeze seeds and dependency versions.
 - [ ] Start with a trailing median of the last 60 eligible observations, expanding median, existing RidgeCV pipeline and existing q10/q50/q90 boosting. Record which inputs each baseline sees. Compare on identical issues and report missing predictions separately. Include Random Forest as a nonlinear comparison. Check the ₹5,000 crore threshold against a pooled fit and report differences by tier. Give the pooled fit size as an input. Check both tiers independently.
 - [ ] Test feature groups incrementally. Begin with size and upper band, then overall subscriptions, category subscriptions and changes between confirmed checkpoints. Evaluate OFS, published financials, sector, valuation, anchor participation, lagged index returns, volatility and preceding IPO outcomes only with dated source coverage. Drop unavailable groups and log why. Restrict tuning to development and record rejected variants.
@@ -130,7 +141,7 @@ The Kaggle mapper stores `Offer Price` as `price_band_high` and can reuse it as 
 
 Run `python -m pytest -q tests/test_outcomes.py tests/test_ml.py tests/test_tracking.py tests/test_pipeline_cli_app.py` and the shared suite. Add targeted regressions for mismatched venue, reused symbol, duplicate issuer, changed price, missing timestamp, late subscription, overlapping listing date, cutoff leakage, malformed artifact and partial tier promotion. Repeat the frozen experiment twice. Compare split IDs, feature values and metrics within documented tolerance.
 
-Deliver a cohort table, candidate-versus-baseline report, reproducible commands, manifest, withheld/promoted decision per output and outstanding collection needs. Present the recommendation before any active model replacement. Record the owner decision per output, tier and checkpoint. Stop before [3C–3D](03-automation.md), including when all outputs are withheld.
+Deliver a cohort table, candidate-versus-baseline report, reproducible commands, manifest, withheld/promoted decision per output and outstanding collection needs. Present the recommendation before any active model replacement. Record the owner decision per output, tier and checkpoint. Stop before forecast-specific rehearsal. Observation-only 3C–3D has its own approvals.
 
 ## Close the milestone
 
@@ -150,4 +161,4 @@ Stop here for the owner's review. A passing test suite alone does not authorize 
 
 ## Continuation prompt
 
-> Resume Phase 2 only within the milestone authorized in the [roadmap](README.md#schedule-and-review-points). Verify the previous decision and checkout, then continue from the recorded next task. For 2A–2B deliver the audit and collection requirements. For 2C–2E verify the 3B review first and deliver the experiment report and promotion decisions. Update the checklist, record evidence and commit IDs, and stop at the next owner review.
+> Only resume with Joy in an explicitly requested [joint ML session](02-ml-deferred.md). Start with inventory and cleaning decisions. A 3B review alone grants no ML authorization.

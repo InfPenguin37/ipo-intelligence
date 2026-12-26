@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from contextlib import closing
-from datetime import datetime, timezone
 import hashlib
 import json
 import math
@@ -16,21 +15,13 @@ from .calendar import IST
 from .history_audit import FEATURES, history_frame, listing_day, table_columns
 from .history_view import build_view
 from .ml.features import SUB_COLS
-from .tracking import CHECKPOINTS
+from .checkpoints import CHECKPOINTS, available_times, checkpoint_event, decision_digest, documented_times, instant, session_window
 
 CORE = {"issue_size_cr", "price_band_high"}
 SUBSCRIPTIONS = set(SUB_COLS)
 BASES = {**dict.fromkeys(SUB_COLS, "confirmed_subscription"),
          "issue_size_cr": "offer_terms", "price_band_high": "published_upper_band",
          "ofs_share": "offer_terms"}
-
-
-def instant(value):
-    try:
-        stamp = datetime.fromisoformat(value)
-    except (TypeError, ValueError):
-        return None
-    return stamp.astimezone(timezone.utc) if stamp.utcoffset() is not None else None
 
 
 def feature_value(field, value):
@@ -44,41 +35,6 @@ def feature_value(field, value):
     return number if math.isfinite(number) and valid else None
 
 
-def documented_times(record):
-    """An evidence reference identifies the document or captured source revision."""
-    if not all(isinstance(record.get(key), str) and record[key].strip() for key in ("source", "revision")):
-        return None
-    published, observed = (instant(record.get(key)) for key in ("published_at", "observed_at"))
-    return (published, observed) if published and observed and published <= observed else None
-
-
-def session_window(record, cutoff, actual_day):
-    """Use an evidenced issue session list, including holidays and revisions."""
-    times = documented_times(record)
-    bid_open = instant(record.get("bid_open"))
-    raw_closes = record.get("session_closes")
-    closes = [instant(value) for value in raw_closes] if isinstance(raw_closes, list) else []
-    if (not times or times[1] > cutoff or not bid_open or not closes or None in closes
-            or not bid_open < closes[0] or closes != sorted(set(closes))
-            or bid_open.astimezone(IST).date() != closes[0].astimezone(IST).date()
-            or len({close.astimezone(IST).date() for close in closes}) != len(closes)):
-        return False, None
-    if closes[-1].astimezone(IST).date().isoformat() >= actual_day:
-        return False, None
-    if cutoff.astimezone(IST).date().isoformat() >= actual_day:
-        return False, None
-    checkpoint = record["checkpoint"]
-    if checkpoint == "pre_open":
-        return cutoff < bid_open, None
-    if checkpoint == "final_subscription":
-        return cutoff >= closes[-1], closes[-1]
-    index = {"day_1_close": 0, "day_2_close": 1}[checkpoint]
-    if index >= len(closes) - 1:
-        return False, None
-    close = closes[index]
-    return cutoff >= close and cutoff.astimezone(IST).date() == close.astimezone(IST).date(), close
-
-
 def select_features(records, checkpoint, cutoff, close):
     candidates = defaultdict(list)
     exclusions = Counter()
@@ -90,7 +46,11 @@ def select_features(records, checkpoint, cutoff, close):
                 exclusions["invalid_or_unsupported_feature_evidence"] += 1
                 continue
             published, observed = times
-            if observed > cutoff:
+            ingested = instant(record.get("ingested_at")) if "ingested_at" in record else observed
+            if not ingested or ingested < observed:
+                exclusions["invalid_or_unsupported_feature_evidence"] += 1
+                continue
+            if not available_times(record, cutoff, allow_legacy=True):
                 exclusions["feature_arrived_after_cutoff"] += 1
                 continue
             if field in SUBSCRIPTIONS and (
@@ -111,6 +71,10 @@ def select_features(records, checkpoint, cutoff, close):
         features[field] = dict(value=value, published_at=published.isoformat(),
                                observed_at=observed.isoformat(), source=record["source"],
                                revision=record["revision"], basis=record["basis"])
+        if field in SUBSCRIPTIONS:
+            features[field].update(checkpoint=checkpoint, session_close=close.isoformat())
+        if "ingested_at" in record:
+            features[field]["ingested_at"] = record["ingested_at"]
     return features, exclusions
 
 
@@ -118,19 +82,55 @@ def tier_for(size):
     return "unknown" if size is None else "large" if size >= config.LARGE_CUTOFF_CR else "small"
 
 
-def historical_candidates(labels, evidence):
+def valid_frozen_decision(record, owner, checkpoint, cutoff, selected):
+    """Verify both generations of v2 IDs against an independent feature selection."""
+    event = checkpoint_event(record, checkpoint)
+    if (type(record.get("decision_schema_version")) is not int or record["decision_schema_version"] != 2
+            or record.get("issue_id") != owner or record.get("checkpoint") != checkpoint
+            or not event or not available_times(record, cutoff) or not CORE <= selected.keys()
+            or (checkpoint != "pre_open" and not SUBSCRIPTIONS.intersection(selected))
+            or any(not available_times(value, cutoff) for value in selected.values())):
+        return False
+    expected = f"{owner}/{checkpoint}"
+    if "opportunity_event_at" in record:
+        if instant(record["opportunity_event_at"]) != event:
+            return False
+        expected += f"/{event.isoformat(timespec='microseconds')}"
+    try:
+        return (record.get("decision_id") == expected
+                and record.get("decision_digest") == decision_digest(record)
+                and json.dumps(record.get("features"), sort_keys=True, allow_nan=False)
+                == json.dumps(selected, sort_keys=True, allow_nan=False))
+    except (ValueError, TypeError):
+        return False
+
+
+def historical_candidates(labels, evidence, *, resolve=None):
+    def canonical(key):
+        return resolve(key) if resolve and isinstance(key, str) else key
+
     label_by_id = {row["issue_id"]: row for row in labels}
     observations = defaultdict(lambda: defaultdict(list))
     reasons = Counter()
     for record in evidence.get("observations", []):
         field = record.get("feature")
-        if field not in BASES or record.get("issue_id") not in label_by_id:
+        if field not in BASES or canonical(record.get("issue_id")) not in label_by_id:
             reasons["unmapped_observation"] += 1
             continue
-        observations[record["issue_id"]][field].append(record)
+        observations[canonical(record["issue_id"])][field].append(record)
     decisions = defaultdict(list)
+    envelope = evidence.get("schema_version", 1)
     for record in evidence.get("decisions", []):
-        key = (record.get("issue_id"), record.get("checkpoint"))
+        version = record.get("decision_schema_version")
+        legacy = (envelope == 1 and "decision_schema_version" not in record
+                  and not {"decision_digest", "decision_id", "features"} & record.keys())
+        modern = (envelope == 2 and type(version) is int and version == 2
+                  and isinstance(record.get("decision_id"), str) and bool(record["decision_id"])
+                  and isinstance(record.get("features"), dict))
+        if not (legacy or modern):
+            reasons["invalid_decision_contract"] += 1
+            continue
+        key = (canonical(record.get("issue_id")), record.get("checkpoint"))
         if key[0] not in label_by_id or key[1] not in CHECKPOINTS:
             reasons["unmapped_decision"] += 1
             continue
@@ -144,8 +144,18 @@ def historical_candidates(labels, evidence):
             valid, close = session_window(decision, cutoff, label["listing_date"]) if cutoff else (False, None)
             features = {}
             if valid:
-                features, rejected = select_features(observations[issue_id], checkpoint, cutoff, close)
+                inputs = observations[issue_id]
+                if resolve:
+                    # Later mappings identify the label but cannot supply new inputs at the cutoff.
+                    owner = resolve(decision["issue_id"], cutoff)
+                    inputs = {field: [r for r in rows if resolve(r["issue_id"], cutoff) == owner]
+                              for field, rows in inputs.items()}
+                features, rejected = select_features(inputs, checkpoint, cutoff, close)
                 reasons.update(rejected)
+                if decision.get("decision_schema_version") == 2:
+                    valid = valid_frozen_decision(decision, decision["issue_id"], checkpoint, cutoff, features)
+                    if not valid:
+                        reasons["invalid_frozen_decision"] += 1
             size = features.get("issue_size_cr", {}).get("value")
             tier = tier_for(size)
             bucket = coverage[(checkpoint, label["listing_date"], tier)]
@@ -160,9 +170,15 @@ def historical_candidates(labels, evidence):
                           if not valid else "missing_required_features")
                 exclusions.append(dict(issue_id=issue_id, checkpoint=checkpoint, reason=reason))
                 continue
-            bucket["ready_rows"] += 1
-            rows.append(dict(issue_id=issue_id, listing_date=label["listing_date"], checkpoint=checkpoint,
+            verified_ingestion = bool(decision.get("ingested_at")) and all(
+                item.get("ingested_at") for item in features.values())
+            bucket["ready_rows" if verified_ingestion else "legacy_unverified_rows"] += 1
+            rows.append(dict(issue_id=issue_id, decision_issue_id=decision["issue_id"],
+                             outcome_issue_id=label.get("outcome_issue_id", issue_id),
+                             listing_date=label["listing_date"], checkpoint=checkpoint,
                              tier=tier, cutoff_at=cutoff.isoformat(), features=features,
+                             evidence_status=("frozen" if decision.get("decision_schema_version") == 2 else
+                                              "legacy_reconstructed" if verified_ingestion else "legacy_unverified"),
                              schedule={field: decision[field] for field in (
                                  "source", "revision", "published_at", "observed_at",
                                  "bid_open", "session_closes",
@@ -175,9 +191,13 @@ def historical_candidates(labels, evidence):
                               for key, counts in sorted(coverage.items())], dict(reasons)
 
 
-def retrospective_inventory(db):
+def retrospective_inventory(db, *, as_of=None):
     groups = defaultdict(Counter)
     for row in history_frame(db).to_dict("records"):
+        if as_of is not None:
+            verified = instant(row.get("outcome_verified_at"))
+            if not verified or verified > as_of:
+                continue
         day = listing_day(row["listing_date"]) or "unknown"
         tier = tier_for(feature_value("issue_size_cr", row["issue_size_cr"]))
         bucket = groups[(day[:4], tier)]
@@ -187,7 +207,22 @@ def retrospective_inventory(db):
     return [dict(year=key[0], reported_tier=key[1], **counts) for key, counts in sorted(groups.items())]
 
 
-def prospective_inventory(db, labels):
+def prospective_inventory(db, labels, *, as_of=None):
+    if table_columns(db, "artifact_availability_evidence"):
+        from .tracking import evaluate
+
+        result = {}
+        for checkpoint in CHECKPOINTS:
+            report = evaluate(db, checkpoint, as_of=as_of)
+            counts = Counter(
+                "prelisting_with_verified_label" if row["status"] == "verified" else "pending_label"
+                for row in report["records"]
+            )
+            for reason, count in report["exclusions"].items():
+                counts[f"excluded_{reason}"] += count
+            result[checkpoint] = dict(counts)
+        return result
+
     actual_days = {row["issue_id"]: row["listing_date"] for row in labels}
     fields = {"issue_id", "origin", "checkpoint", "forecasted_at", "payload"}
     counts = {checkpoint: Counter() for checkpoint in CHECKPOINTS}
@@ -198,6 +233,8 @@ def prospective_inventory(db, labels):
             if checkpoint not in counts:
                 continue
             at = instant(raw_stamp)
+            if as_of is not None and (not at or at > as_of):
+                continue
             reported_day = listing_day(json.loads(payload).get("listing_date"))
             actual_day = actual_days.get(issue_id)
             day = actual_day or reported_day
@@ -208,24 +245,44 @@ def prospective_inventory(db, labels):
     return {key: dict(count) for key, count in counts.items()}
 
 
-def build_dataset(db, evidence, evidence_digest):
-    if not isinstance(evidence, dict) or evidence.get("schema_version") != 1:
-        raise ValueError("Expected evidence schema version 1")
+def build_dataset(db, evidence, evidence_digest, *, as_of=None):
+    if (not isinstance(evidence, dict) or type(evidence.get("schema_version")) is not int
+            or evidence["schema_version"] not in (1, 2)):
+        raise ValueError("Expected evidence schema version 1 or 2")
     for key in ("decisions", "observations"):
         records = evidence.get(key, [])
         if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
             raise ValueError(f"Evidence {key} must be an array of objects")
-    view = build_view(db)
+    if "as_of" in evidence:
+        evidence_at = instant(evidence["as_of"])
+        if evidence_at is None:
+            raise ValueError("Evidence as_of must be an offset-aware instant")
+        if as_of and evidence_at > as_of:
+            raise ValueError("Evidence export is newer than the requested cutoff")
+        as_of = as_of or evidence_at
+    view = build_view(db, as_of=as_of)
     labels = view["rows"]
-    rows, exclusions, coverage, rejections = historical_candidates(labels, evidence)
+    resolver = None
+    if table_columns(db, "reviewed_source_aliases"):
+        from functools import lru_cache
+        from .operations import canonical_issue
+
+        @lru_cache(maxsize=None)
+        def resolver(key, cutoff=as_of):
+            return canonical_issue(db, key, cutoff)
+
+    rows, exclusions, coverage, rejections = historical_candidates(labels, evidence, resolve=resolver)
+    legacy = [row for row in rows if row["evidence_status"] == "legacy_unverified"]
+    rows = [row for row in rows if row["evidence_status"] != "legacy_unverified"]
     label_bytes = json.dumps(view, sort_keys=True, allow_nan=False).encode()
     return dict(schema_version=1, verified_label_sha256=hashlib.sha256(label_bytes).hexdigest(),
                 feature_evidence_sha256=evidence_digest, large_cutoff_cr=config.LARGE_CUTOFF_CR,
                 verified_label_count=len(labels), label_exclusions=view["exclusions"],
                 timestamp_verified_historical=dict(rows=rows, exclusions=exclusions, coverage=coverage,
                                                    evidence_rejections=rejections),
-                retrospective_reported_values=retrospective_inventory(db),
-                prospective_scheduled_counts=prospective_inventory(db, labels))
+                legacy_unverified_candidates=legacy,
+                retrospective_reported_values=retrospective_inventory(db, as_of=as_of),
+                prospective_scheduled_counts=prospective_inventory(db, labels, as_of=as_of))
 
 
 def main(argv=None):

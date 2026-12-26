@@ -22,7 +22,7 @@ def now():
 def status(issue, instant):
     day = instant.astimezone(IST).date().isoformat()
     state = issue.get("source_status", "")
-    if state in ("withdrawn", "postponed", "listed"):
+    if state in ("withdrawn", "postponed", "suspended", "listed"):
         return state
     start, end = issue.get("opening_date"), issue.get("closing_date")
     if start and start > day:
@@ -50,7 +50,7 @@ def parse_feed(payload):
         payload.get("totalRecords") not in (None, 0, "0") or payload.get("error")
     )):
         raise FetchError("Invalid mainboard schedule response")
-    issues = {}
+    issues = []
     for row in rows:
         if not isinstance(row, dict):
             raise FetchError("Invalid schedule row")
@@ -74,22 +74,21 @@ def parse_feed(payload):
             item[field] = parsed.tz_convert(IST).date().isoformat() if pd.notna(parsed) else None
             if raw and not item[field] and str(raw).lower() not in ("tba", "tbd", "-", "na"):
                 raise FetchError(f"Invalid {field} for {name}")
-        if item["opening_date"] and item["closing_date"] and item["closing_date"] < item["opening_date"]:
-            raise FetchError(f"Reversed bidding dates for {name}")
         item["source_status"] = str(row.get("Status", "")).lower().strip()
         item["exchanges"] = str(row.get("Listing at") or "").upper()
         item["issue_size_cr"] = T.to_num(row.get("Issue Amount (Rs.cr.)"))
         ofs_pct = T.to_num(row.get("Offer for sale as % of Issue Amount"))
-        if ofs_pct is not None and 0 <= ofs_pct <= 100:
+        if ofs_pct is not None:
             item["ofs_share"] = ofs_pct / 100
         prices = T.numbers(str(row.get("Issue Price (Rs.)") or ""))
         if prices:
             item["price_band_low"], item["price_band_high"] = min(prices), max(prices)
         item["source_id"] = url.rstrip("/").split("/")[-1] if url else None
-        issues[identity(item)] = item
+        if item not in issues:
+            issues.append(item)
     if rows and not issues:
         raise FetchError("No mainboard rows in the mainboard feed")
-    return list(issues.values())
+    return issues
 
 
 def identity(item):

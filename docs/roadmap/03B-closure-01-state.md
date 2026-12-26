@@ -1,0 +1,11 @@
+# C01–C05 · Authoritative state
+
+C01. Define one explicit offset-aware UTC cutoff per operation and IST business dates. Distinguish publication, observation, ingestion, effective, accepted and audit timestamps. Evidence accepted after T cannot determine what was known at T. Treat identity, calendar authority, lifecycle, visibility, collection and settlement as independent dimensions. Plans and reports consume one dated state. Preserve immutable source evidence and emit stable reason codes.
+
+C02. Carry all materially different provider observations through parsing and cross-year aggregation. Record refresh scope, completeness, response time, original source identity and parsed fields. Equivalent duplicates share an accepted state and keep retrieval provenance. Reverse row and year order in regressions. Test equivalent offsets, malformed inputs, legitimate empty responses, adjacent-year failures, HTML cold starts and reused fetchers. Names-only fallback is provisional.
+
+C03. Apply the [owner decisions](03B-owner-decisions.md) to source IDs, aliases and names. Use stable offer keys. Keep legacy mappings readable and preserve separate same-name offerings. Accept changes to an identified offer automatically. Test changes of identity attributes, alternating provider keys, repeated receipts, equal-time ordering, historical alias links, cycles and rollback. No adjudication queue. Preserve network destination safeguards.
+
+C04. Preserve dated legacy baselines before mutable updates. Keep original rows and distinguish unknown historical timing from observed facts. Apply each supplied field from full and partial feeds. Separate visibility from fact updates. A changed listing date takes effect automatically. Exercise amendments, equivalent refreshes, missing fields and complete empty feeds. Preserve cutoff results for retained evidence. Do not promise arbitrary historical live snapshots.
+
+C05. Share state across CLI, runner, dry run, direct fetch, UI and research. Display latest facts and identify carried fields. Use stable selector IDs for duplicate names. Preserve offline entry. Keep requests outside write transactions. Associate replies with the requested offer and observation time, without transferring a reply to another IPO.

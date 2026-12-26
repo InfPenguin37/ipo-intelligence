@@ -80,5 +80,26 @@ def test_inventory_separates_unverified_history_and_manual_predictions():
         report = build_dataset(db, {"schema_version": 1}, "digest")
     assert report["verified_label_count"] == 0
     assert report["retrospective_reported_values"][0]["reported_price_band_high"] == 1
-    assert report["prospective_scheduled_counts"]["final_subscription"] == {"pending_label": 1}
+    assert report["prospective_scheduled_counts"]["final_subscription"] == {"excluded_missing_decision_digest": 1}
     assert report["timestamp_verified_historical"]["rows"] == []
+
+
+def test_legacy_inventory_excludes_later_records_at_explicit_cutoff():
+    from datetime import datetime, timezone
+
+    at = datetime(2026, 4, 9, 12, tzinfo=timezone.utc)
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.executescript(SCHEMA)
+        db.execute("DROP TABLE artifact_availability_evidence")
+        db.execute("CREATE TABLE history (name, listing_date, price_band_high, outcome_verified_at)")
+        db.execute("INSERT INTO history VALUES ('Old', '2024-01-01', 98, '2024-01-01T13:00:00Z')")
+        def report():
+            return build_dataset(db, {"schema_version": 1}, "fixture", as_of=at)
+
+        before = report()
+        assert before["retrospective_reported_values"][0]["rows"] == 1
+        db.execute("INSERT INTO history VALUES ('Later', '2026-04-10', 100, '2026-04-10T13:00:00Z')")
+        db.execute("INSERT INTO predictions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (
+            "later", "test:1", "scheduled", "2026-04-09T08:00:01-04:00", "final_subscription",
+            "v1", "fixture", "small", '{"listing_date":"2026-04-10"}'))
+        assert report() == before

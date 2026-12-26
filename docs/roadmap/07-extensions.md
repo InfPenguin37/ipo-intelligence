@@ -1,5 +1,7 @@
 # Phase 7 · Optional extensions
 
+**Parked.** No extensions, including long-term holdings, are in the observation roadmap. Require a separate named request after Phase 6. The [ML pause](02-ml-deferred.md) still applies.
+
 **Parked.** Read the [working agreement](README.md#working-agreement) and Phase 6 review. This file is a menu. Obtain the owner's choice of one experiment before implementing anything. Long-term holding analysis remains explicitly deferred. The default is to keep operating the mainboard listing-gain product.
 
 ## 7A · Select a small, measurable experiment

@@ -1,10 +1,14 @@
 # Phase 3 · Automated collection and outcome tracking
 
-Read the [working agreement](README.md#working-agreement) and [current job guide](../FORECAST_HISTORY.md). Start 3A–3B after the [2A–2B data review](02-data-and-ml.md). Resume 3C–3D only after the 2C–2E review. Demonstrate a repeatable unattended local cycle and a scheduler interface portable to Phase 4.
+Apply the [final collection decisions](03B-owner-decisions.md) throughout. The original 3A–3B notes are background wherever superseded.
+
+Follow the [master order](README.md#schedule-and-review-points). Complete [structural closure](03B-closure.md) and its [acceptance register](03B-acceptance.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
+
+Use the [continuity log](03-continuity.md) for implementation status, commands and remaining evidence.
 
 ## 3A · Trace and define the job schedule
 
-Start in `src/ipo_intel/operations.py`, `calendar.py`, `tracking.py`, `cli.py`, `config.py` and `fetchers/`. Reuse the five existing refresh, prediction and evaluation commands. Keep the two confirmation CSV routes and `migrate-ledger`. Treat the following as IST operating rules.
+Start in `src/ipo_intel/operations.py`, `calendar.py`, `tracking.py`, `cli.py`, `config.py` and `fetchers/`. Preserve existing commands. Keep prediction, retraining and forecast evaluation jobs outside the observation schedule. Keep the two confirmation CSV routes and `migrate-ledger`. Treat the following as IST operating rules.
 
 | Job | Due rule | Completion evidence |
 | --- | --- | --- |
@@ -12,41 +16,60 @@ Start in `src/ipo_intel/operations.py`, `calendar.py`, `tracking.py`, `cli.py`, 
 | Financials | On discovery, then if incomplete or source revised before listing | Dated version with source and changed fields |
 | Subscriptions | Once per 30-minute window on actual bidding sessions | Observed values and source time |
 | Market indicators | Daily after publication on applicable trading days | Dated close and source availability for approved features |
-| Retraining review | When new verified observations reach the trigger recorded in 2E | Candidate evaluation request and decision log |
+| Retraining review | Deferred to the joint ML workstream | No scheduled job |
 | Checkpoint | Before opening or upon confirmed applicable bid-day close | Forecast ID or reason skipped |
 | Outcomes | On actual listing date after opening evidence is published, then retry pending | Sourced final price and benchmark open |
 | Performance | When a prediction, opportunity or relevant outcome changes | Consistent revision and cohort counts |
 
-- [ ] Build a deterministic due-job function with an injectable clock. Use actual exchange holidays, special sessions, revised bidding dates, shortened issues, suspensions, withdrawals and postponements. Keep monitoring hours configurable. A clock alone cannot establish close or final subscription.
-- [ ] Expose a one-shot dry run listing due, skipped and overdue work and reasons. Use the same planner for a scheduler and operator reruns. Persist success and retry state independently of the UI. Document the host-awake and network requirements of local scheduling.
+- [x] Build a deterministic due-job function with an injectable clock. Use documented issue sessions for holiday gaps, special sessions and revisions. Untimed calendar dates support raw observation only. A clock alone cannot establish close or final subscription.
+- [x] Expose a one-shot dry run listing due, skipped and overdue work and reasons. Use the same planner for a scheduler and operator reruns. Persist successes and attempts independently of the UI.
+
+### Checkpoint parity
+
+First reproduce the [post-merge findings](02-data-and-ml.md#post-merge-review). Use the synthetic schedule in `tests/test_feature_availability.py` with sessions on April 6, 8 and 9, 2026, a 10:00 IST open, 17:00 IST closes and April 10 listing. Require equal decisions in the CLI, scheduled writer and research export.
+
+| IST decision | Current operational / research result | Required behavior |
+| --- | --- | --- |
+| April 6, 08:30 | Reject / allow | Allow pre-open with dated terms |
+| April 6, 10:30 | Allow / reject | Reject day-one close until confirmed after the session |
+| April 8, 17:30 | Reject / allow | Accept day-two close with timely confirmation |
+| April 9, 11:30 | Allow / reject | Reject final subscription before the actual close |
+
+Use one evidenced session rule for all paths, including manual confirmations. If session evidence is missing, continue raw collection and mark the checkpoint unresolved. Retain accurate publication, observation and ingestion times.
 
 ## 3B · Validate sources and preserve observations
 
+- [x] Connect stored observations to the Phase 2B evidence format. A complete synthetic issue produces one final-subscription candidate. A late correction leaves earlier inputs unchanged. Replays preserve the original decision and issue ID. See the continuity log for the live evidence gap.
+
 - [ ] Inventory source URLs, supplied fields, units, publication lag, access and redistribution terms. Verify one legitimate live sample per enabled path if allowed. Keep sanitized fixtures for offline tests. Disable unproven fallbacks. An HTML challenge or a changed schema is a failed refresh.
 - [ ] Keep one stable issue ID through name changes, revised dates and calendar expiry. Preserve inactive and closed issues awaiting outcomes. Retain the last successful schedule on outage and partial refresh, and show its true age. Ensure legitimate empty schedules clear current items without losing prior records.
-- [ ] Separate subscription retrieval from expensive financial parsing where the source permits. Deduplicate network requests, preserve immutable data vintages, and retain distinct observed, published and ingested times. Never turn missing categories into zeros. Detect retractions and decreasing counts as review events.
+- [ ] Separate subscription retrieval from expensive financial parsing where the source permits. Deduplicate network requests, preserve immutable data vintages, and retain distinct observed, published and ingested times. Never turn missing categories into zeros. Apply decreases directly. Retain the live state and selected milestones only for new subscription readings.
 - [ ] Confirm checkpoints only from explicitly labeled source snapshots or sourced operator input. Preserve the original checkpoint and record revisions separately. Require terms, model and inputs available at prediction time. A missing compatible model records a skipped opportunity while collection continues. Track total eligible issues even when a job never ran.
-- [ ] Validate an official exchange or authorized feed for both actual open and final issue price. Match stable identifiers and actual listing date. Check the benchmark rules in `outcomes.py`. Resolve disagreements through a review queue. Missing NSE for a dual issue remains pending. Retain manual CSV verification if automated evidence is insufficient and mark that route as operator-assisted.
+- [ ] Validate an official exchange or authorized feed for both actual open and final issue price. Match stable identifiers and actual listing date. Check the benchmark rules in `outcomes.py`. Apply the latest received value for each benchmark field automatically. Missing NSE for a dual issue remains pending. Retain manual CSV verification if automated evidence is insufficient and mark that route as operator-assisted.
 
-- [ ] Produce a daily quality report per source and field. Count expected issues, received observations, missing categories, stale values, rejected matches and last successful retrieval. Derive eligible issues independently of forecast attempts. Preserve the denominator even if model availability is zero.
+- [ ] Produce a daily quality report per source and field. Report actual attempts, successes, missing categories, carried fields and source errors. Derive eligible issues independently of forecast attempts. Preserve the denominator even if model availability is zero.
 - [ ] Provide a local observation-only runner with idempotent window keys. Exercise calendar, financials, permitted market observations and subscriptions against isolated storage. A missing model must allow all observation jobs to run. Keep unattended production activation in 3C.
 
 ## Stop after 3B
 
-Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test_tracking.py` and shared checks. Demonstrate two runs in one window, the next window, a missed window and an outage. Show that disabling the runner stops future work and earlier observations remain available. Hand off example records, field coverage, source restrictions, cutoff rules and any missing live evidence. Complete a review below. Stop before [2C–2E](02-data-and-ml.md).
+Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test_tracking.py` and shared checks. Demonstrate two runs in one window, the next window, a missed window and an outage. Show that disabling the runner stops future work and earlier observations remain available. Hand off example records, field coverage, source restrictions, cutoff rules and any missing live evidence. Complete [the acceptance register](03B-acceptance.md) before requesting acceptance. Stop before 3C.
 
 ## 3C · Make retries safe
 
 - [ ] Use a unique issue/job/window key, short transaction or lease, bounded network timeouts, rate limits, retry backoff and recovery after a crashed worker. Avoid transactions held across network calls. Reject stale responses that would overwrite newer data. Keep jobs resumable after partial batch failures.
 - [ ] Distinguish successful empty, partial, source unavailable, rate limited, invalid, stale, pending, disabled and terminal states in structured output. Record job ID, attempt number, source, duration, rows changed and next retry. Redact messages. Make failure visible to the scheduler through exit status.
-- [ ] Compute a revision from all contributing records for each evaluation. Confirm corrected outcomes update scores, while page views and unrelated changes do not rerun evaluation. Preserve prior evidence. Document coverage denominators for missed jobs and model unavailability.
-- [ ] Prepare a local schedule example and an explicit disable procedure. Keep actual job activation subject to owner approval. Plan catch-up on restart for observable data only. Never create an earlier forecast from later snapshots.
+- [ ] Compute a revision from all contributing records for each evaluation. Confirm corrected outcomes update scores, while page views and unrelated changes do not rerun evaluation. Preserve prior evidence. Keep model availability separate from actual retrieval history.
+- [ ] Prepare a local schedule example and an explicit disable procedure. Keep actual job activation subject to owner approval. On restart resume current work only. Never create an earlier forecast from later snapshots.
+
+## Stop after 3C
+
+Demonstrate observation-only defaults, safety during retries, recovery, status output and the disable switch. Record measured timings, failures and remaining interventions. No unattended activation without separate approval. Request owner acceptance and specific authorization for 3D.
 
 ## 3D · Acceptance rehearsal
 
-Use a temporary database and deterministic fake clock. Replay discovery → pre-open → two confirmed bidding days → final subscription → listing → correction. Run with a compatible synthetic model and again without a model. Assert one scheduled row per issue/checkpoint/artifact, immutable payloads, recomputed actuals and zero duplicate side effects. Show a source outage on one issue leaves other issues processing.
+Use a temporary database and deterministic fake clock. Replay discovery → pre-open → two confirmed bidding days → final subscription → listing → correction. Run without inference. Assert one immutable decision per applicable issue and checkpoint, no generated predictions, recomputed actuals and no duplicate side effects. Reserve the model-enabled replay and per-artifact uniqueness rehearsal for the joint workstream after 2E. Show a source outage on one issue leaves other issues processing.
 
-Require an accepted 2E decision for each served output. Keep observation-only operation available. Test overlapping runners, restart after snapshot write, rate limits, holiday between day one and day two, year boundary, delayed listing, suspended issue, missing venue and true zero returns. Run targeted calendar, parser, tracking and UI tests, then the full suite. For live observations record the time range and gaps. Label a simulated overnight cycle as a simulation.
+Keep all forecasts withheld. A forecast-enabled deployment later needs an accepted 2E decision for each output. Test overlapping runners, restart after snapshot write, rate limits, holiday between day one and day two, year boundary, delayed listing, suspended issue, missing venue and true zero returns. Run targeted calendar, parser, tracking and UI tests, then the full suite. For live observations record the time range and gaps. Label a simulated overnight cycle as a simulation.
 
 Require one complete real mainboard lifecycle from discovery before opening through applicable bid-day observations to verified settlement. Include audit timestamps and skipped forecast reasons. Record operator interventions and distinguish assisted settlement from unattended verification. Until a real cycle completes, report live validation as pending. Never use synthetic data to close that item.
 
@@ -70,4 +93,4 @@ Stop here for the owner's review. A passing test suite alone does not authorize 
 
 ## Continuation prompt
 
-> Resume Phase 3 only within the milestone authorized in the [roadmap](README.md#schedule-and-review-points). Verify the previous decision and checkout, then continue from the recorded next task. For 3A–3B collect observations even with no model. For 3C–3D check the 2E decisions and report live and simulated evidence separately. Update the checklist, record evidence and commit IDs, and stop at the next owner review.
+> Use the [master order](README.md#schedule-and-review-points). For 3B follow [structural closure](03B-closure.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.

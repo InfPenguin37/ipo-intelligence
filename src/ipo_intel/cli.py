@@ -3,15 +3,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import subprocess
 import sys
 import time
 from pathlib import Path
+from datetime import date
 
 import pandas as pd
 
 from . import calendar, config, pipeline, report, tracking
-from .operations import refresh_calendar, refresh_details
+from .collection_evidence import EvidenceBatchError, export_evidence, import_evidence, validate_correction
+from .checkpoints import instant
+from .observation_jobs import coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report, reconcile_expectations
+from .operations import calendar_review, identity_review, refresh_calendar, refresh_details
 from .outcomes import verified_history
 from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
 from .fetchers.tables import read_tables
@@ -135,13 +140,31 @@ def _cmd_local(a):
         if a.cmd == "refresh-calendar":
             result = refresh_calendar(db, force=a.force)
             if result["state"] in ("live", "cached", "partial") and not a.skip_details:
-                result["financials"] = refresh_details(db)
+                result["financials"] = refresh_details(db, force=a.force)
         elif a.cmd == "refresh-subscriptions":
+            validate_correction(a.correct, a.reason)
+            if a.correct and not a.confirm:
+                raise ValueError("--correct requires --confirm")
             if a.confirm:
                 rows = pd.read_csv(a.confirm, dtype=str, keep_default_na=False).to_dict("records")
-                result = {"confirmed": sum(tracking.confirm_subscription(db, row, calendar.now()) for row in rows)}
+                results = tracking.confirm_subscriptions(
+                    db, rows, calendar.now(), correct=a.correct, reason=a.reason,
+                    reconcile=reconcile_expectations,
+                )
+                result = {"confirmed": sum(row["accepted"] for row in results), "rows": results}
             else:
-                result = refresh_details(db, subscriptions=True)
+                jobs = plan_jobs(db, calendar.now())
+                keys = {row["issue_id"] for row in jobs
+                        if row["job"] == "subscriptions" and row["status"] in ("due", "overdue")}
+                result = refresh_details(db, subscriptions=True, issue_ids=keys)
+        elif a.cmd == "import-observation-evidence":
+            at = calendar.now()
+            result = import_evidence(
+                db, json.loads(a.path.read_text()), at, correct=a.correct, reason=a.reason,
+                reconcile=reconcile_expectations, report=True,
+            )
+        elif a.cmd == "observe":
+            result = observe_once(db)
         elif a.cmd == "refresh-outcomes":
             path = a.path or config.DATA / "verified_opens.csv"
             result = tracking.import_outcomes(db, path, a.correct)
@@ -149,20 +172,68 @@ def _cmd_local(a):
             result = tracking.record_predictions(db, a.checkpoint)
         elif a.cmd == "migrate-ledger":
             result = {"imported": tracking.migrate_ledger(db, a.path or config.FORECAST_LEDGER_PATH)}
-        else:
+        print(json.dumps(result, indent=2, default=str))
+        return 0
+    except EvidenceBatchError as exc:
+        print(json.dumps(exc.report(), indent=2))
+        return 1
+    except (OSError, ValueError, KeyError, FetchError, sqlite3.Error) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+
+
+def _cmd_observation_read(a):
+    db = None
+    try:
+        store = Store.read_snapshot(config.DB_PATH)
+        db = store.con
+        if a.cmd == "identity-review":
+            at = instant(a.as_of) if a.as_of else calendar.now()
+            if at is None:
+                raise ValueError("--as-of requires an offset-aware timestamp")
+            rows = [row for row in identity_review(db, at)
+                    if (not a.status or row["status"] == a.status)
+                    and (not a.issue or row["issue_id"] == a.issue)]
+            print(json.dumps(rows, indent=2, sort_keys=True))
+        elif a.cmd == "calendar-review":
+            at = instant(a.as_of) if a.as_of else calendar.now()
+            if at is None:
+                raise ValueError("--as-of requires an offset-aware timestamp")
+            print(json.dumps(calendar_review(db, at), indent=2))
+        elif a.cmd == "evaluate-predictions":
             result = tracking.evaluate(db, a.checkpoint, a.artifact, a.tier, a.start, a.end)
             history = store.load_history()
             result["history_audit"] = {
                 "rows": len(history), "legacy_open_labels": int(history.listing_open_gain_pct.notna().sum()),
                 "verified": len(verified_history(history)),
             }
-        print(json.dumps(result, indent=2, default=str))
+            print(json.dumps(result, indent=2, default=str))
+        elif a.cmd == "export-observation-evidence":
+            with a.path.open("x", encoding="utf-8") as output:
+                json.dump(export_evidence(db), output, indent=2, sort_keys=True)
+                output.write("\n")
+        elif a.cmd == "observation-quality":
+            if a.start and a.end and a.start > a.end:
+                raise ValueError("--start must be on or before --end")
+            at = instant(a.as_of) if a.as_of else calendar.now()
+            if at is None:
+                raise ValueError("--as-of requires an offset-aware timestamp")
+            report = coverage_report(db, at, a.start, a.end, date_basis=a.date_basis)
+            report["quality"] = daily_source_quality(db, a.start, a.end, at=at)
+            print(json.dumps(report, indent=2, sort_keys=True))
+        else:
+            at = calendar.now()
+            plan = plan_jobs(db, at)
+            print(json.dumps(dict(plan=plan, quality=quality_report(db, plan, at)), indent=2))
         return 0
-    except (OSError, ValueError, KeyError, FetchError) as exc:
+    except (OSError, ValueError, sqlite3.Error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
-        db.close()
+        if db is not None:
+            db.close()
 
 
 def main(argv=None) -> int:
@@ -211,10 +282,38 @@ def main(argv=None) -> int:
 
     sub.add_parser("app", help="launch the web UI").set_defaults(fn=_cmd_app)
 
+    observations = sub.add_parser("observe", help="run a single local observation cycle")
+    observations.add_argument("--dry-run", action="store_true", help="show due work without writes or network")
+    observations.set_defaults(fn=lambda a: _cmd_observation_read(a) if a.dry_run else _cmd_local(a))
+    identity_cases = sub.add_parser("identity-review")
+    identity_cases.add_argument("--as-of")
+    identity_cases.add_argument("--status", choices=["pending", "resolved"])
+    identity_cases.add_argument("--issue")
+    identity_cases.set_defaults(fn=_cmd_observation_read)
+    calendar_cases = sub.add_parser("calendar-review")
+    calendar_cases.add_argument("--as-of")
+    calendar_cases.set_defaults(fn=_cmd_observation_read)
+    quality = sub.add_parser("observation-quality", help="report actual retrieval activity and forecast evidence without writes")
+    quality.add_argument("--start", type=date.fromisoformat)
+    quality.add_argument("--end", type=date.fromisoformat)
+    quality.add_argument("--date-basis", choices=["opportunity", "activity"], default="opportunity")
+    quality.add_argument("--as-of")
+    quality.set_defaults(fn=_cmd_observation_read)
+    evidence_import = sub.add_parser("import-observation-evidence", help="append dated source evidence")
+    evidence_import.add_argument("path", type=Path)
+    evidence_import.add_argument("--correct", action="store_true")
+    evidence_import.add_argument("--reason")
+    evidence_import.set_defaults(fn=_cmd_local)
+    evidence_export = sub.add_parser("export-observation-evidence", help="export Phase 2B input JSON")
+    evidence_export.add_argument("path", type=Path)
+    evidence_export.set_defaults(fn=_cmd_observation_read)
+
     schedule = sub.add_parser("refresh-calendar", help="refresh the local mainboard calendar")
     schedule.add_argument("--force", action="store_true")
     schedule.add_argument("--skip-details", action="store_true")
     subscriptions = sub.add_parser("refresh-subscriptions", help="record a bidding snapshot")
+    subscriptions.add_argument("--correct", action="store_true")
+    subscriptions.add_argument("--reason")
     subscriptions.add_argument("--confirm", type=Path, help="CSV of sourced checkpoint confirmations")
     outcomes = sub.add_parser("refresh-outcomes", help="ingest verified opening prices")
     outcomes.add_argument("path", type=Path, nargs="?")
@@ -229,7 +328,8 @@ def main(argv=None) -> int:
     evaluation.add_argument("--artifact")
     evaluation.add_argument("--start", help="first listing date (YYYY-MM-DD)")
     evaluation.add_argument("--end", help="last listing date (YYYY-MM-DD)")
-    for command in (schedule, subscriptions, outcomes, migration, predictions, evaluation):
+    evaluation.set_defaults(fn=_cmd_observation_read)
+    for command in (schedule, subscriptions, outcomes, migration, predictions):
         command.set_defaults(fn=_cmd_local)
 
     args = p.parse_args(argv)

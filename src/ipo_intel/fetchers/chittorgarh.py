@@ -242,6 +242,9 @@ def parse_financials(tables: list[pd.DataFrame]) -> dict:
             out["quarterly_pat_loss_narrowing_pct"] = (1 - abs(latest) / abs(prior)) * 100
 
     for name, values in (
+        ("latest_total_income_cr", annual_income),
+        ("latest_annual_pat_cr", annual_pat),
+        ("latest_annual_ebitda_cr", annual_ebitda),
         ("latest_total_borrowings_cr", borrowings),
         ("latest_net_worth_cr", net_worth),
     ):
@@ -423,6 +426,7 @@ class ChittorgarhFetcher(Fetcher):
 
     def __init__(self, http: PoliteSession | None = None):
         self.http = http or PoliteSession()
+        self._detail_cache = {}
 
     def fetch_active_ipo_names(self) -> list[str]:
         html = self.http.get(config.URLS["ipo_list"])
@@ -435,11 +439,13 @@ class ChittorgarhFetcher(Fetcher):
         return names
 
     def fetch_active_ipo_schedule(self) -> list[dict]:
-        from ..calendar import IST, active, identity, now, parse_feed
+        from ..calendar import IST, active, now, parse_feed
 
         instant = now()
         today = instant.astimezone(IST).date()
-        issues = {}
+        issues = []
+        self.calendar_rows = []
+        self.calendar_sources = []
         self.calendar_source = "Chittorgarh JSON"
         self.calendar_warning = None
         years = [today.year]
@@ -452,15 +458,24 @@ class ChittorgarhFetcher(Fetcher):
             try:
                 rows = parse_feed(self.http.get(url, as_json=True))
             except FetchError as error:
+                self.calendar_sources.append((str(year), now(), "failed", str(error), []))
                 if year != today.year:
                     self.calendar_warning = str(error)
                     continue
                 self.calendar_source = "Chittorgarh HTML"
                 self.calendar_warning = str(error)
-                return parse_active_ipo_schedule({}, self.fetch_active_ipo_names())
+                try:
+                    self.calendar_rows = parse_active_ipo_schedule({}, self.fetch_active_ipo_names())
+                except FetchError as fallback_error:
+                    self.calendar_sources.append(("html", now(), "failed", str(fallback_error), []))
+                    raise
+                self.calendar_sources.append(("html", now(), "partial", str(error), self.calendar_rows))
+                return self.calendar_rows
+            self.calendar_sources.append((str(year), now(), "complete", "", rows))
             for row in rows:
-                issues.setdefault(identity(row), row)
-        self.calendar_rows = list(issues.values())
+                if row not in issues:
+                    issues.append(row)
+        self.calendar_rows = issues
         return active(self.calendar_rows, instant)
 
     def _page(self, ipo_name: str) -> str:
@@ -472,23 +487,60 @@ class ChittorgarhFetcher(Fetcher):
             href = "https://www.chittorgarh.com" + href
         return self.http.get(href)
 
-    def fetch(self, ipo_name: str, url: str | None = None) -> dict:
+    def fetch(self, ipo_name: str, url: str | None = None, *, include_subscriptions=True) -> dict:
         from ..calendar import detail_url
 
         if url and not detail_url(url):
             raise FetchError("Invalid IPO detail URL")
         html = self.http.get(detail_url(url)) if url else self._page(ipo_name)
+        if url and not include_subscriptions:
+            self._detail_cache[detail_url(url)] = html
         tables = T.read_tables(html)
         out = parse_details(tables)
         out.update(parse_financials(tables))
         out.update(parse_issue_objects(tables))
         out.update(parse_valuation(tables))
-        subscription_url = find_subscription_url(html, ipo_name)
-        subscription_tables = T.read_tables(self.http.get(subscription_url)) if subscription_url else tables
-        out.update(parse_subscription(subscription_tables))
+        if include_subscriptions:
+            subscription_url = find_subscription_url(html, ipo_name)
+            subscription_tables = T.read_tables(self.http.get(subscription_url)) if subscription_url else tables
+            out.update(parse_subscription(subscription_tables))
         if not out:
             raise FetchError("page fetched but no known fields could be parsed; try `ipo probe`")
         return out
+
+    def clear_detail_cache(self):
+        self._detail_cache.clear()
+
+    def fetch_financials(self, ipo_name: str, url: str) -> dict:
+        from ..calendar import detail_url
+
+        fields = self.fetch(ipo_name, url, include_subscriptions=False)
+        html = self._detail_cache.get(detail_url(url))
+        if html:
+            tables = T.read_tables(html)
+            periods = {}
+            for field, label in (
+                ("latest_total_income_cr", r"^(?:total income|revenue)$"),
+                ("latest_annual_pat_cr", r"^(?:profit after tax|net profit|pat)$"),
+                ("latest_net_worth_cr", r"^net worth$"),
+            ):
+                candidates = _dated_values(tables, label)
+                dates = [period for period in candidates if field.endswith("worth_cr") or period.month == 3]
+                if dates and field in fields:
+                    periods[field] = max(dates).isoformat()
+            if periods:
+                fields.update(financial_periods=periods, financial_units="INR crore")
+        return fields
+
+    def fetch_subscriptions(self, ipo_name: str, url: str) -> dict:
+        from ..calendar import detail_url
+
+        validated = detail_url(url)
+        if not validated:
+            raise FetchError("Invalid IPO detail URL")
+        html = self._detail_cache.pop(validated, None) or self.http.get(validated)
+        link = find_subscription_url(html, ipo_name)
+        return parse_subscription(T.read_tables(self.http.get(link) if link else html))
 
     def collect_history(
         self, store, limit: int | None = None, from_year: int = 2004, progress=print

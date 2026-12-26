@@ -1,0 +1,44 @@
+-- Original store and operations schemas from 8d30ecb.
+CREATE TABLE IF NOT EXISTS snapshots (ipo TEXT, ts TEXT, payload TEXT);
+CREATE TABLE IF NOT EXISTS history (
+  name TEXT PRIMARY KEY, listing_date TEXT, issue_size_cr REAL, price_band_high REAL, ofs_share REAL,
+  sub_overall REAL, sub_qib REAL, sub_nii REAL, sub_retail REAL, listing_gain_pct REAL,
+  listing_open_price REAL, listing_close_price REAL, listing_open_gain_pct REAL,
+  listing_close_gain_pct REAL, listing_gain_basis TEXT, day1_close_pct REAL, source TEXT
+);
+CREATE TABLE IF NOT EXISTS ipos (
+    id TEXT PRIMARY KEY, data TEXT NOT NULL, observed_at TEXT NOT NULL, active INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS refresh_log (
+    id INTEGER PRIMARY KEY, job TEXT, issue_id TEXT, attempted_at TEXT, source TEXT,
+    success INTEGER, message TEXT
+);
+CREATE INDEX IF NOT EXISTS refresh_by_job ON refresh_log(job, issue_id, id);
+CREATE TABLE IF NOT EXISTS financial_snapshots (
+    issue_id TEXT REFERENCES ipos(id), observed_at TEXT, source TEXT, data TEXT,
+    PRIMARY KEY(issue_id, observed_at)
+);
+CREATE TABLE IF NOT EXISTS subscription_snapshots (
+    issue_id TEXT REFERENCES ipos(id), window TEXT, observed_at TEXT, source TEXT,
+    data TEXT, confirmation TEXT, PRIMARY KEY(issue_id, window)
+);
+CREATE TABLE IF NOT EXISTS predictions (
+    forecast_id TEXT PRIMARY KEY, issue_id TEXT REFERENCES ipos(id), origin TEXT NOT NULL,
+    forecasted_at TEXT, checkpoint TEXT, model_version TEXT, artifact_id TEXT,
+    tier TEXT, payload TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS official_checkpoint
+    ON predictions(issue_id, checkpoint, artifact_id) WHERE origin='scheduled';
+CREATE TRIGGER IF NOT EXISTS protect_predictions BEFORE UPDATE ON predictions
+BEGIN SELECT RAISE(ABORT, 'Forecast evidence is immutable'); END;
+CREATE TABLE IF NOT EXISTS forecast_opportunities (
+    issue_id TEXT, checkpoint TEXT, artifact_id TEXT, tier TEXT, listing_date TEXT,
+    PRIMARY KEY(issue_id, checkpoint, artifact_id)
+);
+CREATE TABLE IF NOT EXISTS listing_outcomes (
+    revision INTEGER PRIMARY KEY, issue_id TEXT REFERENCES ipos(id), verified_at TEXT,
+    listing_date TEXT, source TEXT, evidence TEXT, listing_open_exchange TEXT,
+    final_issue_price REAL, listing_open_price REAL, listing_open_gain_rupees REAL,
+    listing_open_gain_pct REAL
+);
+CREATE INDEX IF NOT EXISTS latest_outcome ON listing_outcomes(issue_id, revision);
