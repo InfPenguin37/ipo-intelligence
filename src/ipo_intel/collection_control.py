@@ -36,6 +36,14 @@ def reservation_status(db, job, issue_id, window, at, *, force=False, source=Non
     blocked = db.execute("SELECT blocked_until FROM collection_source_limits WHERE host=?", (host,)).fetchone()
     if blocked and blocked[0] and blocked[0] > utc(at):
         return "source_cooldown", blocked[0]
+    if issue_id:
+        from .operations import canonical_issue
+        for alias, expiry in db.execute(
+            "SELECT issue_id,expires_at FROM collection_jobs WHERE job=? AND issue_id<>? "
+            "AND state='running' AND expires_at>?", (job, issue_id, utc(at))
+        ):
+            if canonical_issue(db, alias, at) == issue_id:
+                return "busy", expiry
     if not row:
         return None, None
     prior, state, expiry, attempts, retry = row

@@ -816,10 +816,10 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                 instant = calendar.now()
                 due = calendar_refresh_deadline(instant)
             last, state, error = status()
-            ready, _, _ = collection_state(db, "calendar", "", instant, due,
+            ready, reason, _ = collection_state(db, "calendar", "", instant, due,
                                            [(due, due + timedelta(days=1))],
                                            config.URLS["ipo_schedule"], force=force)
-            if ready == "due":
+            if ready == "due" or reason.startswith("Collection reservation:"):
                 claim = Reservation(db, "calendar", "", due, instant, force=force, events=events, source=config.URLS["ipo_schedule"])
     else:
         last, _, error = status()
@@ -1166,9 +1166,14 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
     results = {}
     initial = instant or calendar.now()
     keys = issue_ids if issue_ids is not None else {row["issue_id"] for row in issues(db, initial)}
-    for key in sorted(keys):
+    visited = set()
+    for candidate in sorted(keys):
         with write_transaction(db):
             at = instant or calendar.now()
+            key = canonical_issue(db, candidate, at)
+            if key in visited:
+                continue
+            visited.add(key)
             item = tracked_issue(db, key, at)
             if not item or item["issue_id"] != key:
                 continue
@@ -1177,8 +1182,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                 continue
             since, allowed = window
             url = item["detail_url"]
-            ready, _, _ = collection_state(db, job, key, at, since, allowed, url, force=force)
-            if ready != "due":
+            ready, reason, _ = collection_state(db, job, key, at, since, allowed, url, force=force)
+            if ready != "due" and not reason.startswith("Collection reservation:"):
                 continue
             claim = Reservation(db, job, key, since or at, at, force=force, events=events, source=url,
                                 context=collection_context(job, url, allowed))

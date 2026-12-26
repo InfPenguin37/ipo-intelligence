@@ -130,3 +130,7 @@ Joy authorized A0 through E2 on the current local branch. Planning commit 0678c6
 ### A1 · Eligibility
 
 Planner and dispatch now share applicable receipt, window, route and reservation checks. P3 and P4 passed and 249 tracking, reliability and rehearsal tests passed before the additive context check. Route and session changes reset a superseded retry budget while preserving a live lease and host restrictions. Additional boundary and amendment evidence remains open. Next is A2.
+
+### A2 · Concurrent collection
+
+Three file-backed subprocess cases passed for calendar, subscriptions and financials, plus P3/P4. The losing worker reports busy while the winner waits in transport and an unrelated write commits. Equivalent canonical and aliased claims share the live reservation check. The real Streamlit/CLI overlap and reverse winning-order matrix remain open. Next is A3.

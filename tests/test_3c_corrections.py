@@ -122,3 +122,64 @@ def test_p7_historical_error_is_redacted(db):
         ops.log(db, "calendar", AT, "fixture", f"https://example.test/?token={marker}", False)
     assert marker not in json.dumps(observe_once(db, AT, Feed()), default=str)
     assert marker in db.execute("SELECT message FROM refresh_log WHERE success=0").fetchone()[0]
+
+
+@pytest.mark.parametrize("job", ["calendar", "subscriptions", "financials"])
+def test_processes_share_collection_reservation(db, tmp_path, job):
+    import os
+    import subprocess
+    import sys
+    import time
+
+    root = tmp_path / "worker"
+    root.mkdir()
+    started, release = root / "started", root / "release"
+    path = db.execute("PRAGMA database_list").fetchone()[2]
+    child = """
+import json, sys, time
+from datetime import datetime
+from pathlib import Path
+from ipo_intel import operations as ops
+from ipo_intel.store import Store
+
+path, key, job, stamp, started, release = sys.argv[1:]
+db = Store(path).con
+at = datetime.fromisoformat(stamp)
+class Feed:
+    def fetch(self, *args):
+        if not Path(started).exists():
+            Path(started).touch()
+            deadline = time.monotonic() + 10
+            while not Path(release).exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+        else:
+            raise AssertionError("Second worker fetched")
+        return {"sub_retail": 1}
+    def fetch_active_ipo_schedule(self):
+        self.fetch()
+        return []
+events = []
+if job == "calendar":
+    ops.refresh_calendar(db, True, Feed(), at, events=events)
+else:
+    ops.refresh_details(db, job == "subscriptions", Feed(), at, {key}, True, events=events)
+print(json.dumps(events))
+"""
+    args = [sys.executable, "-c", child, path, KEY, job, (AT + timedelta(minutes=6)).isoformat(),
+            str(started), str(release)]
+    env = dict(os.environ, IPO_HOME=str(root), IPO_ENABLE_SCRAPERS="1")
+    with subprocess.Popen(args, stdout=subprocess.PIPE, text=True, env=env) as first:
+        try:
+            deadline = time.monotonic() + 8
+            while not started.exists() and first.poll() is None and time.monotonic() < deadline:
+                time.sleep(.01)
+            assert started.exists()
+            second = subprocess.run(args, check=True, capture_output=True, text=True, env=env, timeout=8)
+            assert json.loads(second.stdout)[0]["reason"] == "busy"
+            with db:
+                ops.log(db, "unrelated", AT, "fixture")
+        finally:
+            release.touch()
+            output, _ = first.communicate(timeout=12)
+    assert first.returncode == 0
+    assert json.loads(output)[0]["result"] in ("empty", "partial")
