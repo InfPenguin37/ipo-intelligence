@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-**Awaiting Joy’s authorization to implement.** Planning only. No 3C code or test results yet. First task after approval is **3C.1, R01**. Do not resume an old 3B correction checklist.
+**Joy authorized 3C implementation.** Active branch: phase-3c-reliability. Do not resume an old 3B correction checklist.
 
 - Approved baseline is [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3), merged at `203afe6`. The previous independent result was 321 passing tests at `b80aa2e`. That is historical 3B evidence. Establish a fresh baseline before changes.
 - Planning checkout was `review/phase-2-handoff` at `94409ef`. It had the same tracked tree as local `origin/main` at `203afe6` before planning. Local `main` was behind. Recheck all references. Preserve local planning files and unrelated edits.
@@ -66,3 +66,7 @@ Copy for each section or interruption. Keep prior results dated. Use a follow-up
 - Outstanding risk or blocker, uncommitted work and next exact command
 
 At handoff rerun the full suite, previous guard, `git diff --check`, `git diff --cached --check` and `git diff --check 203afe6...HEAD`. Inspect untracked files separately. Complete the [review template](03-automation.md#close-the-milestone). Stop for independent review. No new activation, ML, push, merge or 3D authorization follows from completing this document.
+
+## 3C.1 · Baseline and execution map
+
+Planning commit 09854b3 on PR #3 merge 203afe6. The full Conda baseline passed 321 tests in 19.60 seconds. tests/conftest.py isolates runtime paths. The observer plans in observation_jobs and dispatches through operations.refresh_calendar and refresh_details. Manual CLI uses those same shared functions, including force, and Streamlit uses refresh_calendar. CSV/JSON imports are local writes. Dry run uses a read-only source backup into memory. PoliteSession retries and raw cache need managed behavior. Evaluation is in tracking and Streamlit. Reuse plan_jobs, calendar_refresh_deadline, detail_window and financial_refresh_window for business eligibility. A lease claim is a job attempt. Individual HTTP dispatches are request counts. Use UTC receipt and expiry timestamps, plus monotonic duration. Next: reservations and recovery tests.

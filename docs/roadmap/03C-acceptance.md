@@ -6,8 +6,8 @@ All rows start **OPEN**. For each row replace OPEN with PASS, FAIL or BLOCKED an
 
 | ID | Exercise | Required evidence | Status |
 |---|---|---|---|
-| R01 | Inspect branch, baseline and isolated environment | Base contains 203afe6, clean baseline test result recorded, disposable data root and no external calls | OPEN |
-| R02 | Trace observe, Streamlit, manual refresh, force, imports and dry run | Document each entry point and common gate. Local imports stay independent | OPEN |
+| R01 | Inspect branch, baseline and isolated environment | Base contains 203afe6, clean baseline test result recorded, disposable data root and no external calls | PASS · see continuity |
+| R02 | Trace observe, Streamlit, manual refresh, force, imports and dry run | Document each entry point and common gate. Local imports stay independent | PASS · see continuity |
 | R03 | Plan at 06:59, 07:00, a half-hour edge, session amendment, suspension and post-listing | Expected IST keys and eligibility. No duplicate prior-day work or cross-session carry | OPEN |
 | R04 | Plan an incomplete statement, completed statement and material revision | One eligible discovery or revision, no unchanged completed financial pull, no new post-listing job | OPEN |
 | R05 | Release two processes at the same calendar claim, then repeat for both detail jobs | One request path, one accepted effect, loser reports contention. Distinct IPOs progress | OPEN |
