@@ -207,3 +207,7 @@ Implementation `dda743f`. P12 still failed in daily quality after the S1 planner
 ### S6 · Committed results
 
 Implementation `c715531`. P15 reproduced before the fix and passed afterward. The targeted CLI tests passed for busy/pending, new error capture and equal-time attempts, alongside JSON/CSV receipt parity. An intermediate 118-case run found an import regression in grouping per-field receipts. The fix preserves grouped manual-import receipts and uses separately committed field names for managed attempts. R20/R21/R22 gained evidence. Broader UI and export redaction remains for final audit. Continue with S7 and P14.
+
+### S7 · Outbound live switch
+
+Implementation `f14f013`. P14 reproduced in the ordinary client's automatic redirect handling; the CLI/transport/switch selection now passes 13 cases. Redirects and ordinary retries check the switch before each dispatch and managed requests keep their separate attempt budget. The disabled watch and actual Streamlit shell exercise uses a lowest-layer trap and creates no raw files. R29 gains those cases. Continue with the read-only evaluation checks in S8.

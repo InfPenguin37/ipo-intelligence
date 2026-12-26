@@ -122,6 +122,50 @@ def test_checkpoint_and_corrected_outcome(db, monkeypatch, tmp_path):
     assert tracking.cached_evaluation(db, cache) == corrected
     assert before_forecast["records"] == []
 
+    # Commit a correction between the reader's first query and settlement read.
+    assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    path = db.execute("PRAGMA database_list").fetchone()[2]
+    writer = Store(path).con
+    settle = tracking.settlement_at
+    wrote = False
+
+    def settle_after_concurrent_commit(connection, key, now):
+        nonlocal wrote
+        if not wrote:
+            wrote = True
+            assert connection.in_transaction
+            tracking.record_outcome(writer, outcome | {"final_issue_price": 100}, listing, correct=True)
+        return settle(connection, key, now)
+
+    try:
+        with monkeypatch.context() as context:
+            context.setattr(tracking, "settlement_at", settle_after_concurrent_commit)
+            assert tracking.cached_evaluation(db, cache, as_of=listing) == corrected
+            assert wrote
+    finally:
+        writer.close()
+    changed = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert changed == tracking.evaluate(db, as_of=listing)
+    assert changed["records"][0]["actual"] == -10
+    assert changed is not corrected
+
+    # An independently stored forecast and its eligibility evidence each affect the view.
+    payload = json.loads(before[0][-1]) | {"artifact_id": "second", "q50": 21}
+    with db:
+        db.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)",
+                   ("second-fixture", *before[0][1:6], "second", before[0][7], json.dumps(payload)))
+    added = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert added == tracking.evaluate(db, as_of=listing)
+    assert {row["artifact"] for row in added["records"]} == {"a", "second"}
+    with db:
+        db.execute("INSERT INTO artifact_availability_evidence VALUES (?,?,?,?,?,?,?,?)",
+                   ("second", "test", "small", 100, operations.stamp(AT), None,
+                    operations.stamp(listing), "synthetic inventory"))
+    filtered = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert filtered == tracking.evaluate(db, as_of=listing)
+    assert {row["artifact"] for row in filtered["records"]} == {"a"}
+    assert filtered["exclusions"]["ineligible_artifact"] == 1
+
 
 def test_missed_short_issue_and_post_listing(db):
     two_day = dict(ITEM, opening_date="2026-12-23")
