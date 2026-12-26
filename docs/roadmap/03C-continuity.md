@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-**Corrective pass submitted for independent review.** Joy authorized A0 through E2. Code and tests are at `9679da2` on `phase-3c-reliability`. All seven original probes pass. Open acceptance rows record the remaining evidence. The next gate is Astra’s review followed by Joy’s decision.
+**Active execution is [S0–S11](03C-final-corrections.md).** Joy authorized the final correction pass after Astra’s review of `eb8f7e2`. Start at S0. The A0–E2 entries below describe the previous pass.
 
 Read the [master](README.md), [owner decisions](03B-owner-decisions.md), [ML pause](02-ml-deferred.md), [correction plan](03C-corrections.md) and [register](03C-acceptance.md). The [original plan](03C-reliability.md) supplies background requirements. Earlier implementation entries below are retained for traceability.
 

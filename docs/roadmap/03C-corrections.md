@@ -1,5 +1,7 @@
 # Phase 3C corrections · Sol implementation guide
 
+**Historical guide. Follow [S0–S11](03C-final-corrections.md) for current execution.**
+
 **Changes requested at `b623bb7`. Joy authorized the corrective pass. The submitted revision awaits independent review.** This is the execution order for the existing branch. The [original specification](03C-reliability.md) supplies the scope and defaults. The [owner decisions](03B-owner-decisions.md) govern data semantics. Retain the [ML pause](02-ml-deferred.md).
 
 ## Start and resume

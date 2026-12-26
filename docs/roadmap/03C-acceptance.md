@@ -2,7 +2,7 @@
 
 [Correction order](03C-corrections.md) · [Resume here](03C-continuity.md) · [Owner rules](03B-owner-decisions.md)
 
-**Astra requested changes at `b623bb7`.** At that review, 11 criteria needed corrections and 10 needed additional evidence. This corrective pass has closed three rows, leaving 18 open with partial evidence. A fix designation includes related requirements affected by a shared defect. It does not imply every subcase failed. Earlier PASS entries retain their original references. The full regression suite was rerun at the corrective revision.
+**Astra requested further changes at `eb8f7e2`.** See the [active S0–S11 plan and P8–P15 reproductions](03C-final-corrections.md). The initial review at `b623bb7` remains historical evidence. At that review, 11 criteria needed corrections and 10 needed additional evidence. This corrective pass has closed three rows, leaving 18 open with partial evidence. A fix designation includes related requirements affected by a shared defect. It does not imply every subcase failed. Earlier PASS entries retain their original references. The full regression suite was rerun at the corrective revision.
 
 Use the step in each open row to find the full test matrix in the [correction plan](03C-corrections.md). Keep the step when updating the status. Add a dated evidence reference with tested SHA, exact test or command, expected and observed results and any remaining gap. Use FAIL for a reproduced failure during implementation and BLOCKED for an unresolved dependency. Only mark PASS when the whole row is proven. Preserve original evidence. The total suite count alone cannot close a row.
 

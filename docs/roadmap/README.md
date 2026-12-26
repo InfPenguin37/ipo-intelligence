@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Next work is [Phase 3C corrections](03C-corrections.md), submitted for Astra’s independent review.** Astra requested changes at `b623bb7`. Corrective code is local at `9679da2`. Read the [owner decisions](03B-owner-decisions.md), [continuity](03C-continuity.md) and [register](03C-acceptance.md).
+**Current work is [Phase 3C final corrections](03C-final-corrections.md).** Astra requested changes at `eb8f7e2`. Joy authorized Sol to execute S0–S11 before independent review. See [continuity](03C-continuity.md) and the [acceptance register](03C-acceptance.md).
 
 **[Phase 3B structural closure](03B-closure.md) is approved.** See the [acceptance register](03B-acceptance.md) and [continuity](03-continuity.md).
 
@@ -23,7 +23,8 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 | [3B structural closure](03B-closure.md) | Pass 3 review requested changes | Verify mandatory acceptance criteria | Verified | [Register](03B-acceptance.md) |
 | 3B acceptance | Closure evidence ready | Independent review, then owner approval to merge PR #3 | Merged 2026-12-26 | [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) |
 | [3C · Initial reliability implementation](03C-reliability.md) | PR #3 merged | Independent review | Changes requested at `b623bb7` | [Review disposition](03C-acceptance.md) |
-| [3C corrections · A0 through E2](03C-corrections.md) | Joy authorizes the corrective pass | Astra rechecks all 36 criteria, then Joy decides acceptance | Submitted | All seven reproduction probes pass. Acceptance evidence remains open. Stop before 3D |
+| [3C corrections · A0 through E2](03C-corrections.md) | Joy authorizes the corrective pass | Astra rechecks all 36 criteria, then Joy decides acceptance | Changes requested | P1–P7 pass. Astra reproduced P8–P15 at `eb8f7e2`. |
+| [3C final corrections · S0–S11](03C-final-corrections.md) | Joy authorized Sol | Astra rechecks all 36 criteria, then Joy decides acceptance | In progress | Follow [continuity](03C-continuity.md). |
 | [3D · Operational rehearsal](03-automation.md#3d--acceptance-rehearsal) | 3C accepted and approval to start | Accept live lifecycle and simulated evidence separately | Pending | Forecast rehearsal deferred |
 | [4 · Hosting](04-hosting.md) | 3D accepted and approval to start | Approve architecture, cost and recovery | TBD / — | Pending |
 | [5A · Prototypes](05-website.md) | 4 approved | Approve mobile and desktop designs | TBD / — | Pending |
@@ -35,7 +36,7 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 
 ## Prompt for the next agent
 
-> After Joy authorizes Phase 3C corrections, follow [A0 through E2](03C-corrections.md) on the existing local feature branch. Use the [register](03C-acceptance.md) and [resume instructions](03C-continuity.md). Preserve local planning changes, use the existing Conda environment and record separate commits and evidence after each step. Stop for Astra’s independent review. Keep forecasts withheld and automation off.
+> Follow [S0–S11](03C-final-corrections.md) on the current local feature branch and resume from [continuity](03C-continuity.md). Record separate commits and [acceptance evidence](03C-acceptance.md) after each section. Stop for Astra’s independent review.
 
 ## Keeping progress across sessions
 

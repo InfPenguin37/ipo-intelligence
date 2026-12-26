@@ -1,5 +1,7 @@
 # Phase 3C · Reliable local observation collection
 
+**Historical guide. Follow [S0–S11](03C-final-corrections.md) for current execution.**
+
 **Initial implementation reviewed. Changes requested. Use [3C corrections](03C-corrections.md) for current execution order.** The approved baseline is [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3), merge `203afe6`. The goal is one safe local observation cycle even when a user refreshes the app, a source fails or a process exits. Keep recurring cost at ₹0.
 
 ## Authority and boundaries
