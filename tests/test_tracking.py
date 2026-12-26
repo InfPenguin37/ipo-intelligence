@@ -56,7 +56,7 @@ def test_batches_are_repeatable_and_retain_zero(db):
     assert not operations.refresh_details(db, False, Source(), AT + timedelta(days=7))
 
 
-def test_checkpoint_and_corrected_outcome(db, monkeypatch):
+def test_checkpoint_and_corrected_outcome(db, monkeypatch, tmp_path):
     monkeypatch.setattr(tracking, "load_models", lambda: dict(available_at=AT.isoformat(), artifact_id="a", cutoff=5000,
                                                              feature_contract="test"))
     monkeypatch.setattr(tracking, "predict_one", lambda models, values:
@@ -95,6 +95,32 @@ def test_checkpoint_and_corrected_outcome(db, monkeypatch):
     assert corrected["summary"][0]["direction_accuracy"] == 0
     assert db.execute("SELECT * FROM predictions").fetchall() == before
     assert db.execute("SELECT COUNT(*) FROM listing_outcomes").fetchone()[0] == 2
+
+    # One session alternates view keys and databases without retaining another view's records.
+    for params in (
+        dict(as_of=AT - timedelta(seconds=1)),
+        dict(as_of=AT),
+        dict(as_of=listing),
+        dict(as_of=listing, artifact="unrelated"),
+        dict(as_of=listing, tier="large"),
+        dict(as_of=listing, start="2026-12-31"),
+        dict(as_of=listing, end="2026-12-29"),
+        dict(as_of=listing, checkpoint="pre_open"),
+    ):
+        assert tracking.cached_evaluation(db, cache, **params) == tracking.evaluate(db, **params)
+    empty = Store(tmp_path / "empty-evaluation.db").con
+    try:
+        assert tracking.cached_evaluation(empty, cache, as_of=listing) == tracking.evaluate(empty, as_of=listing)
+        assert tracking.cached_evaluation(db, cache, as_of=listing) == corrected
+    finally:
+        empty.close()
+
+    clock = [AT - timedelta(seconds=1)]
+    monkeypatch.setattr(operations.calendar, "now", lambda: clock[0])
+    before_forecast = tracking.cached_evaluation(db, cache)
+    clock[0] = listing
+    assert tracking.cached_evaluation(db, cache) == corrected
+    assert before_forecast["records"] == []
 
 
 def test_missed_short_issue_and_post_listing(db):

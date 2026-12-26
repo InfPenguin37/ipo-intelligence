@@ -154,3 +154,7 @@ Operational quality now emits safe historical error codes while keeping the orig
 ### C2 · Global switch
 
 The diagnostic command now gates before constructing a client. Both HTTP paths check the live switch at dispatch, including a test that disables it after robots evaluation. P6, the flag-transition check and existing CLI/app and reliability coverage passed (57 tests). The absolute all-entry-point and raw-file matrix remains open. Next is D1.
+
+### D1 · Evaluation cache
+
+The existing recorded-forecast fixture now alternates stores, checkpoint, artifact, tier, date ranges and explicit cutoffs using one cache, comparing each result to fresh evaluation. The clock crossing into an effective result without a write also passed. The equivalent-refresh scoring and correction case is still covered. Two targeted tests passed. Concurrent mutation during a cached read and the remaining independent dependency cases stay open. Next is D2.
