@@ -2,16 +2,32 @@
 
 ## Current checkpoint
 
-**Phase 3C handoff for Astra’s independent review.** Branch `phase-3c-reliability`. Tested code at `8644e05`. Joy authorized implementation through 3C.7 and asked Sol to stop here for Astra. The [acceptance register](03C-acceptance.md) still has open cases. Approval is pending. Do not resume an old 3B correction checklist.
+**Astra requested changes at `b623bb7`. Planning only. Await Joy’s instruction to implement corrections.** Start at A0 after authorization. Stay on `phase-3c-reliability`. The next handoff is independent re-review, followed by Joy’s decision.
 
-- Approved baseline is [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3), merged at `203afe6`. The previous independent result was 321 passing tests at `b80aa2e`. That is historical 3B evidence. Establish a fresh baseline before changes.
-- Planning checkout was `review/phase-2-handoff` at `94409ef`. It had the same tracked tree as local `origin/main` at `203afe6` before planning. Local `main` was behind. Recheck all references. Preserve local planning files and unrelated edits.
-- Read [master](README.md), [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [plan](03C-reliability.md) and [register](03C-acceptance.md). The register supplies expected results. This log supplies actual results. Keep the accepted 3B record intact.
+Read the [master](README.md), [owner decisions](03B-owner-decisions.md), [ML pause](02-ml-deferred.md), [correction plan](03C-corrections.md) and [register](03C-acceptance.md). The [original plan](03C-reliability.md) supplies background requirements. Earlier implementation entries below are retained for traceability.
+
+## Corrections queue
+
+| Step | Primary rows | Work | State |
+|---|---|---|---|
+| A0 | R01–R02 regression | Verify base and reproduce P1–P7 | Awaiting authorization |
+| A1 | R03, R04, R11 | Shared decision, eligibility and amendment handling | Pending |
+| A2 | R05, R06 | Cross-process contention and entry points | Pending |
+| A3 | R08, R10, R12 | Lease expiry, takeover and bounded retries | Pending |
+| B1 | R13, R14 | Host controls and real parser classification | Pending |
+| B2 | R15, R17 | Partial components and per-field timing | Pending |
+| C1 | R20–R23 | Reporting, redaction and failure rollback | Pending |
+| C2 | R29 | Outbound disable controls | Pending |
+| D1 | R25, R26 | Historical cache parity | Pending |
+| D2 | R32 | Concurrent migration and independent restore | Pending |
+| E1 | R33 | Integrated simulated trading day | Pending |
+| E2 | All 36 | Regressions, evidence audit and independent review handoff | Pending |
 
 ## Safe start after authorization
 
-1. Record Joy’s instruction, scope, target date if supplied and current branch. Use `git status --short --branch`, `git log -1 --oneline`, `git log -1 --oneline origin/main` and `git merge-base --is-ancestor 203afe6 origin/main`. No network is needed if the verified base is already local. Do not reset, clean, delete, stash or overwrite user work.
-2. On the first implementation session create a fresh local feature branch from the approved base, for example `git switch -c phase-3c-reliability origin/main`, only if changes carry safely. If the plan has since been committed, use a descendant containing the plan and merged baseline. If already on a 3C branch, resume it. Verify all three 3C files and links survived. Where authorized, save the planning changes separately before application edits. Stage named files only.
+1. Record Joy’s instruction. Check `git status --short --branch`, `git log -1 --oneline`, `git merge-base --is-ancestor 203afe6 HEAD` and `git merge-base --is-ancestor b623bb7 HEAD`. Preserve local edits and the ten original commits. If authorized, commit the planning documents separately. Avoid resetting, cleaning or recreating the branch.
+2. Repeat the baseline below. Astra independently ran 352 passing tests in 22.27 seconds at `b623bb7`, plus the 3B guard and diff check. Reproduce P1–P7 with synthetic input. Record the first failure for each before implementation. Keep each future correction and its evidence traceable. Resume the first unfinished step, never the historical queue.
+
 3. Use the existing Conda environment. Run from the repository root in a clean shell. Verify tests use temporary storage and mocked transports. Do not point experiments at user data. Record the baseline commands and actual output.
 
 ```bash
@@ -28,7 +44,7 @@ If Conda shell activation is unavailable, use the existing `/Users/joy/miniconda
 4. Focused regression command, supplemented with the new reliability test paths and targeted node IDs as they are created.
 
 ```bash
-python -m pytest -q --tb=short tests/test_calendar.py tests/test_parsers.py tests/test_owner_collection.py tests/test_observation_rehearsal.py tests/test_tracking.py tests/test_pipeline_cli_app.py tests/test_outcomes.py
+python -m pytest -q --tb=short tests/test_collection_reliability.py tests/test_calendar.py tests/test_parsers.py tests/test_owner_collection.py tests/test_observation_rehearsal.py tests/test_tracking.py tests/test_pipeline_cli_app.py tests/test_outcomes.py
 ```
 
 5. For isolated CLI checks use a separate shell with the same Conda and Python exports. Keep live access off. Use injected mock transport in tests for enabled paths. Do not run a live probe or install a scheduler.
@@ -43,7 +59,7 @@ python -m ipo_intel.cli observe --dry-run
 
 6. After each section record its implementation/test commit, mark only evidenced rows in the register and save continuity before moving on. If interrupted mid-section, update the active checkpoint with unfinished files, last failure and next exact command. Resume by inspecting status and diffs, rerunning that case and verifying earlier evidence. Never assume an unchecked section is complete.
 
-## Execution queue
+## Historical initial implementation queue
 
 | Section | Register | State | Evidence or next action |
 |---|---|---|---|
@@ -65,7 +81,7 @@ Copy for each section or interruption. Keep prior results dated. Use a follow-up
 - Network calls simulated, database fixture, time and storage measurements if relevant
 - Outstanding risk or blocker, uncommitted work and next exact command
 
-At handoff rerun the full suite, previous guard, `git diff --check`, `git diff --cached --check` and `git diff --check 203afe6...HEAD`. Inspect untracked files separately. Complete the [review template](03-automation.md#close-the-milestone). Stop for independent review. No new activation, ML, push, merge or 3D authorization follows from completing this document.
+At handoff rerun the full suite, previous guard, `git diff --check`, `git diff --cached --check` `git diff --check b623bb7...HEAD` and `git diff --check 203afe6...HEAD`. Inspect untracked files separately. Complete the [review template](03-automation.md#close-the-milestone). Stop for independent review. No new activation, ML, push, merge or 3D authorization follows from completing this document.
 
 ## 3C.1 · Baseline and execution map
 
@@ -99,7 +115,7 @@ Added process-exit tests around the write commit, an external SQLite lock test, 
 
 Added concurrent detail claims for financials and subscriptions, a 07:00 IST key test, a fatal CLI error test, a calendar retry budget across reopen, all three Retry-After formats, and robots denial before a data request. The 31-test reliability file passed in 4.35 seconds. Fixed financial receipt visibility during the gap between fetching and ingestion by storing the statement payload against its receipt when the times differ. The historical 3B lifecycle also verifies unchanged frozen decisions and zero new predictions after outcome correction.
 
-## Final local verification · 26 December 2026
+## Historical local verification · 26 December 2026
 
 - Code revision `8644e05`, against merged base `203afe6`.
 - Full existing Conda suite `PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 /Users/joy/miniconda3/envs/ipo-intel/bin/python -m pytest -q --tb=short` passed **352 tests in 20.87 seconds**. The focused reliability file passed 31 tests in 4.35 seconds.

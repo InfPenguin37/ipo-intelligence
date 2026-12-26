@@ -4,7 +4,7 @@ Apply the [final collection decisions](03B-owner-decisions.md) throughout. The o
 
 Follow the [master order](README.md#schedule-and-review-points). Complete [structural closure](03B-closure.md) and its [acceptance register](03B-acceptance.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
 
-PR #3 merged at `203afe6`. Sections 3A–3B below are historical, including unchecked items and any activation instructions. Use the [3B record](03-continuity.md) for prior evidence and the [3C plan](03C-reliability.md) for the next approved work. No scheduler activation in 3C.
+PR #3 merged at `203afe6`. Sections 3A–3B below are historical, including unchecked items and any activation instructions. Use the [3B record](03-continuity.md) for prior evidence and the [3C correction order](03C-corrections.md) for the next approved work. No scheduler activation in 3C.
 
 ## 3A · Trace and define the job schedule
 
@@ -48,7 +48,7 @@ Use one evidenced session rule for all paths, including manual confirmations. If
 - [ ] Validate an official exchange or authorized feed for both actual open and final issue price. Match stable identifiers and actual listing date. Check the benchmark rules in `outcomes.py`. Apply the latest received value for each benchmark field automatically. Missing NSE for a dual issue remains pending. Retain manual CSV verification if automated evidence is insufficient and mark that route as operator-assisted.
 
 - [ ] Produce a daily quality report per source and field. Report actual attempts, successes, missing categories, carried fields and source errors. Derive eligible issues independently of forecast attempts. Preserve the denominator even if model availability is zero.
-- [ ] Provide a local observation-only runner with idempotent window keys. Exercise calendar, financials, permitted market observations and subscriptions against isolated storage. A missing model must allow all observation jobs to run. Keep unattended production activation in 3C.
+- [ ] Provide a local observation-only runner with idempotent window keys. Exercise calendar, financials, permitted market observations and subscriptions against isolated storage. A missing model must allow all observation jobs to run. Unattended activation requires separate approval.
 
 ## Stop after 3B
 
@@ -56,7 +56,7 @@ Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test
 
 ## 3C · Make retries safe
 
-Follow [3C.1–3C.7](03C-reliability.md) in order after owner authorization. Use the [acceptance register](03C-acceptance.md) and update [continuity](03C-continuity.md) after each section. Prove concurrency, crash recovery, rate limits and timestamp behavior here. Repeat these scenarios in the integrated rehearsal in 3D.
+Astra requested changes at `b623bb7`. Follow [3C corrections A0 through E2](03C-corrections.md) after owner authorization. Use the [acceptance register](03C-acceptance.md) and update [continuity](03C-continuity.md) after each section. Prove concurrency, crash recovery, rate limits and timestamp behavior here. Repeat these scenarios in the integrated rehearsal in 3D.
 
 ## Stop after 3C
 
@@ -92,7 +92,7 @@ Stop here for the owner's review. A passing test suite alone does not authorize 
 
 | Review item | Recorded result |
 |---|---|
-| Status | Partial acceptance evidence, ready for independent review of the implementation |
+| Status | Astra requested changes at `b623bb7`. See the [correction plan](03C-corrections.md) |
 | Delivered | Local commits through `8644e05` on `phase-3c-reliability`, based on `203afe6` |
 | Evidence | 352 Conda tests passed. See the [continuity log](03C-continuity.md) for the commands and simulated measurements |
 | Operations | Additive SQLite coordination tables, WAL backup and reopening exercised locally. ₹0 recurring cost |
@@ -101,4 +101,4 @@ Stop here for the owner's review. A passing test suite alone does not authorize 
 
 ## Continuation prompt
 
-> Use the [master order](README.md#schedule-and-review-points). For 3C follow [the reliability plan](03C-reliability.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
+> Use the [master order](README.md#schedule-and-review-points). For 3C follow [the correction plan](03C-corrections.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
