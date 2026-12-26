@@ -485,6 +485,11 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
 def daily_source_quality(db, start=None, end=None, *, at):
     """Describe retrievals that actually happened within the selected dates."""
     from .collection_control import diagnostic_code, diagnostic_source
+
+    if end is not None and end < at.astimezone(calendar.IST).date():
+        end_exclusive = datetime.combine(end + DAY, time.min, calendar.IST)
+        at = end_exclusive - timedelta(microseconds=1)
+
     def included(raw):
         when = instant(raw)
         if not when or when > at:
@@ -533,21 +538,22 @@ def daily_source_quality(db, start=None, end=None, *, at):
 
     # JSON can store one receipt per field for a single observation.
     latest_receipts = {}
-    for job, key, raw, source, fields, ingested in db.execute("""
-            SELECT job,issue_id,observed_at,source,fields,ingested_at
-            FROM detail_receipts ORDER BY observed_at,id"""):
-        if not included(raw) or instant(ingested) > at:
+    for seq, job, key, raw, source, fields, ingested in db.execute("""
+            SELECT id,job,issue_id,observed_at,source,fields,ingested_at
+            FROM detail_receipts ORDER BY id"""):
+        arrival = instant(ingested)
+        if not included(raw) or arrival > at:
             continue
         row = bucket(job, key, source)
         group = (job, row["issue_id"], source)
         when = instant(raw)
         if group not in latest_receipts or when > latest_receipts[group][0]:
-            latest_receipts[group] = (when, set())
-        latest, received = latest_receipts[group]
-        if when == latest:
-            received.update(json.loads(fields))
+            latest_receipts[group] = (when, seq, arrival, key, set(json.loads(fields)))
+        elif when == latest_receipts[group][0]:
+            received = latest_receipts[group][-1] | set(json.loads(fields))
+            latest_receipts[group] = (when, seq, arrival, key, received)
 
-    for group, (when, values) in latest_receipts.items():
+    for group, (when, sequence, arrival, original, values) in latest_receipts.items():
         if group in managed_fields and managed_fields[group][0] == when:
             values = managed_fields[group][1]
         row = groups[group]
@@ -559,8 +565,8 @@ def daily_source_quality(db, start=None, end=None, *, at):
         row["fields_omitted"] = sorted(required - values)
         if (not row["last_attempt"] or when >= instant(row["last_attempt"])) and row.get("result") != "failed":
             row["result"] = "partial" if row["fields_omitted"] else "success"
-        fields_now = (live_subscription_fields(db, row["issue_id"], at) if job == "subscriptions"
-                      else financial_fields(db, row["issue_id"], at))
+        fields_at_receipt = live_subscription_fields if job == "subscriptions" else financial_fields
+        fields_now = fields_at_receipt(db, original, arrival, receipt=(when, sequence))
         row["carried_fields"] = {field: dict(info, source=diagnostic_source(info["source"]))
                                  for field, info in fields_now.items()
                                  if field not in values}

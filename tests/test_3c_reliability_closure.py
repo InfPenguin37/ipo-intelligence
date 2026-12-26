@@ -237,3 +237,57 @@ def test_calendar_component_retry_matrix(db, monkeypatch, primary, fallback, sta
         assert calls == [True, False, True]
     else:
         assert calls == [True, False, True, False]
+
+
+@pytest.mark.parametrize("job", ["subscriptions", "financials"])
+@pytest.mark.parametrize("variant", ["earlier", "later", "tie_after", "tie_before", "delayed", "overwritten"])
+def test_carry_uses_receipt_time_ingestion_and_capture_order(db, job, variant):
+    primary, carried = (("sub_qib", "sub_retail") if job == "subscriptions" else
+                        ("latest_annual_pat_cr", "latest_net_worth_cr"))
+    now = AT + timedelta(minutes=10)
+
+    def save(field, value, when, source, arrived=None):
+        if job == "subscriptions":
+            ops.save_subscription(db, {"issue_id": KEY}, {field: value}, when, source, ingested=arrived)
+        else:
+            ops.save_financials(db, KEY, {field: value, "financial_period": "FY26",
+                                          "financial_basis": "standalone", "financial_units": "INR crore"},
+                                when, source, ingested=arrived)
+
+    with db:
+        if variant in {"earlier", "overwritten"}:
+            save(carried, 0, AT, "B")
+        if variant == "tie_before":
+            save(carried, 0, now, "B")
+        save(primary, -2, now, "A")
+        if variant in {"later", "overwritten"}:
+            save(carried, 9, now + timedelta(minutes=1), "B")
+        if variant == "tie_after":
+            save(carried, 9, now, "B")
+        if variant == "delayed":
+            save(carried, 9, AT, "B", now + timedelta(minutes=1))
+
+    source = next(row for row in daily_source_quality(db, at=now + timedelta(hours=1))["sources"]
+                  if row["source"] == "A")
+    assert source["fields_received"] == [primary]
+    assert carried in source["fields_omitted"]
+    expect_carry = variant in {"earlier", "tie_before"} or (job == "financials" and variant == "overwritten")
+    if expect_carry:
+        assert source["carried_fields"][carried]["value"] == 0
+        assert source["carried_fields"][carried]["source"] == "B"
+    else:
+        assert carried not in source["carried_fields"]
+
+
+def test_quality_end_date_caps_ingestion_at_ist_midnight(db, capsys):
+    midnight = datetime(2026, 12, 25, tzinfo=calendar.IST)
+    with db:
+        for key, delta, ingested in (("before", -1, midnight - timedelta(microseconds=1)),
+                                     ("delayed", -1, midnight), ("after", 0, midnight)):
+            ops.save_subscription(db, {"issue_id": KEY}, {"sub_qib": 4},
+                                  midnight + timedelta(microseconds=delta), key, ingested=ingested)
+    result = daily_source_quality(db, end=AT.date(), at=midnight + timedelta(days=1))
+    assert {r["source"] for r in result["sources"]} == {"before", "fixture"}
+    assert cli.main(["observation-quality", "--end", str(AT.date()), "--as-of",
+                     (midnight + timedelta(days=1)).isoformat()]) == 0
+    assert json.loads(capsys.readouterr().out)["quality"] == result

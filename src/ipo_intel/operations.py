@@ -1053,7 +1053,8 @@ def supplied_number(value):
         return None
 
 
-def live_subscription_fields(db, key, at):
+def live_subscription_fields(db, key, at, *, receipt=None):
+    observed_limit, sequence_limit = receipt if receipt is not None else (at, None)
     aliases = issue_aliases(db, key, at)
     result = {}
     readings = []
@@ -1062,13 +1063,14 @@ def live_subscription_fields(db, key, at):
             WHERE issue_id=? UNION ALL SELECT observed_at,source,data FROM subscription_observation_revisions
             WHERE issue_id=?""", (alias, alias)):
             when = parse_time(observed)
-            if when and when <= at:
+            if when and when <= observed_limit and (receipt is None or when < observed_limit):
                 readings.extend((when, -1, field, value, source)
                                 for field, value in json.loads(raw).items() if field in SUB_COLS)
         for sequence, field, value, observed, ingested, source in db.execute(
                 "SELECT receipt_id,field,value,observed_at,ingested_at,source FROM live_subscriptions WHERE issue_id=?",
                 (alias,)):
-            if parse_time(observed) <= at and parse_time(ingested) <= at:
+            if (parse_time(observed) <= observed_limit and parse_time(ingested) <= at
+                    and (sequence_limit is None or sequence <= sequence_limit)):
                 readings.append((parse_time(observed), sequence, field, value, source))
     for observed, _, field, value, source in sorted(readings, key=lambda entry: entry[:2]):
         result[field] = dict(value=value, observed_at=stamp(observed), source=source)
@@ -1157,22 +1159,35 @@ def save_financials(db, key, data, observed, source, *, ingested=None):
         db.execute("INSERT INTO financial_snapshot_variants VALUES (?,?)", (receipt_id, encoded))
 
 
-def _financial_history(db, key, at):
+def _financial_history(db, key, at, *, receipt=None):
     """Resolve receipts to their payload before ordering across sources and aliases."""
+    observed_limit, sequence_limit = receipt if receipt is not None else (at, None)
     events = []
     for alias in issue_aliases(db, key, at):
-        for raw, source, payload in db.execute(
-                "SELECT observed_at,source,data FROM financial_snapshots WHERE issue_id=?", (alias,)):
-            when = parse_time(raw)
-            if when and when <= at:
-                events.append((when, 0, alias, source, json.loads(payload), None))
+        applicable_receipts = []
         for seq, raw, ingested, source, digest, payload in db.execute("""
                 SELECT r.id,r.observed_at,r.ingested_at,r.source,r.content_digest,v.data
                 FROM detail_receipts r LEFT JOIN financial_snapshot_variants v ON v.receipt_id=r.id
                 WHERE r.issue_id=? AND r.job='financials'""", (alias,)):
             when = parse_time(raw)
-            if when and when <= at and parse_time(ingested) <= at:
+            if (when and when <= observed_limit and parse_time(ingested) <= at
+                    and (sequence_limit is None or seq <= sequence_limit)):
+                applicable_receipts.append((when, source, digest))
                 events.append((when, seq, alias, source, json.loads(payload) if payload else None, digest))
+        applicable = set(applicable_receipts)
+        for raw, source, payload in db.execute(
+                "SELECT observed_at,source,data FROM financial_snapshots WHERE issue_id=?", (alias,)):
+            when = parse_time(raw)
+            if not when or when > observed_limit:
+                continue
+            values = json.loads(payload)
+            if receipt is not None and when == observed_limit:
+                # A legacy row alone cannot establish capture order at a tie.
+                figures = {k: v for k, v in values.items() if k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS}
+                if not any((when, source, digest) in applicable for digest in
+                           (_content_digest({"statement": values}), _content_digest(figures))):
+                    continue
+            events.append((when, 0, alias, source, values, None))
 
     payloads = {}
     history = []
@@ -1189,10 +1204,10 @@ def _financial_history(db, key, at):
     return history
 
 
-def financial_fields(db, key, at):
+def financial_fields(db, key, at, *, receipt=None):
     """Latest reported figures with their original statement and receipt details."""
     result = {}
-    for when, source, values in _financial_history(db, key, at):
+    for when, source, values in _financial_history(db, key, at, receipt=receipt):
         for field in values.keys() & CORE_FINANCIALS:
             if supplied_number(values[field]) is not None:
                 result[field] = dict(value=values[field], source=source, observed_at=stamp(when),

@@ -94,3 +94,7 @@ The `p17 or live_claim or historical_preview or guarded_claim or compete or proc
 ### F3 · Keep calendar failure classifications · R14/R19/R20
 
 The `p18 or calendar_component_retry_matrix or timeline or bidding_day or p2` selection passed 18 tests. It covers terminal primary and fallback combinations, valid partial results, no-fallback access failures, restart and skipping an optional HTML path already found structurally unusable. Total failures now report component outcomes. Next add receipt cutoffs for F4.
+
+### F4 · Bound historical reporting · R17/R21
+
+The `p19 or carry or quality` selection in the closure and owner tests passed 15 cases. Both detail types use receipt observation, ingestion and capture order. IST midnight excludes late ingestion through the real CLI. Overwritten live values are omitted without retaining older intraday values. Next verify combined behaviour in F5.
