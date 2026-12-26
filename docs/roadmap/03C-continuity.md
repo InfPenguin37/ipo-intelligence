@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-**Astra requested changes at `b623bb7`. Planning only. Await Joy’s instruction to implement corrections.** Start at A0 after authorization. Stay on `phase-3c-reliability`. The next handoff is independent re-review, followed by Joy’s decision.
+**Corrective pass submitted for independent review.** Joy authorized A0 through E2. Code and tests are at `9679da2` on `phase-3c-reliability`. All seven original probes pass. Open acceptance rows record the remaining evidence. The next gate is Astra’s review followed by Joy’s decision.
 
 Read the [master](README.md), [owner decisions](03B-owner-decisions.md), [ML pause](02-ml-deferred.md), [correction plan](03C-corrections.md) and [register](03C-acceptance.md). The [original plan](03C-reliability.md) supplies background requirements. Earlier implementation entries below are retained for traceability.
 
@@ -10,18 +10,18 @@ Read the [master](README.md), [owner decisions](03B-owner-decisions.md), [ML pau
 
 | Step | Primary rows | Work | State |
 |---|---|---|---|
-| A0 | R01–R02 regression | Verify base and reproduce P1–P7 | Awaiting authorization |
-| A1 | R03, R04, R11 | Shared decision, eligibility and amendment handling | Pending |
-| A2 | R05, R06 | Cross-process contention and entry points | Pending |
-| A3 | R08, R10, R12 | Lease expiry, takeover and bounded retries | Pending |
-| B1 | R13, R14 | Host controls and real parser classification | Pending |
-| B2 | R15, R17 | Partial components and per-field timing | Pending |
-| C1 | R20–R23 | Reporting, redaction and failure rollback | Pending |
-| C2 | R29 | Outbound disable controls | Pending |
-| D1 | R25, R26 | Historical cache parity | Pending |
-| D2 | R32 | Concurrent migration and independent restore | Pending |
-| E1 | R33 | Integrated simulated trading day | Pending |
-| E2 | All 36 | Regressions, evidence audit and independent review handoff | Pending |
+| A0 | R01–R02 regression | Verify base and reproduce P1–P7 | Reproduced |
+| A1 | R03, R04, R11 | Shared decision, eligibility and amendment handling | Evidence recorded |
+| A2 | R05, R06 | Cross-process contention and entry points | Evidence recorded |
+| A3 | R08, R10, R12 | Lease expiry, takeover and bounded retries | Evidence recorded |
+| B1 | R13, R14 | Host controls and real parser classification | Evidence recorded |
+| B2 | R15, R17 | Partial components and per-field timing | Evidence recorded |
+| C1 | R20–R23 | Reporting, redaction and failure rollback | Evidence recorded |
+| C2 | R29 | Outbound disable controls | Evidence recorded |
+| D1 | R25, R26 | Historical cache parity | Evidence recorded |
+| D2 | R32 | Concurrent migration and independent restore | Evidence recorded |
+| E1 | R33 | Integrated simulated trading day | Evidence recorded |
+| E2 | All 36 | Regressions, evidence audit and independent review handoff | Evidence recorded |
 
 ## Safe start after authorization
 
@@ -170,3 +170,12 @@ The year-boundary CLI timeline used the real runner, parsers and managed HTTP ad
 ### E2 · Targeted follow-up checks
 
 Added explicit subprocess exits immediately after claim and fetch, plus the existing in-transaction and after-commit exits. Added return-success and return-error races against a completed replacement, a provider pause across a half-hour boundary, direct disabled CLI transport traps and a failed error-log transaction with recovery. Calendar ancillary failures now preserve the first scope for 429, 403, timeout and invalid JSON, and permanent failures skip automatic retries. Stored source labels are sanitized on operational output. Full suite rerun follows this commit.
+
+### Corrective handoff
+
+- Tested code revision `9679da2` on `phase-3c-reliability`. Planning was committed separately in `0678c6a`. The original baseline remains `b623bb7`, with merged base `203afe6`.
+- The full existing Conda suite passed **385 tests in 34.57 seconds**. See **Safe start** for the command. The strict Phase 3B acceptance guard and committed diff checks against both bases passed.
+- Independently reopened a disposable WAL backup from the 4bf30b2 fixture using the merged 3B executable from `203afe6`. The historical IPO row and SQLite integrity check passed. Concurrent initialization used current code in a separate test.
+- All seven review probes pass. R08, R10 and R23 are newly evidenced. **18 rows remain open**, with exact residual cases listed in the [register](03C-acceptance.md). Examples include the actual Streamlit/CLI contention pairing, a stalled managed response, concurrent mutation during evaluation, and one integrated rehearsal combining a worker exit with provider failures. These rows still require verified evidence before recommending acceptance.
+- HTTP deadlines remain cooperative. In-progress DNS or a blocking read can overrun the budget. The lease fences late results. Latest successful retrieval and last complete calendar retrieval still have distinct meanings.
+- Review diff `git diff b623bb7...9679da2`. Stop for Astra. The scope remains local observation at ₹0. ML, automation activation, remote actions and Phase 3D remain gated.

@@ -99,6 +99,10 @@ Stop here for the owner's review. A passing test suite alone does not authorize 
 | Decisions | Scheduled execution defaults off. Cache scoped to one Streamlit session. HTTP deadline is cooperative and writes are fenced after lease expiry |
 | Remaining work | Review [open acceptance cases](03C-acceptance.md) and close remaining evidence before sign-off. Live lifecycle remains a separate milestone |
 
+### 3C corrective handoff
+
+Sol submitted the local corrective revision `9679da2`. All seven independent probes now pass and the full Conda suite passed 385 tests. Eighteen criteria retain open verification cases. See the [register](03C-acceptance.md) and [handoff](03C-continuity.md#corrective-handoff). Astra’s review is next.
+
 ## Continuation prompt
 
 > Use the [master order](README.md#schedule-and-review-points). For 3C follow [the correction plan](03C-corrections.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
