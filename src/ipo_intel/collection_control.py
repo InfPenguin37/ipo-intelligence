@@ -23,6 +23,26 @@ def utc(at):
     return stamp(at)
 
 
+def reservation_status(db, job, issue_id, window, at):
+    row = db.execute(
+        "SELECT window,state,expires_at,attempts,retry_at FROM collection_jobs WHERE job=? AND issue_id=?",
+        (job, issue_id),
+    ).fetchone()
+    if not row:
+        return None, None
+    prior, state, expiry, attempts, retry = row
+    now = utc(at)
+    if state == "running" and expiry > now:
+        return "busy", expiry
+    if prior != utc(window):
+        return None, None
+    if retry and retry > now:
+        return "cooldown", retry
+    if state == "terminal" or (state != "complete" and attempts >= 3):
+        return "exhausted", None
+    return None, None
+
+
 @contextmanager
 def write_transaction(db):
     if db.in_transaction:
@@ -44,6 +64,11 @@ class Reservation:
         self.token = uuid4().hex
         self.attempt = 1
         self.reason = None
+        if source:
+            host = urlsplit(source).hostname
+            blocked = db.execute("SELECT blocked_until FROM collection_source_limits WHERE host=?", (host,)).fetchone()
+            if blocked and blocked[0] and blocked[0] > utc(at):
+                self.reason = "source_cooldown"
         self.started = monotonic()
         self.transport = None
         row = db.execute(
@@ -67,7 +92,9 @@ class Reservation:
                           finished_at=None, attempt=None if self.reason else self.attempt,
                           result="deferred" if self.reason else "running", reason=self.reason,
                           source=urlsplit(source).hostname if source else "Chittorgarh",
-                          elapsed_ms=None, requests=0 if self.reason else None, next_retry=None)
+                          elapsed_ms=None, requests=0 if self.reason else None, next_retry=None,
+                          window_end=None, fields_received=None, fields_missing=None,
+                          fields_carried=None, rows_changed=None)
         if events is not None:
             events.append(self.event)
         if self.reason:
@@ -98,6 +125,7 @@ class Reservation:
             (state, retry, *self.key, self.token),
         )
         self.event.update(result=state, reason=reason, finished_at=utc(at), next_retry=retry,
+                          window_end=utc(deadline) if deadline else None,
                           elapsed_ms=round((monotonic() - self.started) * 1000),
                           requests=self.transport.requests if self.transport else None)
         return retry

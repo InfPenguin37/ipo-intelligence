@@ -399,7 +399,7 @@ def test_streamlit_shows_names_supplied_by_partial_calendar(monkeypatch):
     assert app.dataframe[0].value["Mainboard IPO"].tolist() == ["Provisional example"]
 
 
-def test_performance_cache_ignores_rows_outside_effective_inputs(monkeypatch):
+def test_performance_cache_tracks_semantic_changes(monkeypatch):
     from ipo_intel import tracking
 
     monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")

@@ -11,7 +11,7 @@ from .calendar import IST
 from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA, write_transaction
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
-from .fetchers.http import ObservationSession, PoliteSession
+from .fetchers.http import ObservationFetchError, ObservationSession, PoliteSession
 from .ml.features import SUB_COLS
 from .outcomes import benchmark
 from .schema import FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS
@@ -722,8 +722,10 @@ def record_calendar_conflict(db, key, at, source, variants, reason):
 
 def _record_calendar_sources(db, fetcher, at, fallback):
     parts = getattr(fetcher, "calendar_sources", None) or [fallback]
+    managed = isinstance(getattr(fetcher, "http", None), ObservationSession)
     db.executemany("INSERT OR IGNORE INTO calendar_sources VALUES (?,?,?,?,?,?)", (
-        (stamp(at), scope, stamp(received), status, message, json.dumps(rows, sort_keys=True))
+        (stamp(at), scope, stamp(received), status,
+         "calendar_component_incomplete" if message and managed else message, json.dumps(rows, sort_keys=True))
         for scope, received, status, message, rows in parts
     ))
 
@@ -782,14 +784,18 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
 
     if enabled:
         with write_transaction(db):
+            if not fixed_time:
+                instant = calendar.now()
+                due = calendar_refresh_deadline(instant)
             last, state, error, retry = status()
             if retry and (force or not last or parse_time(last[0]) < due):
-                claim = Reservation(db, "calendar", "", due, instant, force=force, events=events)
+                claim = Reservation(db, "calendar", "", due, instant, force=force, events=events, source=config.URLS["ipo_schedule"])
     else:
         last, _, error, _ = status()
         state = "disabled"
     if claim and not claim.reason:
         fetcher = fetcher or ChittorgarhFetcher()
+        transport = None
         try:
             transport = prepare_transport(fetcher, db, claim, calendar.now, due + timedelta(days=1))
             visible = fetcher.fetch_active_ipo_schedule()
@@ -798,6 +804,8 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
             rows = getattr(fetcher, "calendar_rows", visible)
             source = getattr(fetcher, "calendar_source", "Chittorgarh JSON")
             warning = getattr(fetcher, "calendar_warning", None)
+            if warning and transport:
+                warning = "calendar_component_incomplete"
             with write_transaction(db):
                 claim.finish(instant if fixed_time else calendar.now(), "partial" if warning else "complete",
                              due + timedelta(days=1))
@@ -810,8 +818,9 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                 before_visibility = {key: (observed, active) for key, observed, active in db.execute(
                     "SELECT id,observed_at,active FROM ipos"
                 )}
+                business_changes = db.total_changes
                 if not warning:
-                    db.execute("UPDATE ipos SET active=0")
+                    db.execute("UPDATE ipos SET active=0 WHERE active=1")
                 for row in rows:
                     key = canonical_issue(db, calendar.identity(row), instant)
                     preserve_calendar_baseline(db, key)
@@ -839,6 +848,8 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                     if not prior or prior[1] != active:
                         db.execute("INSERT OR IGNORE INTO calendar_visibility VALUES (?,?,?)",
                                    (key, stamp(instant), active))
+                claim.event.update(rows_changed=db.total_changes - business_changes,
+                                   result="empty" if not warning and not rows else claim.event["result"])
                 log(db, "calendar", instant, source, warning or "")
             if not warning:
                 last = (stamp(instant), source)
@@ -850,12 +861,14 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
             if not fixed_time:
                 instant = calendar.now()
             try:
+                message = (str(exc) if isinstance(exc, ObservationFetchError) or not transport
+                           else "invalid_calendar_response")
                 with write_transaction(db):
                     claim.finish(instant, "retry" if getattr(exc, "retryable", True) else "terminal",
                                  due + timedelta(days=1), reason="source_failure")
-                    _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", str(exc), []))
-                    log(db, "calendar", instant, "Chittorgarh", str(exc), False)
-                state, error = ("stale" if last else "unavailable"), str(exc)
+                    _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", message, []))
+                    log(db, "calendar", instant, "Chittorgarh", message, False)
+                state, error = ("stale" if last else "unavailable"), message
             except ClaimLost:
                 last, state, error, _ = status()
     successful = next(((when, source) for when, success, _, source in
@@ -966,13 +979,13 @@ def financial_revision_at(db, issue_id, at):
     return revision
 
 
-def save_financials(db, key, data, observed, source):
+def save_financials(db, key, data, observed, source, *, ingested=None):
     values = {field: value for field, value in present_fields(data).items()
               if field in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS}
     metadata = {field: data[field] for field in (
         "financial_period", "financial_basis", "financial_units", "financial_periods"
     ) if data.get(field) is not None}
-    receipt_id = record_detail_receipt(db, key, "financials", source, observed, observed,
+    receipt_id = record_detail_receipt(db, key, "financials", source, observed, ingested or observed,
                                        values, metadata=metadata)
     if not receipt_id or not values:
         return
@@ -1117,8 +1130,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
     initial = instant or calendar.now()
     keys = issue_ids if issue_ids is not None else {row["issue_id"] for row in issues(db, initial)}
     for key in sorted(keys):
-        at = instant or calendar.now()
         with write_transaction(db):
+            at = instant or calendar.now()
             item = tracked_issue(db, key, at)
             if not item or item["issue_id"] != key:
                 continue
@@ -1139,6 +1152,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                 continue
         deadline = max(right for _, right in allowed) if subscriptions else None
         observed = None
+        transport = None
         try:
             method = "fetch_subscriptions" if subscriptions else "fetch_financials"
             fetch = getattr(fetcher, method, None) or fetcher.fetch
@@ -1150,17 +1164,18 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             with write_transaction(db):
                 finished = instant or calendar.now()
                 claim.verify(finished)
-                current = tracked_issue(db, key, observed)
-                receipt = detail_window(db, current, observed, subscriptions, force)
+                current = tracked_issue(db, key, finished)
+                receipt = detail_window(db, current, finished, subscriptions, force)
                 if ((observed < at and not (subscriptions and transport)) or not receipt or current["issue_id"] != key
                         or current.get("detail_url") != url or receipt[0] != since):
                     raise ValueError("Issue, source or eligibility changed during collection")
+                business_changes = db.total_changes
                 if subscriptions:
                     if not all(any(left <= min(at, observed) <= max(at, observed) < right for left, right in portions)
                                for portions in (allowed, receipt[1])):
                         raise ValueError("Reading arrived outside the requested interval")
                     try:
-                        save_subscription(db, current, data, observed, url)
+                        save_subscription(db, current, data, observed, url, ingested=finished)
                     except ValueError as exc:
                         # Retain the eligible raw invalid-field evidence for quality reporting.
                         claim.finish(finished, "terminal", deadline, reason="invalid_fields")
@@ -1168,13 +1183,14 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                         results[key] = str(exc)
                         continue
                 else:
-                    save_financials(db, key, data, observed, url)
+                    save_financials(db, key, data, observed, url, ingested=finished)
                 required = set(SUB_COLS) if subscriptions else CORE_FINANCIALS
                 supplied = sorted(required.intersection(present_fields(data)))
                 previous = live_subscription_fields(db, key, finished) if subscriptions else financial_fields(db, key, finished)
                 missing = sorted(required.difference(supplied))
+                rows_changed = db.total_changes - business_changes
                 claim.finish(finished, "complete", deadline)
-                claim.event.update(fields_received=supplied, fields_missing=missing,
+                claim.event.update(rows_changed=rows_changed, fields_received=supplied, fields_missing=missing,
                                    fields_carried=sorted(set(missing).intersection(previous)))
                 if missing:
                     claim.event["result"] = "partial"
@@ -1188,8 +1204,10 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             try:
                 with write_transaction(db):
                     claim.finish(finished, "retry" if isinstance(exc, FetchError) and getattr(exc, "retryable", True) else "terminal", deadline, reason="source_or_receipt_failure")
-                    log(db, job, finished, url, str(exc), False, key)
-                results[key] = str(exc)
+                    message = (str(exc) if isinstance(exc, ObservationFetchError) or not transport
+                               else "invalid_detail_or_obsolete_receipt")
+                    log(db, job, finished, url, message, False, key)
+                results[key] = message
             except ClaimLost:
                 continue
     return results

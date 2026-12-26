@@ -77,11 +77,17 @@ def plan_jobs(db, at):
         attempt = latest(job, key)
         if window and end is None:
             end = window + (HALF_HOUR if job == "subscriptions" else DAY)
+        retry = None
+        if window and status in ("due", "overdue") and job in ("calendar", "financials", "subscriptions"):
+            from .collection_control import reservation_status
+            reservation, retry = reservation_status(db, job, key, window, at)
+            if reservation:
+                status, reason = "skipped", f"Collection reservation: {reservation}"
         success = next((row[0] for row in reversed(history(job, key)) if row[1] and not row[2]), None)
         out.append(dict(job=job, issue_id=key, status=status, reason=reason,
                         window=stamp(window) if window else None, eligible_checkpoint=eligible,
                         window_start=stamp(window) if window else None, window_end=stamp(end) if end else None,
-                        next_due_at=stamp(end) if end and end > at else None,
+                        next_due_at=retry or (stamp(end) if end and end > at else None),
                         last_attempt_at=attempt[0] if attempt else None, last_success_at=success))
 
     calendar_log = history("calendar", "")
@@ -577,7 +583,7 @@ def quality_report(db, jobs, at):
 def observation_summary(events, *, disabled=False):
     from uuid import uuid4
 
-    usable = sum(event["result"] in ("complete", "partial") for event in events)
+    usable = sum(event["result"] in ("complete", "partial", "empty") for event in events)
     failures = sum(event["result"] in ("retry", "terminal") or event["reason"] == "source_component_failed"
                    for event in events)
     return dict(version=1, run_id=uuid4().hex, jobs=events, usable=usable, failures=failures,

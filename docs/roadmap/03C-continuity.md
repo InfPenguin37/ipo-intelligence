@@ -90,3 +90,7 @@ The Streamlit session cache now uses resolved evaluation inputs from one read tr
 ## 3C.6 · Invocation controls
 
 Scheduled collection requires IPO_ENABLE_AUTOMATION=1 and IPO_ENABLE_SCRAPERS=1. A disabled scheduled command returns before opening the store. Managed HTTP checks controls before each request. The reliability tests cover all four flag combinations and a dry run against a missing database. The separate operator runbook covers local commands, a proposed schedule and stop/recovery. No schedule was installed. Next: migration and recovery evidence, full suite and independent review handoff.
+
+## 3C.7 · Recovery rehearsal and handoff
+
+Added process-exit tests around the write commit, an external SQLite lock test, WAL backup/reopen, mixed ten-issue retry, cached-page boundaries with linked and inline responses, and a simulated seven-hour bidding day with a three-hour outage. The replay made ten fake fetch calls (one calendar, one financial, eight subscriptions), completed in 0.198 seconds and grew the already allocated database file by zero bytes in that run. The focused test_collection_reliability.py run passed 22 tests. Existing original-schema restore and interrupted migration cases remain in test_observation_rehearsal.py. Receipt ingestion and managed error redaction are covered by the final suite command below. Open rows remain explicit and need additional evidence before sign-off.
