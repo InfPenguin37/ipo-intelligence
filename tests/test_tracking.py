@@ -856,6 +856,7 @@ def test_legacy_identity_cycle_enters_review_without_crashing(db):
 
 
 def closure_refresh(db, minute, *rows):
+    db.commit()
     feed = ClosureFeed()
     feed.rows = list(rows)
     at = AT + timedelta(minutes=minute)
@@ -1017,7 +1018,7 @@ def test_detail_receipt_rechecks_calendar_and_source(db, monkeypatch, subscripti
             updated = NEW_DATE if change == "conflict" else dict(
                 ITEM, detail_url="https://www.chittorgarh.com/ipo/renamed/42/")
             with sqlite3.connect(path) as other:
-                now = closure_refresh(other, 10, updated)
+                now = closure_refresh(other, 6, updated)
             return {"sub_retail": 10, "pe": 15}
 
     result = operations.refresh_details(db, subscriptions, Source(), issue_ids={KEY})
@@ -1072,9 +1073,9 @@ def test_subscription_receipt_rejects_amended_close(db, monkeypatch):
             assert not db.in_transaction
             revised = schedule_at(db, KEY, now)
             revised.update(revision="early-close", observed_at=now.isoformat(), published_at=now.isoformat())
-            revised["session_closes"][-1] = (AT + timedelta(minutes=8)).isoformat()
+            revised["session_closes"][-1] = (AT + timedelta(minutes=6)).isoformat()
             import_evidence(db, dict(schema_version=1, schedules=[revised]), now)
-            now += timedelta(minutes=5)
+            now += timedelta(seconds=90)
             return {"sub_retail": 10}
 
     assert operations.refresh_details(db, True, Source(), issue_ids={KEY})[KEY] != "ok"

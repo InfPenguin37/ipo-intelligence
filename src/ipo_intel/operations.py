@@ -8,13 +8,14 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import calendar, config
 from .calendar import IST
+from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA, write_transaction
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
 from .ml.features import SUB_COLS
 from .outcomes import benchmark
 from .schema import FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS
 
-SCHEMA = """
+SCHEMA = CONTROL_SCHEMA + """
 CREATE TABLE IF NOT EXISTS ipos (
     id TEXT PRIMARY KEY, data TEXT NOT NULL, observed_at TEXT NOT NULL, active INTEGER NOT NULL
 );
@@ -753,22 +754,29 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
     fixed_time = instant is not None
     instant = instant or calendar.now()
     due = calendar_refresh_deadline(instant)
-    attempts = dated_attempts(db, "calendar", "", instant)
-    last = next(((when, source) for when, success, message, source in reversed(attempts)
-                 if success and not message), None)
-    attempt = attempts[-1] if attempts else None
-    failed = attempt and not attempt[1]
-    partial = attempt and attempt[1] and attempt[2]
-    retry = not attempt or instant - datetime.fromisoformat(attempt[0]) >= timedelta(minutes=5)
-    state = "cached" if last else "unavailable"
-    error = attempt[2] if attempt else ""
-    if error and not failed:
-        state = "partial"
-    if failed and last:
-        state = "stale"
-    if not config.scrapers_enabled():
+    claim = None
+    enabled = config.scrapers_enabled()
+    def status():
+        attempts = dated_attempts(db, "calendar", "", instant)
+        last = next(((when, source) for when, success, message, source in reversed(attempts)
+                     if success and not message), None)
+        attempt = attempts[-1] if attempts else None
+        error = attempt[2] if attempt else ""
+        state = "cached" if last else "unavailable"
+        if error:
+            state = "partial" if attempt[1] else "stale" if last else "unavailable"
+        retry = not attempt or instant - parse_time(attempt[0]) >= timedelta(minutes=5)
+        return last, state, error, retry
+
+    if enabled:
+        with write_transaction(db):
+            last, state, error, retry = status()
+            if retry and (force or not last or parse_time(last[0]) < due):
+                claim = Reservation(db, "calendar", "", due, instant, force=force)
+    else:
+        last, _, error, _ = status()
         state = "disabled"
-    elif retry and (force or not last or datetime.fromisoformat(last[0]) < due):
+    if claim and not claim.reason:
         fetcher = fetcher or ChittorgarhFetcher()
         try:
             visible = fetcher.fetch_active_ipo_schedule()
@@ -777,7 +785,11 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
             rows = getattr(fetcher, "calendar_rows", visible)
             source = getattr(fetcher, "calendar_source", "Chittorgarh JSON")
             warning = getattr(fetcher, "calendar_warning", None)
-            with db:
+            with write_transaction(db):
+                claim.finish(instant if fixed_time else calendar.now(), "partial" if warning else "complete",
+                             due + timedelta(days=1))
+                if calendar_refresh_deadline(instant) != due:
+                    raise ClaimLost
                 _record_calendar_sources(db, fetcher, instant, (
                     source, instant, "partial" if warning else "complete", warning or "", rows))
                 before_visibility = {key: (observed, active) for key, observed, active in db.execute(
@@ -816,13 +828,19 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
             if not warning:
                 last = (stamp(instant), source)
             state, error = ("partial" if warning else "live"), warning or ""
+        except ClaimLost:
+            last, state, error, _ = status()
         except FetchError as exc:
             if not fixed_time:
                 instant = calendar.now()
-            with db:
-                _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", str(exc), []))
-                log(db, "calendar", instant, "Chittorgarh", str(exc), False)
-            state, error = ("stale" if last else "unavailable"), str(exc)
+            try:
+                with write_transaction(db):
+                    claim.finish(instant, "retry", due + timedelta(days=1))
+                    _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", str(exc), []))
+                    log(db, "calendar", instant, "Chittorgarh", str(exc), False)
+                state, error = ("stale" if last else "unavailable"), str(exc)
+            except ClaimLost:
+                last, state, error, _ = status()
     successful = next(((when, source) for when, success, _, source in
                        reversed(dated_attempts(db, "calendar", "", instant)) if success), None)
     return {"state": state, "error": error, "source": last[1] if last else None,
@@ -1083,31 +1101,35 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
     keys = issue_ids if issue_ids is not None else {row["issue_id"] for row in issues(db, initial)}
     for key in sorted(keys):
         at = instant or calendar.now()
-        item = tracked_issue(db, key, at)
-        if not item or item["issue_id"] != key:
-            continue
-        window = detail_window(db, item, at, subscriptions, force)
-        if not window:
-            continue
-        since, allowed = window
-        url = item["detail_url"]
-        attempts = dated_attempts(db, job, key, at)
-        if attempts and not attempts[-1][1] and at - parse_time(attempts[-1][0]) < timedelta(minutes=5):
-            continue
-        if not force and any(success and source == url and any(
-            left <= parse_time(when) < right for left, right in allowed
-        ) for when, success, _, source in attempts):
-            continue
-        if db.in_transaction:
-            raise ValueError("Finish pending database writes before live retrieval")
+        with write_transaction(db):
+            item = tracked_issue(db, key, at)
+            if not item or item["issue_id"] != key:
+                continue
+            window = detail_window(db, item, at, subscriptions, force)
+            if not window:
+                continue
+            since, allowed = window
+            url = item["detail_url"]
+            attempts = dated_attempts(db, job, key, at)
+            if attempts and not attempts[-1][1] and at - parse_time(attempts[-1][0]) < timedelta(minutes=5):
+                continue
+            if not force and any(success and source == url and any(
+                left <= parse_time(when) < right for left, right in allowed
+            ) for when, success, _, source in attempts):
+                continue
+            claim = Reservation(db, job, key, since or at, at, force=force)
+            if claim.reason:
+                continue
+        deadline = max(right for _, right in allowed) if subscriptions else None
         observed = None
         try:
             method = "fetch_subscriptions" if subscriptions else "fetch_financials"
             fetch = getattr(fetcher, method, None) or fetcher.fetch
             data = fetch(item["name"], url)
             observed = instant or calendar.now()
-            with db:
-                db.execute("BEGIN IMMEDIATE")
+            with write_transaction(db):
+                finished = instant or calendar.now()
+                claim.verify(finished)
                 current = tracked_issue(db, key, observed)
                 receipt = detail_window(db, current, observed, subscriptions, force)
                 if (observed < at or not receipt or current["issue_id"] != key
@@ -1121,15 +1143,24 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                         save_subscription(db, current, data, observed, url)
                     except ValueError as exc:
                         # Retain the eligible raw invalid-field evidence for quality reporting.
+                        claim.finish(finished, "terminal", deadline)
                         log(db, job, observed, url, str(exc), False, key)
                         results[key] = str(exc)
                         continue
                 else:
                     save_financials(db, key, data, observed, url)
+                claim.finish(finished, "complete", deadline)
                 log(db, job, observed, url, issue_id=key)
             results[key] = "ok"
+        except ClaimLost:
+            continue
         except (FetchError, ValueError) as exc:
-            with db:
-                log(db, job, observed or instant or calendar.now(), url, str(exc), False, key)
-            results[key] = str(exc)
+            finished = instant or calendar.now()
+            try:
+                with write_transaction(db):
+                    claim.finish(finished, "retry" if isinstance(exc, FetchError) else "terminal", deadline)
+                    log(db, job, finished, url, str(exc), False, key)
+                results[key] = str(exc)
+            except ClaimLost:
+                continue
     return results
