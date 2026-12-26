@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import calendar, config
 from .calendar import IST
-from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA, write_transaction
+from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA, reservation_status, write_transaction
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
 from .fetchers.http import ObservationFetchError, ObservationSession, PoliteSession
@@ -764,6 +764,35 @@ def prepare_transport(fetcher, db, claim, clock, deadline):
     return None
 
 
+def collection_context(job, source, intervals):
+    bounds = [(stamp(left), stamp(right)) for left, right in intervals] if job == "subscriptions" else []
+    return hashlib.sha256(json.dumps([source, bounds]).encode()).hexdigest()
+
+
+def collection_state(db, job, key, at, window, intervals, source, *, force=False):
+    """Determine due work using the same receipt and reservation rules for every caller."""
+    if not config.scrapers_enabled():
+        return "disabled", "Live collection disabled", None
+    applicable = [
+        row for row in dated_attempts(db, job, key, at)
+        if (job == "calendar" or row[3] == source)
+        and any(left <= parse_time(row[0]) < right for left, right in intervals)
+    ]
+    if not force and any(row[1] and (job != "calendar" or not row[2]) for row in applicable):
+        return "done", "Already refreshed in this window", None
+    if applicable:
+        latest = applicable[-1]
+        if not latest[1] or latest[2] or (force and job == "calendar"):
+            retry_at = parse_time(latest[0]) + timedelta(minutes=5)
+            if retry_at > at:
+                return "skipped", "Waiting for retry cooldown", stamp(retry_at)
+    reason, retry_at = reservation_status(db, job, key, window, at, force=force, source=source,
+                                            context=collection_context(job, source, intervals))
+    if reason:
+        return "skipped", f"Collection reservation: {reason}", retry_at
+    return "due", "Refresh window open", None
+
+
 def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None):
     fixed_time = instant is not None
     instant = instant or calendar.now()
@@ -779,19 +808,21 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
         state = "cached" if last else "unavailable"
         if error:
             state = "partial" if attempt[1] else "stale" if last else "unavailable"
-        retry = not attempt or instant - parse_time(attempt[0]) >= timedelta(minutes=5)
-        return last, state, error, retry
+        return last, state, error
 
     if enabled:
         with write_transaction(db):
             if not fixed_time:
                 instant = calendar.now()
                 due = calendar_refresh_deadline(instant)
-            last, state, error, retry = status()
-            if retry and (force or not last or parse_time(last[0]) < due):
+            last, state, error = status()
+            ready, _, _ = collection_state(db, "calendar", "", instant, due,
+                                           [(due, due + timedelta(days=1))],
+                                           config.URLS["ipo_schedule"], force=force)
+            if ready == "due":
                 claim = Reservation(db, "calendar", "", due, instant, force=force, events=events, source=config.URLS["ipo_schedule"])
     else:
-        last, _, error, _ = status()
+        last, _, error = status()
         state = "disabled"
     if claim and not claim.reason:
         fetcher = fetcher or ChittorgarhFetcher()
@@ -856,7 +887,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
             state, error = ("partial" if warning else "live"), warning or ""
         except ClaimLost:
             claim.event.update(result="deferred", reason="ownership_lost")
-            last, state, error, _ = status()
+            last, state, error = status()
         except FetchError as exc:
             if not fixed_time:
                 instant = calendar.now()
@@ -870,7 +901,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                     log(db, "calendar", instant, "Chittorgarh", message, False)
                 state, error = ("stale" if last else "unavailable"), message
             except ClaimLost:
-                last, state, error, _ = status()
+                last, state, error = status()
     successful = next(((when, source) for when, success, _, source in
                        reversed(dated_attempts(db, "calendar", "", instant)) if success), None)
     return {"state": state, "error": error, "source": last[1] if last else None,
@@ -1114,6 +1145,7 @@ def detail_window(db, item, at, subscriptions, force):
         since = financial_refresh_window(db, item, at)
         if since is None and not force:
             return None
+        since = since or local.replace(hour=0, minute=0, second=0, microsecond=0)
         return since, [(since, at + timedelta(microseconds=1))]
     since = slot_floor(local)
     if schedule:
@@ -1145,14 +1177,11 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                 continue
             since, allowed = window
             url = item["detail_url"]
-            attempts = dated_attempts(db, job, key, at)
-            if attempts and not attempts[-1][1] and at - parse_time(attempts[-1][0]) < timedelta(minutes=5):
+            ready, _, _ = collection_state(db, job, key, at, since, allowed, url, force=force)
+            if ready != "due":
                 continue
-            if not force and any(success and source == url and any(
-                left <= parse_time(when) < right for left, right in allowed
-            ) for when, success, _, source in attempts):
-                continue
-            claim = Reservation(db, job, key, since or at, at, force=force, events=events, source=url)
+            claim = Reservation(db, job, key, since or at, at, force=force, events=events, source=url,
+                                context=collection_context(job, url, allowed))
             if claim.reason:
                 continue
         deadline = max(right for _, right in allowed) if subscriptions else None

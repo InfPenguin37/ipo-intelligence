@@ -126,3 +126,7 @@ Added concurrent detail claims for financials and subscriptions, a 07:00 IST key
 ### A0 · Corrective baseline
 
 Joy authorized A0 through E2 on the current local branch. Planning commit 0678c6a. The Conda baseline passed 352 tests in 25.78s. The seven permanent probes in tests/test_3c_corrections.py all failed on the original implementation as expected. Next is A1. Run individual probe nodes while developing until the owning sections are complete.
+
+### A1 · Eligibility
+
+Planner and dispatch now share applicable receipt, window, route and reservation checks. P3 and P4 passed and 249 tracking, reliability and rehearsal tests passed before the additive context check. Route and session changes reset a superseded retry budget while preserving a live lease and host restrictions. Additional boundary and amendment evidence remains open. Next is A2.

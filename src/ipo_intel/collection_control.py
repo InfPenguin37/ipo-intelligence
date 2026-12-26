@@ -9,6 +9,10 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS collection_source_limits (
     host TEXT PRIMARY KEY, next_at TEXT NOT NULL, blocked_until TEXT
 );
+CREATE TABLE IF NOT EXISTS collection_contexts (
+    job TEXT NOT NULL, issue_id TEXT NOT NULL, context TEXT NOT NULL,
+    PRIMARY KEY(job, issue_id)
+);
 CREATE TABLE IF NOT EXISTS collection_jobs (
     job TEXT NOT NULL, issue_id TEXT NOT NULL, window TEXT NOT NULL,
     token TEXT NOT NULL, expires_at TEXT NOT NULL,
@@ -23,24 +27,36 @@ def utc(at):
     return stamp(at)
 
 
-def reservation_status(db, job, issue_id, window, at):
+def reservation_status(db, job, issue_id, window, at, *, force=False, source=None, context=None):
     row = db.execute(
         "SELECT window,state,expires_at,attempts,retry_at FROM collection_jobs WHERE job=? AND issue_id=?",
         (job, issue_id),
     ).fetchone()
+    host = urlsplit(source).hostname if source else None
+    blocked = db.execute("SELECT blocked_until FROM collection_source_limits WHERE host=?", (host,)).fetchone()
+    if blocked and blocked[0] and blocked[0] > utc(at):
+        return "source_cooldown", blocked[0]
     if not row:
         return None, None
     prior, state, expiry, attempts, retry = row
     now = utc(at)
     if state == "running" and expiry > now:
         return "busy", expiry
-    if prior != utc(window):
+    if prior > utc(window):
+        return "obsolete_window", None
+    if prior != utc(window) or context_changed(db, job, issue_id, context):
         return None, None
     if retry and retry > now:
         return "cooldown", retry
-    if state == "terminal" or (state != "complete" and attempts >= 3):
+    if not force and (state == "terminal" or (state != "complete" and attempts >= 3)):
         return "exhausted", None
     return None, None
+
+
+def context_changed(db, job, issue_id, context):
+    row = db.execute("SELECT context FROM collection_contexts WHERE job=? AND issue_id=?",
+                     (job, issue_id)).fetchone()
+    return row is not None and context is not None and row[0] != context
 
 
 @contextmanager
@@ -57,42 +73,27 @@ class ClaimLost(Exception):
 
 
 class Reservation:
-    def __init__(self, db, job, issue_id, window, at, *, force=False, events=None, source=None):
+    def __init__(self, db, job, issue_id, window, at, *, force=False, events=None, source=None, context=None):
         self.db = db
         self.key = job, issue_id
         self.window = utc(window)
         self.token = uuid4().hex
         self.attempt = 1
-        self.reason = None
-        if source:
-            host = urlsplit(source).hostname
-            blocked = db.execute("SELECT blocked_until FROM collection_source_limits WHERE host=?", (host,)).fetchone()
-            if blocked and blocked[0] and blocked[0] > utc(at):
-                self.reason = "source_cooldown"
+        self.reason, retry_at = reservation_status(
+            db, job, issue_id, window, at, force=force, source=source, context=context)
         self.started = monotonic()
         self.transport = None
         row = db.execute(
-            "SELECT window,expires_at,attempts,state,retry_at FROM collection_jobs "
-            "WHERE job=? AND issue_id=?", self.key,
+            "SELECT window,attempts FROM collection_jobs WHERE job=? AND issue_id=?", self.key
         ).fetchone()
-        if row:
-            previous_window, expires, attempts, state, retry = row
-            if state == "running" and expires > utc(at):
-                self.reason = "busy"
-            elif previous_window == self.window:
-                if retry and retry > utc(at):
-                    self.reason = "cooldown"
-                elif not force and (state == "terminal" or (state != "complete" and attempts >= 3)):
-                    self.reason = "exhausted"
-                self.attempt = attempts + 1
-            elif previous_window > self.window:
-                self.reason = "expired"
+        if row and row[0] == self.window and not context_changed(db, job, issue_id, context):
+            self.attempt = row[1] + 1
         self.event = dict(job=job, issue_id=issue_id or None, window_start=self.window,
                           job_id=f"{job}/{issue_id}/{self.window}", started_at=None if self.reason else utc(at),
                           finished_at=None, attempt=None if self.reason else self.attempt,
                           result="deferred" if self.reason else "running", reason=self.reason,
                           source=urlsplit(source).hostname if source else "Chittorgarh",
-                          elapsed_ms=None, requests=0 if self.reason else None, next_retry=None,
+                          elapsed_ms=None, requests=0 if self.reason else None, next_retry=retry_at,
                           window_end=None, fields_received=None, fields_missing=None,
                           fields_carried=None, rows_changed=None)
         if events is not None:
@@ -105,6 +106,11 @@ class Reservation:
             expires_at=excluded.expires_at,attempts=excluded.attempts,state='running',retry_at=NULL""",
             (*self.key, self.window, self.token, utc(at + timedelta(seconds=120)), self.attempt),
         )
+
+        if context is not None:
+            db.execute("INSERT INTO collection_contexts VALUES (?,?,?) "
+                       "ON CONFLICT(job,issue_id) DO UPDATE SET context=excluded.context",
+                       (*self.key, context))
 
     def verify(self, at):
         if not self.db.execute(

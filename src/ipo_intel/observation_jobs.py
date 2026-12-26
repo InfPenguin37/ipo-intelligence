@@ -8,18 +8,8 @@ from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpo
 from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, financial_fields, calendar_refresh_deadline, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, issue_aliases, refresh_calendar,
+from .operations import (CORE_FINANCIALS, collection_state, detail_window, financial_fields, calendar_refresh_deadline, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, issue_aliases, refresh_calendar,
                          refresh_details, review_job, settlement_at, stamp, subscription_readings, tracked_issues, live_subscription_fields)
-
-
-def job_state(attempt, window, at):
-    if not config.scrapers_enabled():
-        return "disabled", "Live collection disabled"
-    if attempt and window <= instant(attempt[0]) <= at and attempt[1] and not attempt[2]:
-        return "done", "Already refreshed in this window"
-    if attempt and (not attempt[1] or attempt[2]) and at - instant(attempt[0]) < timedelta(minutes=5):
-        return "skipped", "Waiting for retry cooldown"
-    return "due", "Refresh window open"
 
 
 HALF_HOUR = timedelta(minutes=30)
@@ -57,7 +47,6 @@ def subscription_windows(schedule):
 def plan_jobs(db, at):
     local = at.astimezone(calendar.IST)
     day = local.date().isoformat()
-    day_start = local.replace(hour=0, minute=0, second=0, microsecond=0)
     calendar_window = calendar_refresh_deadline(at)
     slot = slot_floor(local)
     out = []
@@ -73,16 +62,10 @@ def plan_jobs(db, at):
         rows = history(job, key)
         return rows[-1] if rows else None
 
-    def add(job, key, status, reason, window=None, eligible=False, end=None):
+    def add(job, key, status, reason, window=None, eligible=False, end=None, retry=None):
         attempt = latest(job, key)
         if window and end is None:
             end = window + (HALF_HOUR if job == "subscriptions" else DAY)
-        retry = None
-        if window and status in ("due", "overdue") and job in ("calendar", "financials", "subscriptions"):
-            from .collection_control import reservation_status
-            reservation, retry = reservation_status(db, job, key, window, at)
-            if reservation:
-                status, reason = "skipped", f"Collection reservation: {reservation}"
         success = next((row[0] for row in reversed(history(job, key)) if row[1] and not row[2]), None)
         out.append(dict(job=job, issue_id=key, status=status, reason=reason,
                         window=stamp(window) if window else None, eligible_checkpoint=eligible,
@@ -90,13 +73,10 @@ def plan_jobs(db, at):
                         next_due_at=retry or (stamp(end) if end and end > at else None),
                         last_attempt_at=attempt[0] if attempt else None, last_success_at=success))
 
-    calendar_log = history("calendar", "")
-    calendar_attempt = latest("calendar", "")
-    full = next((row for row in reversed(calendar_log) if row[1] and not row[2]), None)
-    if full and instant(full[0]) >= calendar_window:
-        calendar_attempt = full
-    state, reason = job_state(calendar_attempt, calendar_window, at)
-    add("calendar", "", state, reason, calendar_window)
+    state, reason, retry = collection_state(db, "calendar", "", at, calendar_window,
+                                             [(calendar_window, calendar_window + DAY)],
+                                             config.URLS["ipo_schedule"])
+    add("calendar", "", state, reason, calendar_window, retry=retry)
     add("market", "", "skipped", "No approved timestamped market source configured")
     for item in tracked_issues(db, at):
         key = item["issue_id"]
@@ -113,32 +93,25 @@ def plan_jobs(db, at):
             continue
         schedule = schedule_at(db, key, at)
         if item.get("detail_url") and (item["visible"] or schedule):
-            window = financial_refresh_window(db, item, at)
-            state, reason = job_state(latest("financials", key), window or day_start, at)
-            if state != "disabled" and window is None:
-                state, reason = "skipped", "Complete financials without a material revision"
-            add("financials", key, state, reason, window)
-        if (schedule or status in ("open", "closing today")) and item.get("detail_url") and (item["visible"] or schedule):
-            windows = list(subscription_windows(schedule)) if schedule else []
-            current = next((row for row in windows if row[1] <= at < row[2]), None)
-            intervals = applicable_subscription_intervals(db, item, at) if current else []
-            if current and not intervals:
-                current = None
-            fallback = (not schedule and item["visible"] and local.weekday() < 5
-                        and config.MONITOR_FROM <= local.strftime("%H:%M") < config.MONITOR_UNTIL)
-            if current or fallback:
-                attempt = latest("subscriptions", key)
-                state, reason = job_state(attempt, slot, at)
-                if current and state == "done" and not any(
-                    left <= instant(attempt[0]) < right for left, right in intervals
-                ):
-                    state, reason = job_state(None, slot, at)
-                if not current or not current[3]:
+            for job in ("financials", "subscriptions"):
+                subscriptions = job == "subscriptions"
+                if subscriptions and not (schedule or status in ("open", "closing today")):
+                    continue
+                timing = detail_window(db, item, at, subscriptions, False)
+                if timing is None:
+                    state = "skipped" if config.scrapers_enabled() else "disabled"
+                    reason = ("Outside evidenced session or monitoring hours" if subscriptions
+                              else "Complete financials without a material revision")
+                    add(job, key, state, reason, slot if subscriptions else None)
+                    continue
+                start, allowed = timing
+                state, reason, retry = collection_state(db, job, key, at, start, allowed, item["detail_url"])
+                if subscriptions and (not schedule or not any(
+                    row[1] <= at < row[2] and row[3] for row in subscription_windows(schedule)
+                )):
                     reason += ". Session timing unverified. Raw observations only"
-                add("subscriptions", key, state, reason, slot,
-                    end=current[2] if current else None)
-            else:
-                add("subscriptions", key, "skipped", "Outside evidenced session or monitoring hours", slot)
+                add(job, key, state, reason, start, end=max(row[1] for row in allowed) if subscriptions else None,
+                    retry=retry)
         for checkpoint in CHECKPOINTS:
             decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
             if state != "Outside checkpoint window":
