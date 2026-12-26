@@ -1,5 +1,8 @@
 # Phase 3C · Continuity and resume instructions
 
+**Active order follows [F0–F7](03C-reliability-closure.md).** Joy authorized the closure pass after Astra found P16–P19 at `fc8b8e7`. Earlier instructions and results are historical.
+
+
 ## Current checkpoint
 
 **S0–S11 complete locally. Await Astra’s independent review.** Code and tests were verified at `d14f415`. See the [final verification](#s11--final-local-verification) and [acceptance register](03C-acceptance.md). The A0–E2 entries describe the earlier pass.

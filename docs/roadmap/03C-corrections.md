@@ -1,5 +1,8 @@
 # Phase 3C corrections · Sol implementation guide
 
+**Active order follows [F0–F7](03C-reliability-closure.md).** Joy authorized the closure pass after Astra found P16–P19 at `fc8b8e7`. Earlier instructions and results are historical.
+
+
 **Historical guide. Follow [S0–S11](03C-final-corrections.md) for current execution.**
 
 **Changes requested at `b623bb7`. Joy authorized the corrective pass. The submitted revision awaits independent review.** This is the execution order for the existing branch. The [original specification](03C-reliability.md) supplies the scope and defaults. The [owner decisions](03B-owner-decisions.md) govern data semantics. Retain the [ML pause](02-ml-deferred.md).

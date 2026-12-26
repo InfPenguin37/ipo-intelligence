@@ -1,5 +1,8 @@
 # IPO Intelligence roadmap
 
+**Active order follows [F0–F7](03C-reliability-closure.md).** Joy authorized the closure pass after Astra found P16–P19 at `fc8b8e7`. Earlier instructions and results are historical.
+
+
 **[Phase 3C final corrections](03C-final-corrections.md) are ready for Astra’s independent review.** Local implementation and tests are at `d14f415`. See [continuity](03C-continuity.md) and the [acceptance register](03C-acceptance.md). Phase 3D waits for separate approval.
 
 **[Phase 3B structural closure](03B-closure.md) is approved.** See the [acceptance register](03B-acceptance.md) and [continuity](03-continuity.md).
