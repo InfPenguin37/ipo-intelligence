@@ -275,6 +275,11 @@ class ObservationSession(PoliteSession):
         if not self.allowed(url):
             raise ObservationFetchError("robots_denied")
         body = self._response(url)
+        text = body.lstrip().casefold()
+        if text.startswith("<") and any(marker in text for marker in (
+            "verify you are human", "checking your browser", "cf-chl-", "<title>just a moment",
+        )):
+            raise ObservationFetchError("access_challenge")
         if as_json:
             try:
                 return json.loads(body)

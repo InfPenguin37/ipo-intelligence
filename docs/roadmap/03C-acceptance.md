@@ -90,3 +90,7 @@ Plan commit `0d82b85`. Conda pytest passed 449 tests in 42.53 seconds before the
 ### F2 · Protect ownership · R05/R06
 
 The `p17 or live_claim or historical_preview or guarded_claim or compete or processes_share or expired_worker or p12` selection across the closure and earlier correction tests passed 65 cases. Real CLI/AppTest and separate process races retained. The guarded upsert preserves the active token even with a stale advisory result. No schema change. Next exercise calendar failure classification in F3.
+
+### F3 · Keep calendar failure classifications · R14/R19/R20
+
+The `p18 or calendar_component_retry_matrix or timeline or bidding_day or p2` selection passed 18 tests. It covers terminal primary and fallback combinations, valid partial results, no-fallback access failures, restart and skipping an optional HTML path already found structurally unusable. Total failures now report component outcomes. Next add receipt cutoffs for F4.

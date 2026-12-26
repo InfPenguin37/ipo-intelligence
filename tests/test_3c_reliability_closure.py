@@ -177,3 +177,63 @@ def test_guarded_claim_write_does_not_depend_on_advisory_read(db, monkeypatch):
         contender = Reservation(db, "subscriptions", KEY, AT, AT)
     assert contender.reason == "busy"
     assert db.execute("SELECT token,attempts FROM collection_jobs").fetchone() == (owner.token, 1)
+
+
+@pytest.mark.parametrize(("primary", "fallback", "state"), [
+    ("invalid_json", "invalid_calendar_html", "terminal"),
+    ("invalid_calendar_response", "invalid_calendar_html", "terminal"),
+    ("network_error", "invalid_calendar_html", "retry"),
+    ("network_error", "network_error", "retry"),
+    ("network_error", "http_403", "terminal"),
+    ("http_403", None, "terminal"),
+    ("robots_denied", None, "terminal"),
+    ("access_challenge", None, "terminal"),
+    ("invalid_response_encoding", None, "terminal"),
+    ("invalid_json", "valid", "partial"),
+    ("network_error", "valid", "partial"),
+])
+def test_calendar_component_retry_matrix(db, monkeypatch, primary, fallback, state):
+    now = AT + timedelta(minutes=10)
+    # Use the real collector and parsers while supplying deterministic acquisition errors.
+    monkeypatch.setattr(calendar, "now", lambda: now)
+    calls = []
+    with db:
+        db.execute("DELETE FROM refresh_log")
+
+    class Http(ObservationSession):
+        def get(self, url, as_json=False):
+            calls.append(as_json)
+            self.requests += 1
+            self.received_at = now
+            if as_json:
+                raise ObservationFetchError(primary, retryable=primary == "network_error")
+            assert fallback is not None
+            if fallback == "valid":
+                return ('<div class="content-text"><p>Current mainboard active IPOs '
+                        '<a href="/ipo/test/1/">Synthetic IPO</a></p></div>')
+            if fallback == "invalid_calendar_html":
+                return "<html>bad structure</html>"
+            raise ObservationFetchError(fallback, retryable=fallback == "network_error")
+
+    events = []
+    ops.refresh_calendar(db, fetcher=ChittorgarhFetcher(Http(db)), events=events)
+    assert events[0]["result"] == state
+    assert calls == ([True, False] if fallback else [True])
+    terminal = primary != "network_error" or fallback == "http_403"
+    assert (events[0]["next_retry"] is None) == terminal
+    assert events[0]["components"][0]["reason"] == primary
+    now += timedelta(minutes=4)
+    ops.refresh_calendar(db, fetcher=ChittorgarhFetcher(Http(db)), events=events)
+    assert len(calls) == (2 if fallback else 1)
+    now += timedelta(minutes=1)
+    reopened = Store().con
+    try:
+        ops.refresh_calendar(reopened, fetcher=ChittorgarhFetcher(Http(reopened)), events=events)
+    finally:
+        reopened.close()
+    if terminal:
+        assert len(calls) == (2 if fallback else 1)
+    elif fallback == "invalid_calendar_html":
+        assert calls == [True, False, True]
+    else:
+        assert calls == [True, False, True, False]

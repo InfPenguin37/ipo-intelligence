@@ -430,21 +430,37 @@ def performance_tracker_url(year: int) -> str:
     return config.URLS["perf_tracker"].format(year=year, financial_year=fiscal_year)
 
 
+CALENDAR_NO_FALLBACK = {
+    "rate_limited", "source_cooldown", "robots_denied", "http_401", "http_403",
+    "access_challenge", "invalid_response_encoding", "request_budget_expired",
+    "live_collection_disabled", "unsupported_destination", "cross_host_redirect",
+}
+
+
+def calendar_fallback_failure(primary, fallback):
+    """Keep required-scope terminal failures across an optional fallback."""
+    if not isinstance(fallback, ObservationFetchError):
+        fallback = ObservationFetchError("invalid_calendar_html")
+    if isinstance(primary, ObservationFetchError) and not primary.retryable:
+        return primary
+    if not fallback.retryable and str(fallback) != "invalid_calendar_html":
+        return fallback
+    return primary
+
+
 class ChittorgarhFetcher(Fetcher):
     name = "chittorgarh"
 
     def __init__(self, http: PoliteSession | None = None):
         self.http = http or PoliteSession()
         self._detail_cache = {}
+        self.skip_calendar_html = False
 
     def fetch_active_ipo_names(self) -> list[str]:
         html = self.http.get(config.URLS["ipo_list"])
         names = parse_active_ipo_names(html)
         if not names:
-            raise FetchError(
-                "no active or upcoming mainboard IPO names found on "
-                f"{config.URLS['ipo_list']}; the page layout may have changed"
-            )
+            raise ObservationFetchError("invalid_calendar_html")
         return names
 
     def fetch_active_ipo_schedule(self) -> list[dict]:
@@ -474,10 +490,7 @@ class ChittorgarhFetcher(Fetcher):
             except FetchError as error:
                 self.calendar_sources.append((str(year), now(), "failed", str(error), []))
                 self.calendar_retryable &= getattr(error, "retryable", True)
-                if isinstance(error, ObservationFetchError) and str(error) in {
-                    "rate_limited", "source_cooldown", "robots_denied", "http_403",
-                    "request_budget_expired", "live_collection_disabled",
-                }:
+                if isinstance(error, ObservationFetchError) and str(error) in CALENDAR_NO_FALLBACK:
                     if any(part[2] == "complete" for part in self.calendar_sources):
                         self.calendar_rows = issues
                         self.calendar_warning = str(error)
@@ -486,13 +499,17 @@ class ChittorgarhFetcher(Fetcher):
                 if year != today.year:
                     self.calendar_warning = str(error)
                     continue
+                if self.skip_calendar_html:
+                    raise
                 self.calendar_source = "Chittorgarh HTML"
                 self.calendar_warning = str(error)
                 try:
                     self.calendar_rows = parse_active_ipo_schedule({}, self.fetch_active_ipo_names())
                 except FetchError as fallback_error:
-                    self.calendar_sources.append(("html", now(), "failed", str(fallback_error), []))
-                    raise
+                    code = (str(fallback_error) if isinstance(fallback_error, ObservationFetchError)
+                            else "invalid_calendar_html")
+                    self.calendar_sources.append(("html", now(), "failed", code, []))
+                    raise calendar_fallback_failure(error, fallback_error) from None
                 self.calendar_sources.append(("html", getattr(self.http, "received_at", None) or now(), "partial", str(error), self.calendar_rows))
                 return self.calendar_rows
             self.calendar_sources.append((str(year), getattr(self.http, "received_at", None) or now(), "complete", "", rows))

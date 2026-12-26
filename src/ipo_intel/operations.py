@@ -780,6 +780,14 @@ def record_calendar_conflict(db, key, at, source, variants, reason):
                    (key, stamp(at), reason, payload))
 
 
+def calendar_component_report(parts):
+    return [
+        dict(scope=scope, received_at=stamp(when) if state != "failed" else None,
+             result=state, reason=diagnostic_code(message), rows=len(rows))
+        for scope, when, state, message, rows in parts
+    ]
+
+
 def _record_calendar_sources(db, fetcher, at, fallback):
     parts = getattr(fetcher, "calendar_sources", None) or [fallback]
     db.executemany("INSERT OR IGNORE INTO calendar_sources VALUES (?,?,?,?,?,?)", (
@@ -904,6 +912,11 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
         transport = None
         try:
             transport = prepare_transport(fetcher, db, claim, calendar.now, due + timedelta(days=1))
+            if isinstance(fetcher, ChittorgarhFetcher):
+                fetcher.skip_calendar_html = not force and db.execute("""
+                    SELECT 1 FROM calendar_sources WHERE scope='html' AND status='failed'
+                    AND message='invalid_calendar_html' AND refreshed_at BETWEEN ? AND ? LIMIT 1
+                    """, (stamp(due), stamp(instant))).fetchone() is not None
             visible = fetcher.fetch_active_ipo_schedule()
             parts = getattr(fetcher, "calendar_sources", ())
             successful_parts = [part for part in parts if part[2] != "failed"]
@@ -933,11 +946,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                     claim.event["result"] = "partial"
                 if calendar_refresh_deadline(instant) != due:
                     raise ClaimLost
-                claim.event["components"] = [
-                    dict(scope=scope, received_at=stamp(when) if state != "failed" else None,
-                         result=state, reason=diagnostic_code(message), rows=len(component_rows))
-                    for scope, when, state, message, component_rows in parts
-                ]
+                claim.event["components"] = calendar_component_report(parts)
                 if warning and any(entry[2] == "failed" for entry in parts):
                     claim.event["reason"] = "source_component_failed"
                 _record_calendar_sources(db, fetcher, instant, (
@@ -1002,7 +1011,9 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                            else "invalid_calendar_response")
                 with write_transaction(db):
                     claim.finish(instant, "retry" if getattr(exc, "retryable", True) else "terminal",
-                                 due + timedelta(days=1), reason="source_failure")
+                                 due + timedelta(days=1), reason=diagnostic_code(message))
+                    claim.event["components"] = calendar_component_report(
+                        getattr(fetcher, "calendar_sources", ()))
                     _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", message, []))
                     log(db, "calendar", instant, "Chittorgarh", message, False, claim=claim)
                 state, error = ("stale" if last else "unavailable"), message
