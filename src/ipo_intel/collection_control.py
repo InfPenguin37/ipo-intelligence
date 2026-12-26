@@ -153,6 +153,9 @@ class Reservation:
                        "ON CONFLICT(job,issue_id) DO UPDATE SET context=excluded.context",
                        (*self.key, context))
 
+    def elapsed(self):
+        return monotonic() - self.started
+
     def verify(self, at):
         if not self.db.execute(
             "SELECT 1 FROM collection_jobs WHERE job=? AND issue_id=? AND token=? "
@@ -164,7 +167,7 @@ class Reservation:
         """Finalize an expired attempt only if the original token still owns its row."""
         from .operations import log
 
-        elapsed = round((monotonic() - self.started) * 1000)
+        elapsed = round(self.elapsed() * 1000)
         common = dict(finished_at=utc(at), elapsed_ms=elapsed,
                       requests=self.transport.requests if self.transport else None,
                       window_end=utc(deadline) if deadline else None)
@@ -197,6 +200,6 @@ class Reservation:
         )
         self.event.update(result=state, reason=reason, finished_at=utc(at), next_retry=retry,
                           window_end=utc(deadline) if deadline else None,
-                          elapsed_ms=round((monotonic() - self.started) * 1000),
+                          elapsed_ms=round(self.elapsed() * 1000),
                           requests=self.transport.requests if self.transport else None)
         return retry

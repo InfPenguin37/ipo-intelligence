@@ -90,12 +90,11 @@ class ObservationSession(PoliteSession):
         self.claim = claim
         self.clock = clock
         self.end = end
-        self.deadline = time.monotonic() + 90
         self.requests = 0
         self.received_at = None
 
     def remaining(self):
-        budget = self.deadline - time.monotonic()
+        budget = 90 - self.claim.elapsed()
         if self.end is not None:
             budget = min(budget, (self.end - self.clock()).total_seconds())
         if budget <= 0:

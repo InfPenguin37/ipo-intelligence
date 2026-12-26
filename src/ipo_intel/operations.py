@@ -887,7 +887,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
             visible = fetcher.fetch_active_ipo_schedule()
             parts = getattr(fetcher, "calendar_sources", ())
             successful_parts = [part for part in parts if part[2] != "failed"]
-            if transport and not successful_parts:
+            if transport:
                 transport.remaining()
             if not fixed_time:
                 instant = max((part[1] for part in successful_parts),
@@ -904,6 +904,8 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                 warning = "calendar_component_incomplete"
             with write_transaction(db):
                 finished = instant if fixed_time else calendar.now()
+                if transport:
+                    transport.remaining()
                 state = ("terminal" if warning and not getattr(fetcher, "calendar_retryable", True)
                          else "partial" if warning else "complete")
                 claim.finish(finished, state, due + timedelta(days=1))
@@ -963,6 +965,8 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                 claim.event.update(rows_changed=sum(before.get(key) != value for key, value in after.items()),
                                    result="empty" if not warning and not rows else claim.event["result"])
                 log(db, "calendar", instant, source, warning or "", claim=claim, finished=finished)
+                if transport:
+                    transport.remaining()
             if not warning:
                 last = (stamp(instant), source)
             state, error = ("partial" if warning else "live"), warning or ""
@@ -1335,6 +1339,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             observed = instant or (transport.received_at if transport else None) or calendar.now()
             with write_transaction(db):
                 finished = instant or calendar.now()
+                if transport:
+                    transport.remaining()
                 claim.verify(finished)
                 current, current_intervals = check_scope(finished)
                 if observed < at and not (subscriptions and transport):
@@ -1365,6 +1371,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                 if missing:
                     claim.event["result"] = "partial"
                 log(db, job, observed, url, issue_id=key, claim=claim, finished=finished)
+                if transport:
+                    transport.remaining()
             results[key] = "ok"
         except ClaimLost:
             claim.conclude_lost(instant or calendar.now(), url, deadline)

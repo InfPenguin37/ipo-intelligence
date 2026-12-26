@@ -671,3 +671,90 @@ def test_forced_alias_worker_cannot_take_canonical_lease(db):
 
     assert ops.refresh_details(db, True, Winner(), AT, {KEY}) == {KEY: "ok"}
     assert [(event["issue_id"], event["reason"]) for event in events] == [(KEY, "busy")]
+
+
+def test_p11_calendar_parser_cannot_commit_after_attempt_budget(monkeypatch):
+    from ipo_intel import collection_control
+    from ipo_intel.fetchers.http import ObservationSession
+
+    begin = datetime(2026, 6, 24, 5, tzinfo=timezone.utc)
+    elapsed = [0]
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    monkeypatch.setattr(calendar, "now", lambda: begin + timedelta(seconds=elapsed[0]))
+    monkeypatch.setattr(collection_control, "monotonic", lambda: elapsed[0])
+    original = calendar.parse_feed
+
+    def slow_parser(payload):
+        elapsed[0] += 95
+        return original(payload)
+
+    class Session(ObservationSession):
+        def get(self, *args, **kwargs):
+            self.received_at = calendar.now()
+            return {"reportTableData": [{"~IPO": "Synthetic", "Opening Date": "24 Jun 2026",
+                                         "Closing Date": "29 Jun 2026"}]}
+
+    monkeypatch.setattr(calendar, "parse_feed", slow_parser)
+    with Store().con as con:
+        events = []
+        result = ops.refresh_calendar(con, fetcher=ChittorgarhFetcher(Session(con)), events=events)
+        assert result["state"] == "unavailable"
+        assert not result["items"]
+        assert events[0]["result"] == "retry"
+        assert events[0]["elapsed_ms"] == 95_000
+        assert con.execute("SELECT COUNT(*) FROM ipos").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("failure", [408, 503, "timeout", "stalled_stream"])
+def test_managed_retry_budget_survives_reopen(db, monkeypatch, failure):
+    import requests
+
+    from ipo_intel import collection_control, config
+    from ipo_intel.fetchers.http import ObservationSession
+
+    path = db.execute("PRAGMA database_list").fetchone()[2]
+    clock = [AT]
+    monotonic = [0]
+    calls = []
+    attempts = []
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    monkeypatch.setattr(collection_control, "monotonic", lambda: monotonic[0])
+    monkeypatch.setattr(config, "MIN_REQUEST_DELAY_S", 0)
+
+    class Response:
+        status_code = failure if isinstance(failure, int) else 200
+        headers = {}
+        encoding = "UTF-8"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def iter_content(self, size):
+            monotonic[0] += 91
+            yield b"late"
+
+    def get(url, *, timeout, stream, allow_redirects):
+        assert timeout == (5, 25) and stream and not allow_redirects
+        calls.append(clock[0])
+        if failure == "timeout":
+            raise requests.Timeout("synthetic timeout")
+        return Response()
+
+    for moment in (0, 4, 5, 14, 15, 20):
+        clock[0] = AT + timedelta(minutes=moment)
+        con = Store(path).con
+        try:
+            http = ObservationSession(con)
+            http.allowed = lambda *_: True
+            http.s.get = get
+            assert not any(value == "ok" for value in ops.refresh_details(
+                con, True, ChittorgarhFetcher(http), events=attempts).values())
+        finally:
+            con.close()
+    assert calls == [AT + timedelta(minutes=minute) for minute in (0, 5, 15)]
+    performed = [event for event in attempts if event["started_at"]]
+    assert [event["result"] for event in performed] == ["retry", "retry", "exhausted"]
+    assert [event["requests"] for event in performed] == [1, 1, 1]

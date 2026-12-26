@@ -187,3 +187,7 @@ Joy authorized S0–S11 on the local branch. Baseline `eb8f7e2` contains `203afe
 ### S1 · Shared eligibility and attempt scope
 
 Implementation `863de18`. Both P9/P10 failed at baseline and now pass. The timing matrix, financial discovery/completion/material revision and both probes passed (7 focused cases). The broader correction, reliability, owner collection and tracking run passed 279 tests before the additional financial matrix case. Shared decisions now drive dispatch and previews. The additive refresh-log context preserves legacy log rows and links new attempts to windows with separate ingestion time. R03/R04/R11 have additional evidence. Verified-session and in-flight identity subcases still need dedicated evidence. Continue with S2 concurrency.
+
+### S2 · Shared ownership
+
+Implementation `2b96709`. The focused contention run passed eight cases across all three jobs, both CLI/AppTest winning orders, unrelated offer progress and expired-owner replacement. The forced alias probe passed separately. R05 has same-job process and distinct-offer progress evidence. R06 has paired CLI/Streamlit and forced alias evidence. The alias-remap race and a lock-wait completion race still need separate proof. Continue with S3 and P11.
