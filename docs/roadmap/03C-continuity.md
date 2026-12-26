@@ -86,3 +86,7 @@ Observe retains its previous result fields and adds a versioned summary with job
 ## 3C.5 · Historical evaluation cache
 
 The Streamlit session cache now uses resolved evaluation inputs from one read transaction with filters and cutoff. It avoids rescoring when only unrelated rows change. tests/test_pipeline_cli_app.py instruments scorer calls across unchanged renders and irrelevant table mutations. tests/test_tracking.py compares cached and fresh output before and after an NSE price correction and verifies the frozen forecast is unchanged. Both targeted cases passed. Broader cutoff and dependency combinations remain for handoff. Next: scheduled invocation controls and runbook.
+
+## 3C.6 · Invocation controls
+
+Scheduled collection requires IPO_ENABLE_AUTOMATION=1 and IPO_ENABLE_SCRAPERS=1. A disabled scheduled command returns before opening the store. Managed HTTP checks controls before each request. The reliability tests cover all four flag combinations and a dry run against a missing database. The separate operator runbook covers local commands, a proposed schedule and stop/recovery. No schedule was installed. Next: migration and recovery evidence, full suite and independent review handoff.

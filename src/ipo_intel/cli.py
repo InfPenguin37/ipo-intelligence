@@ -189,6 +189,20 @@ def _cmd_local(a):
             db.close()
 
 
+def _cmd_observe(a):
+    if a.dry_run:
+        return _cmd_observation_read(a)
+    context = config.SCHEDULED_COLLECTION.set(a.scheduled)
+    try:
+        if a.scheduled and not config.scrapers_enabled():
+            from .observation_jobs import observation_summary
+            print(json.dumps({"summary": observation_summary([], disabled=True)}))
+            return 0
+        return _cmd_local(a)
+    finally:
+        config.SCHEDULED_COLLECTION.reset(context)
+
+
 def _cmd_observation_read(a):
     db = None
     try:
@@ -289,7 +303,8 @@ def main(argv=None) -> int:
 
     observations = sub.add_parser("observe", help="run a single local observation cycle")
     observations.add_argument("--dry-run", action="store_true", help="show due work without writes or network")
-    observations.set_defaults(fn=lambda a: _cmd_observation_read(a) if a.dry_run else _cmd_local(a))
+    observations.add_argument("--scheduled", action="store_true", help="require IPO_ENABLE_AUTOMATION=1")
+    observations.set_defaults(fn=_cmd_observe)
     identity_cases = sub.add_parser("identity-review")
     identity_cases.add_argument("--as-of")
     identity_cases.add_argument("--status", choices=["pending", "resolved"])

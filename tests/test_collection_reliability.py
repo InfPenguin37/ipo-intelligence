@@ -99,3 +99,30 @@ def test_observe_cli_exit_codes(monkeypatch, capsys, states, code):
     monkeypatch.setattr(cli, "observe_once", lambda db: {"summary": observation_summary(events)})
     assert cli.main(["observe"]) == code
     assert json.loads(capsys.readouterr().out)["summary"]["exit_code"] == code
+
+
+@pytest.mark.parametrize(("live", "automatic"), [("0", "0"), ("1", "0"), ("0", "1"), ("1", "1")])
+def test_scheduled_requires_both_switches(monkeypatch, capsys, live, automatic):
+    import json
+    from ipo_intel import cli, config
+    from ipo_intel.observation_jobs import observation_summary
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", live)
+    monkeypatch.setenv("IPO_ENABLE_AUTOMATION", automatic)
+    monkeypatch.setattr(cli, "observe_once", lambda db: {"summary": observation_summary([])})
+    allowed = live == automatic == "1"
+    assert cli.main(["observe", "--scheduled"]) == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["disabled"] == (not allowed)
+    assert config.DB_PATH.exists() == allowed
+    assert config.scrapers_enabled() == (live == "1")
+
+
+def test_dry_run_with_missing_store(monkeypatch, capsys):
+    import json
+    from ipo_intel import cli, config
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    monkeypatch.setenv("IPO_ENABLE_AUTOMATION", "1")
+    assert cli.main(["observe", "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["plan"]
+    assert not config.DATA.exists()
