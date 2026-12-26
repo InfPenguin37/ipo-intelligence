@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Phase 3C F0–F7 is complete locally.** The [closure handoff](03C-reliability-closure-review.md) records tested revision `6824fa1` and evidence for all 36 criteria. Astra’s independent review and Joy’s decision remain pending.
+**Phase 3C review corrections P20–P23 are implemented.** See the [verification record](03C-acceptance.md#review-corrections-p20p23) for the seven reopened criteria at `e600241`. Joy authorized a PR and merge after review. Phase 3D requires separate approval.
 
 
 
@@ -27,7 +27,8 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 | [3C · Initial reliability implementation](03C-reliability.md) | PR #3 merged | Independent review | Changes requested at `b623bb7` | [Review disposition](03C-acceptance.md) |
 | [3C corrections · A0 through E2](03C-corrections.md) | Joy authorizes the corrective pass | Astra rechecks all 36 criteria, then Joy decides acceptance | Changes requested | P1–P7 pass. Astra reproduced P8–P15 at `eb8f7e2`. |
 | [3C final corrections · S0–S11](03C-final-corrections.md) | Joy authorized Sol | Astra rechecks all 36 criteria, then Joy decides acceptance | Changes requested at `fc8b8e7` | P16–P19 reproduced independently despite 449 passing tests. See [continuity](03C-continuity.md). |
-| [3C reliability closure · F0–F7](03C-reliability-closure.md) | Joy authorized Sol | Astra review, then Joy decides acceptance | Awaiting review | 549 Conda tests and 36 criteria with local evidence. [Handoff](03C-reliability-closure-review.md) |
+| [3C reliability closure · F0–F7](03C-reliability-closure.md) | Joy authorized Sol | Astra review, then Joy decides acceptance | Changes requested at `b863336` | 549 Conda tests and 36 criteria with local evidence. [Handoff](03C-reliability-closure-review.md) |
+| 3C review corrections · P20–P23 | Joy authorized Astra | Review before merge | 568 tests passed | [Review evidence](03C-acceptance.md#review-corrections-p20p23) |
 | [3D · Operational rehearsal](03-automation.md#3d--acceptance-rehearsal) | 3C accepted and approval to start | Accept live lifecycle and simulated evidence separately | Pending | Forecast rehearsal deferred |
 | [4 · Hosting](04-hosting.md) | 3D accepted and approval to start | Approve architecture, cost and recovery | TBD / — | Pending |
 | [5A · Prototypes](05-website.md) | 4 approved | Approve mobile and desktop designs | TBD / — | Pending |
@@ -39,7 +40,7 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 
 ## Prompt for the next agent
 
-> Start Astra’s independent review with the [closure handoff](03C-reliability-closure-review.md) and [36-row acceptance register](03C-acceptance.md). Record Astra’s findings and Joy’s decision before moving on.
+> Check the Phase 3C PR and [acceptance register](03C-acceptance.md). Confirm the merge and obtain explicit approval before starting Phase 3D. Keep automation inactive and ML deferred.
 
 ## Keeping progress across sessions
 

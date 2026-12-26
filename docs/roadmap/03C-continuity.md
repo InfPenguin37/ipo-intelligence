@@ -1,11 +1,11 @@
 # Phase 3C · Continuity and resume instructions
 
-**Phase 3C F0–F7 is complete locally.** The [closure handoff](03C-reliability-closure-review.md) records tested revision `6824fa1` and evidence for all 36 criteria. Astra’s independent review and Joy’s decision remain pending.
+**Phase 3C review corrections P20–P23 are implemented.** See the [verification record](03C-acceptance.md#review-corrections-p20p23) for the seven reopened criteria at `e600241`. Joy authorized a PR and merge after review. Phase 3D requires separate approval.
 
 
 ## Current checkpoint
 
-**Next action is Astra’s independent read-only review of `6824fa1`.** Start with `git diff fc8b8e7...HEAD` and the [closure handoff](03C-reliability-closure-review.md).
+Astra reviewed `b863336` and reproduced four failures despite the 549 passing tests. Joy authorized Astra to implement the corrections, review the PR and merge. The [verification record](03C-acceptance.md#review-corrections-p20p23) lists the four commits and commands. Check the GitHub PR for merge status. No automation, deployment, model work or 3D execution is authorized.
 
 Read the [master](README.md), [owner decisions](03B-owner-decisions.md), [ML pause](02-ml-deferred.md), [correction plan](03C-corrections.md) and [register](03C-acceptance.md). The [original plan](03C-reliability.md) supplies background requirements. Earlier implementation entries below are retained for traceability.
 

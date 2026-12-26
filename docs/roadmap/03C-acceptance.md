@@ -1,11 +1,11 @@
 # Phase 3C · Acceptance register
 
-**Phase 3C F0–F7 is complete locally.** The [closure handoff](03C-reliability-closure-review.md) records tested revision `6824fa1` and evidence for all 36 criteria. Astra’s independent review and Joy’s decision remain pending.
+**Phase 3C review corrections P20–P23 are implemented.** See the [verification record](03C-acceptance.md#review-corrections-p20p23) for the seven reopened criteria at `e600241`. Joy authorized a PR and merge after review. Phase 3D requires separate approval.
 
 
 [Final correction order](03C-final-corrections.md) · [Resume here](03C-continuity.md) · [Owner rules](03B-owner-decisions.md)
 
-**Final local implementation and test revision `d14f415`.** Joy authorized [S0–S11](03C-final-corrections.md) after Astra requested changes at `eb8f7e2`. The table records implementation evidence. Independent acceptance remains pending. The preceding review evidence is preserved below.
+**Earlier S0–S11 implementation and test revision `d14f415`.** Joy authorized [S0–S11](03C-final-corrections.md) after Astra requested changes at `eb8f7e2`. The table records implementation evidence. Independent acceptance remains pending. The preceding review evidence is preserved below.
 
 Use each section in the [final correction plan](03C-final-corrections.md) to find the test matrix. Unchanged rows retain their original evidence and were rerun in the final suite. Add a dated evidence reference with tested SHA, exact test or command, expected and observed results and any remaining gap. Use FAIL for a reproduced failure during implementation and BLOCKED for an unresolved dependency. Only mark PASS when the whole row is proven. Preserve original evidence. The total suite count alone cannot close a row.
 
@@ -52,7 +52,7 @@ Use each section in the [final correction plan](03C-final-corrections.md) to fin
 
 - Astra reviewed `b623bb7` against `203afe6` on 26 December 2026. **Changes requested.** 352 tests passed in 22.27 seconds. The 3B guard and committed diff check passed. [P1 through P7](03C-corrections.md#a0--reproduce-the-review) capture the independent findings. Original open criteria are retained in previous evidence.
 - Astra reviewed `eb8f7e2` and requested changes after finding P8–P15. Joy authorized the final correction pass. Sol submitted `d14f415` for independent review. See [final local verification](03C-continuity.md#s11--final-local-verification).
-- Joy’s decision pending. Record the actual decision and date. A merge, scheduler activation and 3D start each require explicit authority.
+- Joy authorized the P20–P23 fixes and merge after review. The implementing agent performed the follow-up checks. No separate reviewer approval is claimed.
 
 ## Previous corrective-pass evidence
 
@@ -120,3 +120,27 @@ The first broad Conda run exposed one direct parser contract regression. The exi
 ### F6/F7 · Final verification and review handoff · R01–R36
 
 On tested revision `6824fa1`, full Conda pytest passed 549 tests in 43.98s, and the affected consumer and migration suites passed 296 in 13.79s. The strict 3B guard and diff checks passed. The register audit confirmed 36 unique evidenced criteria and resolved test names and roadmap links. Rehearsal counters, commit history and limitations are in `03C-reliability-closure-review.md`. No schema change. Next action is Astra’s independent review, with Phase 3D and automation still gated.
+
+## Review corrections P20–P23
+
+On 27 December 2026 Astra reviewed `b863336` (code `6824fa1`) and reopened seven rows despite 549 passing tests. The following evidence supersedes the previous PASS decisions for those cases. The other 29 rows retain their prior evidence. All 36 have local implementation evidence. The follow-up review was by the implementing agent.
+
+| Probe and criteria | Reproduction | Follow-up at `e600241` |
+|---|---|---|
+| P20 · R15 · `354e88e` | One row of two incorrectly retired an unseen IPO | PASS · `test_p20_incomplete_scope_preserves_unseen_membership` proves four incomplete envelopes keep the earlier IPO, its subscription eligibility and full-fetch time. A complete refresh replaces membership. |
+| P21 · R14, R19, R20 · `1e36f5e` | Malformed links and redirects aborted the batch. Nested JSON escaped without CLI output. | PASS · `test_p21_provider_fault_stays_local_to_calendar` exercises seven cases including malformed robots. The CLI reports the terminal calendar failure, continues both detail jobs, sanitizes output and leaves no running reservation. |
+| P22 · R12, R14 · `572c2f6` | HTML 404 made JSON 503 terminal | PASS · `test_p22_primary_recovers_without_retrying_permanent_html_failure` covers four permanent statuses, reopened stores, attempts at 0/5/15 minutes, one HTML call and successful recovery. The existing denial matrix still passes. |
+| P23 · R17, R21 · `e600241` | A prior QIB value of 4 resurfaced when 9 was overwritten by 11 | PASS · `test_p23_overwrite_cannot_resurrect_superseded_snapshot` verifies historical availability, tied observations, late ingestion, later capture order, unaffected zero and current value after reopen. No extra storage. |
+
+Run from the repository root with the existing ipo-intel Conda Python. The tests use temporary data and mocked providers.
+
+```sh
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m pytest -q --tb=short tests/test_3c_reliability_closure.py -k 'p20 or p21 or p22 or p23'
+python -m pytest -q --tb=short tests/test_3c_reliability_closure.py tests/test_3c_corrections.py -k 'live_claim or p17 or compete or processes_share or expired_worker or same_clock_overlapping or inflight_lifecycle'
+python -m pytest -q --tb=short
+python scripts/check_3b_acceptance.py --require-closure
+git diff --check 203afe6...HEAD
+```
+
+The focused run passed 19 tests in 1.28s. Three contention runs passed 66 each in 9.72s, 9.66s and 9.32s. The full suite passed 568 tests in 41.30s including the bidding-day, year-boundary, AppTest, upgrade and restore cases. The strict guard and diff checks passed. Earlier measured rehearsal numbers remain in the [F7 handoff](03C-reliability-closure-review.md). Live availability remains untested. A feed that supplies no count and no indication of truncation can still appear complete.

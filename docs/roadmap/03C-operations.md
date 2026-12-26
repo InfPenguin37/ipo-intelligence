@@ -40,3 +40,7 @@ The managed collector treats unsupported encodings, unreadable required feeds an
 One unexpired lease protects the same logical job across CLI and app invocations, including small backwards clock differences and issue aliases. A separate attempt may acquire the job after expiry if the current work remains eligible.
 
 Quality date filters use IST and include the end date. Historical evidence must have been observed and stored by the effective cutoff. A carried field must also have been available when the reported successful receipt was recorded. Older overwritten intraday values can be unavailable.
+
+When a calendar response declares a row count, the collector compares it with the raw list before filtering or deduplication. A mismatch, unreadable count or error flag prevents replacement of membership. Usable rows still update the calendar. Without a count or error signal, a structurally valid list follows the existing complete-feed contract. A permanently missing optional HTML page is skipped on automatic retries in the same window while the primary JSON endpoint can recover. Access restrictions still apply.
+
+When a receipt proves an earlier field was replaced and the replacement is no longer stored, historical quality omits that field. The collector never substitutes an even older snapshot for that missing value.
