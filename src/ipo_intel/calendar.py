@@ -70,6 +70,8 @@ def parse_feed(payload):
             ("listing_date", "~ListingDate", "Listing Date"),
         ):
             raw = row.get(key) or row.get(alternate)
+            if raw is not None and (isinstance(raw, bool) or not isinstance(raw, (str, int, float))):
+                raise FetchError(f"Invalid {field} structure")
             parsed = pd.to_datetime(raw, errors="coerce", utc=True)
             item[field] = parsed.tz_convert(IST).date().isoformat() if pd.notna(parsed) else None
             if raw and not item[field] and str(raw).lower() not in ("tba", "tbd", "-", "na"):

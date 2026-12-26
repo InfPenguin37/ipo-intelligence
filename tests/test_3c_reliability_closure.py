@@ -1,5 +1,9 @@
 """Regressions for the Phase 3C independent closure review."""
 import json
+import os
+import subprocess
+import sys
+from time import monotonic
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -291,3 +295,179 @@ def test_quality_end_date_caps_ingestion_at_ist_midnight(db, capsys):
     assert cli.main(["observation-quality", "--end", str(AT.date()), "--as-of",
                      (midnight + timedelta(days=1)).isoformat()]) == 0
     assert json.loads(capsys.readouterr().out)["quality"] == result
+
+
+def test_calendar_decode_and_access_failures_never_issue_fallback(db, monkeypatch):
+    calls = []
+
+    def get(self, url, **kwargs):
+        calls.append(url)
+        if url.endswith("/robots.txt"):
+            return response(ROBOTS)
+        return response(b"{}", "unknown")
+
+    monkeypatch.setattr(requests.Session, "get", get)
+    with db:
+        db.execute("DELETE FROM refresh_log")
+    events = []
+    ops.refresh_calendar(db, events=events)
+    assert events[0]["result"] == "terminal"
+    assert events[0]["components"][0]["reason"] == "invalid_response_encoding"
+    assert len(calls) == 2
+    assert config.URLS["ipo_list"] not in calls
+
+
+def test_calendar_malformed_date_shape_is_structural(db, monkeypatch):
+    def get(self, url, **kwargs):
+        if url.endswith("/robots.txt"):
+            return response(ROBOTS)
+        if url == config.URLS["ipo_list"]:
+            return response(b"<html>bad fallback</html>")
+        return response(json.dumps({"reportTableData": [{"~IPO": "Broken calendar",
+                              "Opening Date": ["24 Dec 2026", "25 Dec 2026"]}]}).encode())
+
+    monkeypatch.setattr(requests.Session, "get", get)
+    with db:
+        db.execute("DELETE FROM refresh_log")
+    events = []
+    ops.refresh_calendar(db, events=events)
+    assert events[0]["result"] == "terminal"
+    assert events[0]["next_retry"] is None
+    assert [part["reason"] for part in events[0]["components"]] == [
+        "invalid_calendar_response", "invalid_calendar_html"]
+
+
+def test_combined_clock_skew_decoding_isolation_and_historical_quality(db, monkeypatch, capsys):
+    now = AT + timedelta(minutes=1)
+    clock = [now]
+    calls = []
+    contended = []
+    html = (b'<table><tr><th>Category</th><th>Subscription (Times)</th></tr>'
+            b'<tr><td>Retail</td><td>0</td></tr></table>')
+    fixture = dict.fromkeys(ops.CORE_FINANCIALS, 10)
+    assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+
+    def storage():
+        wal = config.DB_PATH.with_name(config.DB_PATH.name + "-wal")
+        return (db.execute("PRAGMA page_count").fetchone()[0], config.DB_PATH.stat().st_size,
+                wal.stat().st_size if wal.exists() else 0)
+
+    before = storage()
+    started = monotonic()
+    with db:
+        for n in range(1, 6):
+            key = f"chittorgarh:{n}"
+            if n != 1:
+                detail = ROW | dict(name=f"Offer {n}", source_id=str(n),
+                                    detail_url=f"https://www.chittorgarh.com/ipo/test/{n}/")
+                db.execute("INSERT INTO ipos VALUES (?,?,?,1)", (key, json.dumps(detail), ops.stamp(AT)))
+            ops.save_financials(db, key, fixture, AT, "fixture")
+        ops.save_subscription(db, {"issue_id": KEY}, {"sub_qib": 1}, AT, ROW["detail_url"])
+
+    child = """
+import json,sys
+from datetime import datetime
+from unittest.mock import patch
+import requests
+from ipo_intel import operations as ops
+from ipo_intel.store import Store
+with patch.object(requests.Session,'get',side_effect=AssertionError('contender dispatched')):
+    store=Store()
+    events=[]
+    ops.refresh_details(store.con,True,instant=datetime.fromisoformat(sys.argv[1]),
+                        issue_ids={'chittorgarh:1'},force=True,events=events)
+    print(json.dumps(events))
+"""
+    def fetch(self, url, **kwargs):
+        calls.append(url)
+        if url.endswith("/robots.txt"):
+            return response(ROBOTS)
+        if url == ROW["detail_url"] and clock[0] == now:
+            result = subprocess.run(
+                [sys.executable, "-c", child, (now - timedelta(milliseconds=1)).isoformat()],
+                env=dict(os.environ, IPO_HOME=str(config.DATA.parent)),
+                capture_output=True, text=True, timeout=15, check=True)
+            contended.extend(json.loads(result.stdout))
+            return response(html, "invalid-charset")
+        return response(html)
+
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    monkeypatch.setattr(requests.Session, "get", fetch)
+    assert cli.main(["observe"]) == 2
+    mixed = json.loads(capsys.readouterr().out)
+    assert len(calls) == 6
+    assert mixed["summary"]["usable"] == 4
+    assert mixed["summary"]["failures"] == 1
+    assert [e["reason"] for e in contended] == ["busy"]
+    assert [e["requests"] for e in contended] == [0]
+    assert db.execute("SELECT state,attempts FROM collection_jobs WHERE issue_id=?", (KEY,)).fetchone() == ("terminal", 1)
+
+    clock[0] += timedelta(minutes=6)
+    assert cli.main(["observe"]) == 0
+    capsys.readouterr()
+    assert len(calls) == 6
+    clock[0] = AT + timedelta(minutes=30)
+    assert cli.main(["observe"]) == 0
+    capsys.readouterr()
+    assert len(calls) == 12
+
+    historical = daily_source_quality(db, at=now)
+    previous = next(row for row in historical["sources"] if row["job"] == "subscriptions" and row["issue_id"] == KEY)
+    assert previous["result"] == "failed" and previous["last_error"] == "invalid_response_encoding"
+    assert previous["last_success"] == ops.stamp(AT)
+    assert previous["fields_received"] == ["sub_qib"]
+    assert "sub_retail" not in previous["carried_fields"]
+    print(f"Combined rehearsal: 29 simulated minutes, 3 CLI invocations plus 1 contender, "
+          f"{len(calls)} HTTP calls, exit codes 2/0/0, storage (pages, DB bytes, WAL bytes) "
+          f"{before} to {storage()}, {monotonic() - started:.3f}s elapsed")
+
+
+def test_equal_time_independent_receipt_does_not_merge_managed_fields(db):
+    class Feed:
+        def fetch(self, *args):
+            return {"sub_qib": 1}
+
+    assert ops.refresh_details(db, True, Feed(), AT) == {KEY: "ok"}
+    with db:
+        ops.save_subscription(db, {"issue_id": KEY}, {"sub_retail": 0}, AT, ROW["detail_url"])
+    source = next(row for row in daily_source_quality(db, at=AT)["sources"] if row["job"] == "subscriptions")
+    assert source["fields_received"] == ["sub_retail"]
+    assert source["carried_fields"]["sub_qib"]["value"] == 1
+
+
+@pytest.mark.parametrize("manual", [False, True])
+def test_calendar_recovers_after_terminal_window_or_intentional_refresh(db, monkeypatch, manual):
+    clock = [AT + timedelta(minutes=10)]
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+
+    class Http(ObservationSession):
+        repaired = False
+
+        def get(self, url, as_json=False):
+            self.requests += 1
+            self.received_at = clock[0]
+            if self.repaired:
+                assert as_json
+                return {"reportTableData": []}
+            return {"error": True} if as_json else "<html>unreadable fallback</html>"
+
+    with db:
+        db.execute("DELETE FROM refresh_log")
+    events = []
+    ops.refresh_calendar(db, fetcher=ChittorgarhFetcher(Http(db)), events=events)
+    assert events[-1]["result"] == "terminal"
+    assert ops.tracked_issue(db, KEY, clock[0])["visible"]
+    for minutes in (5, 15):
+        retry = clock[0] + timedelta(minutes=minutes)
+        assert plan_jobs(db, retry)[0]["status"] == "skipped"
+    clock[0] += timedelta(minutes=16) if manual else timedelta(days=1)
+    reopened = Store().con
+    try:
+        http = Http(reopened)
+        http.repaired = True
+        ops.refresh_calendar(reopened, force=manual, fetcher=ChittorgarhFetcher(http), events=events)
+        assert events[-1]["result"] == "empty"
+        assert not ops.tracked_issue(reopened, KEY, clock[0])["visible"]
+        assert http.requests == 2
+    finally:
+        reopened.close()

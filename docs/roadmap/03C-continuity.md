@@ -255,3 +255,7 @@ The `p18 or calendar_component_retry_matrix or timeline or bidding_day or p2` se
 ### F4 · Bound historical reporting
 
 The `p19 or carry or quality` selection in the closure and owner tests passed 15 cases. Both detail types use receipt observation, ingestion and capture order. IST midnight excludes late ingestion through the real CLI. Overwritten live values are omitted without retaining older intraday values. Next verify combined behaviour in F5.
+
+### F5 · Combined behaviour
+
+The closure file passed 96 tests before the added tie and recovery cases. A five-offer real CLI run used 12 mocked requests over 29 simulated minutes. A subprocess contended with a 1 ms earlier clock and sent no request. The terminal response left four independent successes, then a no-op and next-slot recovery. Historical output excluded the recovered field. Separate same-timestamp managed and imported captures retain their own field sets. A scheduled next-window and a deliberate manual refresh both recovered a repaired calendar. Proceed to F6.

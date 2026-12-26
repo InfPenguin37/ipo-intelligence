@@ -504,7 +504,7 @@ def daily_source_quality(db, start=None, end=None, *, at):
                                              last_attempt=None, last_success=None, attempts=0,
                                              failures=0, last_error=None, fields_received=[]))
 
-    managed_fields = {}
+    managed_capture_times = set()
     attempts = db.execute(
         """SELECT job,issue_id,attempted_at,source,success,message,
                   started_at,result,requests,received_fields,components
@@ -531,7 +531,7 @@ def daily_source_quality(db, start=None, end=None, *, at):
                     required = set(SUB_COLS) if job == "subscriptions" else CORE_FINANCIALS
                     if job in {"subscriptions", "financials"}:
                         row["fields_omitted"] = sorted(required.difference(received))
-                    managed_fields[(job, row["issue_id"], source)] = (instant(raw), set(received))
+                    managed_capture_times.add(((job, row["issue_id"], source), instant(raw)))
         else:
             row["failures"] += 1
             row["last_error"] = diagnostic_code(message)
@@ -550,12 +550,12 @@ def daily_source_quality(db, start=None, end=None, *, at):
         if group not in latest_receipts or when > latest_receipts[group][0]:
             latest_receipts[group] = (when, seq, arrival, key, set(json.loads(fields)))
         elif when == latest_receipts[group][0]:
-            received = latest_receipts[group][-1] | set(json.loads(fields))
+            received = set(json.loads(fields))
+            if (group, when) not in managed_capture_times:
+                received |= latest_receipts[group][-1]
             latest_receipts[group] = (when, seq, arrival, key, received)
 
     for group, (when, sequence, arrival, original, values) in latest_receipts.items():
-        if group in managed_fields and managed_fields[group][0] == when:
-            values = managed_fields[group][1]
         row = groups[group]
         job = row["job"]
         raw = stamp(when)
