@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -46,7 +47,10 @@ def test_expired_worker_cannot_finish_replacement(tmp_path):
     ]
 
 
-def test_rate_limit_persists_across_jobs(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("header", "delay"), [
+    ("600", 10), ("Sat, 26 Dec 2026 06:15:00 GMT", 15), ("invalid", 5),
+])
+def test_rate_limit_persists_across_jobs(tmp_path, monkeypatch, header, delay):
     from ipo_intel.fetchers.http import ObservationFetchError, ObservationSession
 
     path = tmp_path / "shared.db"
@@ -63,7 +67,7 @@ def test_rate_limit_persists_across_jobs(tmp_path, monkeypatch):
             pass
 
         status_code = 429
-        headers = {"Retry-After": "600"}
+        headers = {"Retry-After": header}
 
     def request(*args, **kwargs):
         calls.append(args[0])
@@ -82,7 +86,7 @@ def test_rate_limit_persists_across_jobs(tmp_path, monkeypatch):
 
     assert calls == [url]
     assert db.execute("SELECT blocked_until FROM collection_source_limits").fetchone() == (
-        operations.stamp(AT + timedelta(minutes=10)),
+        operations.stamp(AT + timedelta(minutes=delay)),
     )
 
 
@@ -273,7 +277,7 @@ def test_bidding_day_only_fetches_current_half_hours():
             return {"sub_retail": 1}
 
     db_path = db.execute("PRAGMA database_list").fetchone()[2]
-    initial_size = __import__("pathlib").Path(db_path).stat().st_size
+    initial_size = Path(db_path).stat().st_size
     wall_start = time.monotonic()
     for offset in range(0, 420, 5):
         if 90 <= offset < 270:
@@ -287,7 +291,7 @@ def test_bidding_day_only_fetches_current_half_hours():
     assert db.execute("SELECT COUNT(*) FROM live_subscriptions").fetchone() == (1,)
     assert db.execute("SELECT COUNT(*) FROM subscription_snapshots").fetchone() == (0,)
     assert db.execute("SELECT COUNT(*) FROM predictions").fetchone() == (0,)
-    size_change = __import__("pathlib").Path(db_path).stat().st_size - initial_size
+    size_change = Path(db_path).stat().st_size - initial_size
     print(f"7 simulated hours, 3 offline, {len(calls)} fetch calls, "
           f"{time.monotonic() - wall_start:.3f}s wall, {size_change} bytes database growth")
     db.close()
@@ -325,3 +329,105 @@ def test_subscription_http_cache_uses_eligible_receipt(monkeypatch, linked, same
     )
     assert calls == ([] if same_window else [url]) + ([link] if linked else [])
     assert http.received_at == (at + timedelta(seconds=len(calls)) if calls else timestamp)
+
+
+def test_financial_receipt_waits_for_ingestion():
+    db = Store().con
+    ingested = AT + timedelta(seconds=5)
+    with db:
+        db.execute("INSERT INTO ipos VALUES (?,?,?,1)", ("example", "{}", operations.stamp(AT)))
+        operations.save_financials(db, "example", {"latest_annual_pat_cr": -1},
+                                   AT, "fixture", ingested=ingested)
+    assert operations.financial_fields(db, "example", AT) == {}
+    assert operations.financial_fields(db, "example", ingested)["latest_annual_pat_cr"]["value"] == -1
+
+
+def test_calendar_day_key_rolls_at_seven_ist():
+    from ipo_intel.observation_jobs import plan_jobs
+
+    db = Store().con
+    seven = datetime(2026, 12, 26, 1, 30, tzinfo=timezone.utc)
+    first = plan_jobs(db, seven - timedelta(minutes=1))[0]
+    second = plan_jobs(db, seven)[0]
+    assert first["window"] == operations.stamp(seven - timedelta(days=1))
+    assert second["window"] == operations.stamp(seven)
+
+
+def test_cli_fatal_store_error_reports_json(monkeypatch, capsys):
+    import json
+    import sqlite3
+    from ipo_intel import cli
+
+    def fail():
+        raise sqlite3.DatabaseError("private error body")
+    monkeypatch.setattr(cli, "Store", fail)
+    assert cli.main(["observe"]) == 1
+    output = capsys.readouterr().out
+    assert "private error body" not in output
+    assert json.loads(output)["summary"]["reason"] == "observation_run_failed"
+
+
+@pytest.mark.parametrize("subscriptions", [False, True])
+def test_detail_overlap_uses_same_reservation(tmp_path, subscriptions):
+    import json
+
+    at = datetime(2026, 12, 24, 5, tzinfo=timezone.utc)
+    path = tmp_path / "shared.db"
+    first, second = Store(path).con, Store(path).con
+    calls = []
+    key = "chittorgarh:1"
+    row = dict(name="Example", source_id="1", opening_date="2026-12-24",
+               closing_date="2026-12-24", listing_date="2026-12-30",
+               detail_url="https://www.chittorgarh.com/ipo/example/1/")
+    with first:
+        first.execute("INSERT INTO ipos VALUES (?,?,?,1)", (key, json.dumps(row), operations.stamp(at)))
+
+    class Feed:
+        def fetch(self, name, url):
+            calls.append(name)
+            assert not first.in_transaction
+            if len(calls) == 1:
+                operations.refresh_details(second, subscriptions, self, at, {key}, force=True)
+            return {"sub_retail": 0, "latest_annual_pat_cr": -1}
+
+    assert operations.refresh_details(first, subscriptions, Feed(), at, {key}) == {key: "ok"}
+    assert calls == ["Example"]
+    assert second.execute("SELECT COUNT(*) FROM refresh_log").fetchone() == (1,)
+
+
+def test_calendar_retry_budget_survives_restart(tmp_path):
+    from ipo_intel.fetchers.http import ObservationFetchError
+
+    path = tmp_path / "shared.db"
+    calls = []
+
+    class Feed:
+        def fetch_active_ipo_schedule(self):
+            calls.append(1)
+            raise ObservationFetchError("network_error", retryable=True)
+
+    for minute, expected in [(0, 1), (4, 1), (5, 2), (14, 2), (15, 3), (50, 3), (1440, 4)]:
+        db = Store(path).con
+        operations.refresh_calendar(db, fetcher=Feed(), instant=AT + timedelta(minutes=minute))
+        assert len(calls) == expected
+        db.close()
+
+
+def test_managed_robots_denial_stops_before_data_request(monkeypatch):
+    from ipo_intel.fetchers.http import ObservationFetchError, ObservationSession
+
+    db = Store().con
+    with write_transaction(db):
+        claim = Reservation(db, "calendar", "", AT, AT)
+    http = ObservationSession(db)
+    http.start(claim, lambda: AT, None)
+    requests = []
+
+    def robots(url):
+        requests.append(url)
+        return "User-agent: *\nDisallow: /"
+
+    monkeypatch.setattr(http, "_response", robots)
+    with pytest.raises(ObservationFetchError, match="robots_denied"):
+        http.get("https://www.chittorgarh.com/report/test")
+    assert requests == ["https://www.chittorgarh.com/robots.txt"]

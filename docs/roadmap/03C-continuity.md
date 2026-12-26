@@ -94,3 +94,7 @@ Scheduled collection requires IPO_ENABLE_AUTOMATION=1 and IPO_ENABLE_SCRAPERS=1.
 ## 3C.7 · Recovery rehearsal and handoff
 
 Added process-exit tests around the write commit, an external SQLite lock test, WAL backup/reopen, mixed ten-issue retry, cached-page boundaries with linked and inline responses, and a simulated seven-hour bidding day with a three-hour outage. The replay made ten fake fetch calls (one calendar, one financial, eight subscriptions), completed in 0.198 seconds and grew the already allocated database file by zero bytes in that run. The focused test_collection_reliability.py run passed 22 tests. Existing original-schema restore and interrupted migration cases remain in test_observation_rehearsal.py. Receipt ingestion and managed error redaction are covered by the final suite command below. Open rows remain explicit and need additional evidence before sign-off.
+
+## 3C.7 · Follow-up cases
+
+Added concurrent detail claims for financials and subscriptions, a 07:00 IST key test, a fatal CLI error test, a calendar retry budget across reopen, all three Retry-After formats, and robots denial before a data request. The 31-test reliability file passed in 4.35 seconds. Fixed financial receipt visibility during the gap between fetching and ingestion by storing the statement payload against its receipt when the times differ. The historical 3B lifecycle also verifies unchanged frozen decisions and zero new predictions after outcome correction.

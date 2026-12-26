@@ -990,6 +990,11 @@ def save_financials(db, key, data, observed, source, *, ingested=None):
     if not receipt_id or not values:
         return
     encoded = json.dumps({**values, **metadata}, sort_keys=True)
+    if ingested and ingested > observed:
+        # Legacy snapshot rows have no ingestion timestamp. Use the receipt-keyed
+        # payload to keep the statement invisible until it was actually stored.
+        db.execute("INSERT INTO financial_snapshot_variants VALUES (?,?)", (receipt_id, encoded))
+        return
     previous = db.execute("""SELECT 1 FROM financial_snapshots
         WHERE issue_id=? AND source=? AND observed_at<=? AND data=? LIMIT 1""",
         (key, source, stamp(observed), encoded)).fetchone()

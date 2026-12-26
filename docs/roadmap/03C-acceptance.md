@@ -39,7 +39,7 @@ All rows start **OPEN**. For each row replace OPEN with PASS, FAIL or BLOCKED an
 | R31 | Simulate repeated five-minute invocations, stop and restart | Only eligible fetches, no real installed schedule. Demonstrate disable procedure and safe lease recovery | OPEN |
 | R32 | Back up WAL database, upgrade supported older schemas twice, concurrent open and restore copy | Integrity check passes, prior data equivalent, restored copy readable by baseline, old success prevents duplicate refresh | OPEN |
 | R33 | Simulate a full bidding day with faults, repeated no-ops and restarts | Measured calls, attempts, duration, recovery and storage delta. Separate fake time from wall time | OPEN |
-| R34 | Run collector without a compatible model through settlement correction | Observations and immutable decisions preserved, no training, inference, new predictions or fabricated results | OPEN |
+| R34 | Run collector without a compatible model through settlement correction | Observations and immutable decisions preserved, no training, inference, new predictions or fabricated results | PASS · see continuity |
 | R35 | Run focused cases, existing 3B guard, full Conda suite and diff checks | Commands, SHA, counts, failures, skips and recovery instructions recorded. No silent weakening of legacy coverage | OPEN |
 | R36 | Inspect final handoff, boundaries, links and tracked files | Updated continuity, review report, operator runbook, outstanding limits. No runtime files, deployment or activation | OPEN |
 
