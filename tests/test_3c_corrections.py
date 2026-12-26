@@ -297,3 +297,107 @@ assert db.execute('PRAGMA foreign_key_check').fetchall() == []
     with sqlite3.connect(restored) as prior:
         assert prior.execute("SELECT * FROM ipos").fetchall() == expected
         assert not prior.execute("SELECT 1 FROM sqlite_master WHERE name='collection_contexts'").fetchall()
+
+
+def test_year_boundary_cli_recovery_timeline(db, monkeypatch, capsys):
+    import time
+    from urllib.parse import urlsplit
+    import requests
+    from ipo_intel import config
+
+    open_at = AT - timedelta(minutes=30)
+    seven = open_at - timedelta(hours=3)
+    clock = [seven]
+    calls = []
+    payload = {"reportTableData": [
+        {"~IPO": f"Offer {n}", "Company": f'<a href="/ipo/test/{n}/">Offer {n}</a>',
+         "Opening Date": "24 Dec 2026", "Closing Date": "24 Dec 2026",
+         "Listing Date": "30 Dec 2026"} for n in (1, 2)
+    ]}
+    html = """<table><tr><th>Category</th><th>Subscription Times</th></tr>
+              <tr><td>QIB</td><td>-</td></tr><tr><td>Retail</td><td>0</td></tr></table>
+              <table><tr><th>Particulars</th><th>31 Mar 2026</th></tr>
+              <tr><td>Total Income</td><td>20</td></tr><tr><td>Profit After Tax</td><td>5</td></tr>
+              <tr><td>Net Worth</td><td>20</td></tr></table>"""
+
+    class Response:
+        encoding = "utf-8"
+
+        def __init__(self, code, body="", headers=None):
+            self.status_code = code
+            self.body = body
+            self.headers = headers or {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def iter_content(self, size):
+            yield self.body.encode()
+
+    def request(self, url, **kwargs):
+        parts = urlsplit(url)
+        if parts.path == "/robots.txt":
+            calls.append((clock[0], "robots", parts.hostname))
+            return Response(200, "User-agent: *\nAllow: /")
+        if parts.hostname == "webnodejs.chittorgarh.com":
+            year = "next" if "/2027/" in parts.path else "current"
+            calls.append((clock[0], "calendar", year))
+            if clock[0] == seven and year == "next":
+                return Response(429, headers={"Retry-After": "600"})
+            return Response(200, json.dumps(payload if year == "current" else {"reportTableData": []}))
+        assert parts.hostname == "www.chittorgarh.com" and parts.path in ("/ipo/test/1/", "/ipo/test/2/")
+        calls.append((clock[0], "detail", parts.path))
+        if clock[0] == open_at and parts.path.endswith("/1/"):
+            raise requests.Timeout("fixture")
+        return Response(200, html)
+
+    # Financials are seeded separately so the timeline isolates calendar and subscriptions.
+    with db:
+        db.execute("DELETE FROM refresh_log")
+        ops.log(db, "calendar", seven - timedelta(days=1), "fixture")
+        for n in (1, 2):
+            row = dict(ROW, name=f"Offer {n}", source_id=str(n),
+                       detail_url=f"https://www.chittorgarh.com/ipo/test/{n}/")
+            db.execute("INSERT OR REPLACE INTO ipos VALUES (?,?,?,1)",
+                       (f"chittorgarh:{n}", json.dumps(row), ops.stamp(seven - timedelta(days=1))))
+            ops.save_financials(db, f"chittorgarh:{n}", dict.fromkeys(ops.CORE_FINANCIALS, 10),
+                               seven - timedelta(hours=1), "fixture")
+
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    monkeypatch.setattr(config, "MIN_REQUEST_DELAY_S", 0)
+    monkeypatch.setattr(config, "MONITOR_FROM", "10:00")
+    monkeypatch.setattr(config, "MONITOR_UNTIL", "17:00")
+    monkeypatch.setattr(requests.Session, "get", request)
+    monkeypatch.setenv("IPO_ENABLE_AUTOMATION", "1")
+    page_count = db.execute("PRAGMA page_count").fetchone()[0]
+    elapsed = time.monotonic()
+    # Expected sequence: prior complete day, partial day, blocked, recovered,
+    # mixed open, retry, no-op, disabled, next-slot recovery, offline through close.
+    timeline = [
+        (seven - timedelta(minutes=5), 0, 0, "1"),
+        (seven, 2, 6, "1"),
+        (seven + timedelta(minutes=5), 0, 0, "1"),
+        (seven + timedelta(minutes=10), 0, 3, "1"),
+        (open_at, 2, 3, "1"),
+        (open_at + timedelta(minutes=5), 0, 2, "1"),
+        (open_at + timedelta(minutes=10), 0, 0, "1"),
+        (AT, 0, 0, "0"),
+        (AT + timedelta(minutes=5), 0, 3, "1"),
+        (open_at + timedelta(hours=7, minutes=5), 0, 0, "1"),
+    ]
+    for now, code, expected_calls, enabled in timeline:
+        clock[0] = now
+        monkeypatch.setenv("IPO_ENABLE_AUTOMATION", enabled)
+        previous = len(calls)
+        assert cli.main(["observe", "--scheduled"]) == code
+        result = json.loads(capsys.readouterr().out)
+        assert result["summary"]["exit_code"] == code
+        assert len(calls) - previous == expected_calls, (now, calls[previous:])
+    assert db.execute("SELECT COUNT(*) FROM live_subscriptions").fetchone() == (2,)
+    assert db.execute("SELECT COUNT(*) FROM subscription_snapshots").fetchone() == (0,)
+    assert db.execute("SELECT COUNT(*) FROM predictions").fetchone() == (0,)
+    pages = db.execute("PRAGMA page_count").fetchone()[0] - page_count
+    print(f"10 scheduled checks, {len(calls)} HTTP calls, {pages} extra pages, {time.monotonic()-elapsed:.3f}s")

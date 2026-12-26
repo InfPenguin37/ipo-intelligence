@@ -162,3 +162,7 @@ The existing recorded-forecast fixture now alternates stores, checkpoint, artifa
 ### D2 · Concurrent upgrade and restore
 
 Two independent processes opened and initialized the same disposable WAL backup of the 4bf30b2 schema. Both integrity checks passed, the IPO rows survived repeated reopen and a separately restored copy retained the original layout. The focused concurrent-upgrade test and previous rehearsal suite passed 27 tests. A restore using an earlier executable and all legacy variants under contention remain open. Next is E1.
+
+### E1 · Integrated calendar and bidding recovery
+
+The year-boundary CLI timeline used the real runner, parsers and managed HTTP adapter with a fake transport. Ten scheduled checks sent 17 physical requests in 0.235 seconds, with zero additional SQLite pages in that run. It covered two offers, partial calendar with 429, after-cooldown recovery, one issue timing out, retry, no-op, disabled then enabled, and offline through close. No subscription history or predictions were fabricated. Crash and competing-worker cases are separate tests. The integrated fixture does not yet combine all E1 fault modes, so R33 stays open. Next is E2.
