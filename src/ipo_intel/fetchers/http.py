@@ -250,7 +250,13 @@ class ObservationSession(PoliteSession):
                         chunks.append(chunk)
                     self.remaining()
                     self.received_at = self.clock()
-                    return decode_response(b"".join(chunks), response.encoding)
+                    body = decode_response(b"".join(chunks), response.encoding)
+                    text = body.lstrip().casefold()
+                    if text.startswith("<") and any(marker in text for marker in (
+                        "verify you are human", "checking your browser", "cf-chl-", "<title>just a moment",
+                    )):
+                        raise ObservationFetchError("access_challenge")
+                    return body
             except requests.RequestException as exc:
                 raise ObservationFetchError("network_error", retryable=True) from exc
         raise ObservationFetchError("redirect_limit")
@@ -275,11 +281,6 @@ class ObservationSession(PoliteSession):
         if not self.allowed(url):
             raise ObservationFetchError("robots_denied")
         body = self._response(url)
-        text = body.lstrip().casefold()
-        if text.startswith("<") and any(marker in text for marker in (
-            "verify you are human", "checking your browser", "cf-chl-", "<title>just a moment",
-        )):
-            raise ObservationFetchError("access_challenge")
         if as_json:
             try:
                 return json.loads(body)

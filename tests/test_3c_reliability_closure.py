@@ -123,7 +123,11 @@ def test_managed_response_decoding(db, monkeypatch, body, encoding, expected):
     assert session.requests == 2
 
 
-def test_undecodable_robots_blocks_data_dispatch(db, monkeypatch):
+@pytest.mark.parametrize(("body", "encoding", "reason"), [
+    (ROBOTS, "unknown-encoding", "invalid_response_encoding"),
+    (b"<html><title>Just a moment</title>Verify you are human</html>", "utf-8", "access_challenge"),
+])
+def test_robots_acquisition_failure_blocks_data_dispatch(db, monkeypatch, body, encoding, reason):
     calls = []
     with write_transaction(db):
         claim = Reservation(db, "calendar", "", AT, AT)
@@ -132,10 +136,10 @@ def test_undecodable_robots_blocks_data_dispatch(db, monkeypatch):
 
     def fetch(self, url, **kwargs):
         calls.append(url)
-        return response(ROBOTS, "unknown-encoding")
+        return response(body, encoding)
 
     monkeypatch.setattr(requests.Session, "get", fetch)
-    with pytest.raises(ObservationFetchError, match="invalid_response_encoding"):
+    with pytest.raises(ObservationFetchError, match=reason):
         session.get(ROW["detail_url"])
     assert len(calls) == 1 and calls[0].endswith("/robots.txt")
 

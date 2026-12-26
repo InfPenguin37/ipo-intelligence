@@ -259,3 +259,7 @@ The `p19 or carry or quality` selection in the closure and owner tests passed 15
 ### F5 · Combined behaviour
 
 The closure file passed 96 tests before the added tie and recovery cases. A five-offer real CLI run used 12 mocked requests over 29 simulated minutes. A subprocess contended with a 1 ms earlier clock and sent no request. The terminal response left four independent successes, then a no-op and next-slot recovery. Historical output excluded the recovered field. Separate same-timestamp managed and imported captures retain their own field sets. A scheduled next-window and a deliberate manual refresh both recovered a repaired calendar. Proceed to F6.
+
+### F6 · Verification and API compatibility
+
+The first broad Conda run exposed one direct parser contract regression. The existing discovery method keeps its human-readable error while the managed calendar classifies it at the fallback boundary. The shared decoder also detects a challenge on robots responses before data dispatch. Targeted parser, retry and robots checks passed 17 cases. The 66-case contention selection passed three rounds. Rerun the full Conda suite on this revision before completing F7.

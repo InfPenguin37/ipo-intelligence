@@ -460,7 +460,10 @@ class ChittorgarhFetcher(Fetcher):
         html = self.http.get(config.URLS["ipo_list"])
         names = parse_active_ipo_names(html)
         if not names:
-            raise ObservationFetchError("invalid_calendar_html")
+            raise FetchError(
+                "no active or upcoming mainboard IPO names found on "
+                f"{config.URLS['ipo_list']}; the page layout may have changed"
+            )
         return names
 
     def fetch_active_ipo_schedule(self) -> list[dict]:
