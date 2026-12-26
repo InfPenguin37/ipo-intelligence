@@ -1069,13 +1069,29 @@ def live_subscription_fields(db, key, at, *, receipt=None):
             if when and when <= observed_limit and (receipt is None or when < observed_limit):
                 readings.extend((when, -1, field, value, source)
                                 for field, value in json.loads(raw).items() if field in SUB_COLS)
+        hidden = set()
         for sequence, field, value, observed, ingested, source in db.execute(
                 "SELECT receipt_id,field,value,observed_at,ingested_at,source FROM live_subscriptions WHERE issue_id=?",
                 (alias,)):
             if (parse_time(observed) <= observed_limit and parse_time(ingested) <= at
                     and (sequence_limit is None or sequence <= sequence_limit)):
                 readings.append((parse_time(observed), sequence, field, value, source))
+            else:
+                hidden.add(field)
+        if hidden:
+            # A newer live value may have displaced the applicable reading.
+            # Its receipt can rule out older values but cannot supply a number.
+            for seq, observed, fields in db.execute("""
+                    SELECT id,observed_at,fields FROM detail_receipts
+                    WHERE issue_id=? AND job='subscriptions' AND observed_at<=?
+                    AND ingested_at<=? AND (? IS NULL OR id<=?)""",
+                    (alias, stamp(observed_limit), stamp(at), sequence_limit, sequence_limit)):
+                for field in hidden.intersection(json.loads(fields)):
+                    readings.append((parse_time(observed), seq, field, None, None))
     for observed, _, field, value, source in sorted(readings, key=lambda entry: entry[:2]):
+        if source is None and value is None:
+            result.pop(field, None)
+            continue
         result[field] = dict(value=value, observed_at=stamp(observed), source=source)
     return result
 

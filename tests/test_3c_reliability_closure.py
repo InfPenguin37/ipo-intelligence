@@ -590,3 +590,44 @@ def test_p22_primary_recovers_without_retrying_permanent_html_failure(db, monkey
     assert events[0]["reason"] == "http_503"
     assert calls.count(config.URLS["ipo_list"]) == 1
     assert len(calls) == 5  # three primary attempts, one fallback, one adjacent year
+
+
+@pytest.mark.parametrize("variant", ["normal", "equal", "late_ingest", "later_sequence"])
+def test_p23_overwrite_cannot_resurrect_superseded_snapshot(db, variant):
+    cut = AT + timedelta(hours=1)
+    older = cut if variant in ("equal", "later_sequence") else AT + timedelta(minutes=30)
+    item = {"issue_id": KEY}
+    with db:
+        db.execute("INSERT INTO subscription_snapshots VALUES (?,?,?,?,?,?)",
+                   (KEY, ops.stamp(AT), ops.stamp(AT), "legacy",
+                    json.dumps({"sub_qib": 4, "sub_nii": 0}), None))
+        if variant == "later_sequence":
+            ops.save_subscription(db, item, {"sub_retail": 0}, cut, "A")
+        ops.save_subscription(db, item, {"sub_qib": 9}, older, "B",
+                              ingested=cut + timedelta(seconds=1) if variant == "late_ingest" else older)
+        if variant != "later_sequence":
+            ops.save_subscription(db, item, {"sub_retail": 0}, cut, "A")
+
+    def carried(conn):
+        return next(r["carried_fields"] for r in daily_source_quality(conn, at=cut)["sources"]
+                    if r["source"] == "A")
+
+    applicable = variant in ("normal", "equal")
+    assert carried(db)["sub_qib"]["value"] == (9 if applicable else 4)
+    later = cut + timedelta(minutes=30)
+    with db:
+        ops.save_subscription(db, item, {"sub_qib": 11}, later, "B")
+    reopened = Store().con
+    try:
+        fields = carried(reopened)
+        assert fields["sub_nii"]["value"] == 0
+        if applicable:
+            assert "sub_qib" not in fields
+        else:
+            assert fields["sub_qib"]["value"] == 4
+        historical = ops.live_subscription_fields(reopened, KEY, cut)
+        assert ("sub_qib" in historical) == (variant == "late_ingest")
+        assert ops.live_subscription_fields(reopened, KEY, later)["sub_qib"]["value"] == 11
+        assert reopened.execute("SELECT COUNT(*) FROM subscription_snapshots").fetchone() == (1,)
+    finally:
+        reopened.close()
