@@ -1,8 +1,8 @@
 # IPO Intelligence roadmap
 
-**Read the [final collection decisions](03B-owner-decisions.md) first.** Local implementation and verification are complete. The next milestone is independent review and owner acceptance. See the [continuity checkpoint](03-continuity.md#active-checkpoint--structural-closure).
+**Read the [final collection decisions](03B-owner-decisions.md) first.** Phase 3B passed review and received merge authorization. Phase 3C requires separate approval after merge. See the [continuity checkpoint](03-continuity.md#active-checkpoint--structural-closure).
 
-**Next is [Phase 3B structural closure](03B-closure.md).** See the [acceptance register](03B-acceptance.md) and [continuity](03-continuity.md).
+**[Phase 3B structural closure](03B-closure.md) is approved.** See the [acceptance register](03B-acceptance.md) and [continuity](03-continuity.md).
 
 **[ML development is deferred by Joy](02-ml-deferred.md).** Keep forecasts withheld. No historical cleaning, EDA, feature engineering, training, tuning, replacement or publication. Only Joy can restart this work in a dedicated joint session. The approved order allows observation-only automation, hosting and website work with separate approval at every milestone.
 
@@ -16,12 +16,12 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 | --- | --- | --- | --- | --- |
 | [1 · Local foundation](01-local-foundation.md) | Existing app | Accept local tracking | Merged | [PR #1](https://github.com/InfPenguin37/ipo-intelligence/pull/1) |
 | [2A–2B · Data audit and features](02-data-and-ml.md) | 1 merged | Review outstanding evidence gaps | — / 2026-12-24 | [PR #2 merged](https://github.com/InfPenguin37/ipo-intelligence/pull/2), zero eligible rows |
-| [3A–3B · Initial collection](03-automation.md) | 2A–2B reviewed | Resolve review findings | In review | [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3), changes requested |
+| [3A–3B · Initial collection](03-automation.md) | 2A–2B reviewed | Resolve review findings | Approved | [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) |
 | [3B corrections, pass 1](03B-corrections.md) | Initial review | Revise | Reviewed 2026-12-25 | [First pass](03B-review.md), PR head `d9dece9` |
 | [3B corrections, pass 2](03B-corrections-2.md) | First pass reviewed | Independent review requested changes | Reviewed locally | [Acceptance record](03B-review-2.md) |
 | [3B corrections, pass 3](03B-corrections-3.md) | Pass 2 review requested changes | Independent review of fixes and open criteria | Local review handoff | [Review evidence](03B-review-3.md) |
-| [3B structural closure](03B-closure.md) | Pass 3 review requested changes | Verify mandatory acceptance criteria | Implemented locally | [Register](03B-acceptance.md) |
-| 3B acceptance | Closure evidence ready | Independent review, then owner approval to merge PR #3 | Pending | Stop before 3C |
+| [3B structural closure](03B-closure.md) | Pass 3 review requested changes | Verify mandatory acceptance criteria | Verified | [Register](03B-acceptance.md) |
+| 3B acceptance | Closure evidence ready | Independent review, then owner approval to merge PR #3 | Approved 2026-12-26 | Stop before 3C |
 | [3C · Observation reliability](03-automation.md#3c--make-retries-safe) | Corrected 3B accepted and merged, approval to start | Accept retries, recovery and controls | Pending | No activation implied |
 | [3D · Operational rehearsal](03-automation.md#3d--acceptance-rehearsal) | 3C accepted and approval to start | Accept live lifecycle and simulated evidence separately | Pending | Forecast rehearsal deferred |
 | [4 · Hosting](04-hosting.md) | 3D accepted and approval to start | Approve architecture, cost and recovery | TBD / — | Pending |

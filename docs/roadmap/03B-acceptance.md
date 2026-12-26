@@ -1,6 +1,6 @@
 # Phase 3B acceptance register
 
-Apply the [final collection decisions](03B-owner-decisions.md). Earlier acceptance and test evidence are preserved at `e2ae992`. Verification here is local and synthetic. A34 and A35 remain independent review and owner decisions. See [continuity](03-continuity.md) for the exact tested version and scope.
+Apply the [final collection decisions](03B-owner-decisions.md). Earlier acceptance and test evidence are preserved at `e2ae992`. Verification here is local and synthetic. A34 records the independent recheck and A35 records owner authorization. GitHub PR #3 records the merge result. See [continuity](03-continuity.md) for the exact tested version and scope.
 
 Statuses are PENDING, IN_PROGRESS, IMPLEMENTED, VERIFIED, FAILED, BLOCKED or DEFERRED_BY_OWNER. Record expected and actual results, tests, commit and blocker before verification. A34 and A35 are reviewer and owner decisions.
 
@@ -39,8 +39,8 @@ Statuses are PENDING, IN_PROGRESS, IMPLEMENTED, VERIFIED, FAILED, BLOCKED or DEF
 | A31 | Full suite under revised rules | 18 | VERIFIED | 321 Conda tests passed in 16.08 seconds including the 96 replay cases. | 1fcc83c |
 | A32 | Operating documentation accurate | 19 | VERIFIED | Operating guides describe receipts, source limits, new tables, backup and rollback | Phase 3B final local verification |
 | A33 | Restrictions respected | 19 | VERIFIED | Local review found no real training, user database changes, remote operations or activation. | Current quality and acceptance commit |
-| A34 | Astra independent review | Astra | PENDING | Review of 6da6a61 requested four fixes. Revised implementation awaits independent recheck. | 1fcc83c |
-| A35 | Joy owner acceptance and merge | Joy | PENDING | — | — |
+| A34 | Astra independent review | Astra | VERIFIED | Approved after the four findings from 6da6a61 passed independent in-memory rechecks, the 321-test Conda suite and strict register validation. | b80aa2e |
+| A35 | Joy owner acceptance and merge | Joy | VERIFIED | Joy authorized merge on completion of 3B. A34 passed. See [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) for the GitHub merge record. | b80aa2e, PR #3 |
 | A36 | Partial and full discovery update the same offer | 03 | VERIFIED | Partial and full updates with the same source ID address the same IPO. `tests/test_owner_collection.py::test_partial_source_amendments_apply_at_cutoff` `tests/test_tracking.py::test_equivalent_refresh_retains_original_discovery` | Phase 3B final local verification |
 | A37 | Apply URL amendments while keeping network destinations safe | 03 | VERIFIED | Valid URL amendments apply. Unsafe destinations still block fetch. `tests/test_tracking.py::test_known_identity_keeps_trusted_url_on_conflict` `tests/test_tracking.py::test_direct_collection_rechecks_stale_selection_and_unresolved_names` | Phase 3B final local verification |
 | A38 | Equivalent refresh preserves opportunity | 04,07 | VERIFIED | Decision export, evaluation and coverage all retain one applicable record. `tests/test_tracking.py::test_equivalent_refresh_retains_original_discovery` | 229c57c |
