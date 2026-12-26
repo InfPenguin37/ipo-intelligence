@@ -138,3 +138,7 @@ Three file-backed subprocess cases passed for calendar, subscriptions and financ
 ### A3 · Deadline and lease recovery
 
 P5 now passes. A worker returning after its lease reports failure, records abandonment only while its token still owns the row, and reaches explicit exhaustion after three expired attempts. Replaced workers cannot change the new owner's data or attempt log. Managed requests recheck time immediately before dispatch, on body completion and after parsing. All 31 existing reliability tests passed. Remaining evidence includes distinct process-exit stages and timed transport tests. Next is B1.
+
+### B1 · Response classification
+
+Strict subscription retrieval distinguishes unrecognized pages from recognized tables with missing values. P1, parser and reliability checks passed (56 tests). Managed same-host redirects honor destination robots rules, and expired Retry-After dates use a fallback delay. The extended concurrent host/provider matrix is still open. Next is B2.

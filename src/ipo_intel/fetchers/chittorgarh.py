@@ -319,7 +319,7 @@ def parse_valuation(tables: list[pd.DataFrame]) -> dict:
     return {}
 
 
-def parse_subscription(tables: list[pd.DataFrame]) -> dict:
+def parse_subscription(tables: list[pd.DataFrame], *, require_structure=False) -> dict:
     """Category subscription (times). Uses the last numeric cell in each category row."""
     for df in tables:
         if df.shape[1] < 2:
@@ -346,8 +346,9 @@ def parse_subscription(tables: list[pd.DataFrame]) -> dict:
                 out.setdefault("sub_retail", val)
             elif lab.startswith("total"):
                 out.setdefault("sub_overall", val)
-        if out:
-            return out
+        return out
+    if require_structure:
+        raise ObservationFetchError("invalid_subscription_structure")
     return {}
 
 
@@ -552,7 +553,7 @@ class ChittorgarhFetcher(Fetcher):
                 html = None
         html = html or self.http.get(validated)
         link = find_subscription_url(html, ipo_name)
-        return parse_subscription(T.read_tables(self.http.get(link) if link else html))
+        return parse_subscription(T.read_tables(self.http.get(link) if link else html), require_structure=True)
 
     def collect_history(
         self, store, limit: int | None = None, from_year: int = 2004, progress=print

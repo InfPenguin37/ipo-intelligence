@@ -323,7 +323,7 @@ def test_subscription_http_cache_uses_eligible_receipt(monkeypatch, linked, same
     fetcher._detail_cache[url] = ("cached inline", timestamp)
     monkeypatch.setattr(chittorgarh, "find_subscription_url", lambda *_: link if linked else None)
     monkeypatch.setattr(chittorgarh.T, "read_tables", lambda body: body)
-    monkeypatch.setattr(chittorgarh, "parse_subscription", lambda body: body)
+    monkeypatch.setattr(chittorgarh, "parse_subscription", lambda body, **kwargs: body)
     assert fetcher.fetch_subscriptions("Example", url) == (
         "linked" if linked else "cached inline" if same_window else "new inline"
     )
@@ -423,7 +423,7 @@ def test_managed_robots_denial_stops_before_data_request(monkeypatch):
     http.start(claim, lambda: AT, None)
     requests = []
 
-    def robots(url):
+    def robots(url, **kwargs):
         requests.append(url)
         return "User-agent: *\nDisallow: /"
 

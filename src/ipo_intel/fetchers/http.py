@@ -96,7 +96,7 @@ class ObservationSession(PoliteSession):
             raise ObservationFetchError("request_budget_expired", retryable=True)
         return budget
 
-    def _response(self, url):
+    def _response(self, url, *, redirect_check=True):
         from datetime import timedelta
         from email.utils import parsedate_to_datetime
         from ..collection_control import utc, write_transaction
@@ -144,6 +144,8 @@ class ObservationSession(PoliteSession):
                         target = urljoin(url, response.headers["Location"])
                         if urlparse(target).hostname != host:
                             raise ObservationFetchError("cross_host_redirect")
+                        if redirect_check and not self.allowed(target):
+                            raise ObservationFetchError("robots_denied")
                         url = target
                         continue
                     if code == 429:
@@ -151,7 +153,7 @@ class ObservationSession(PoliteSession):
                         now = self.clock()
                         try:
                             until = now + timedelta(seconds=int(raw)) if raw.isdecimal() else parsedate_to_datetime(raw)
-                            if until.utcoffset() is None:
+                            if until.utcoffset() is None or until <= now:
                                 raise ValueError
                         except (ValueError, TypeError, OverflowError):
                             until = now + timedelta(minutes=5)
@@ -183,7 +185,7 @@ class ObservationSession(PoliteSession):
         if base not in self._robots:
             parser = RobotFileParser()
             try:
-                rules = self._response(f"{base}/robots.txt")
+                rules = self._response(f"{base}/robots.txt", redirect_check=False)
             except ObservationFetchError as exc:
                 if str(exc) != "http_404":
                     raise
