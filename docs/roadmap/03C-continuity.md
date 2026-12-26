@@ -215,3 +215,7 @@ Implementation `f14f013`. P14 reproduced in the ordinary client's automatic redi
 ### S8 · Historical evaluation snapshot
 
 Test commit `c95fbc0`. The focused stored-forecast fixture passed. It verifies cache parity during a WAL commit between input reads, then detects the new final price on the next read. Separate stored forecast and inventory changes invalidate the view. Earlier tests preserve the NSE benchmark, cutoff and view isolation. No model artifact was loaded. R25/R26 gain this evidence. Continue with S9 backup and migration.
+
+### S9 · SQLite upgrade and restore
+
+Implementation `604e45a`. Twenty-three migration/restore tests passed, including competing processes on the six checked-in historical SQL schemas and rollback of deliberately interrupted DDL. Upgrades now commit schema and history changes together. Separate disposable WAL copies generated and restored with archived code at `203afe6` and `eb8f7e2` both retained the exact IPO row and passed integrity checks. Current code opened the candidate copies successfully. No live database used. Next is S10.
