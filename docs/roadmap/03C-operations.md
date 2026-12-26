@@ -21,6 +21,6 @@ PYTHONPATH=src IPO_HOME=/path/to/ipo-data IPO_ENABLE_AUTOMATION=1 IPO_ENABLE_SCR
 
 ## Stop and recover
 
-Stop future scheduled invocations and remove `IPO_ENABLE_AUTOMATION=1` from the scheduler environment. Use `IPO_ENABLE_SCRAPERS=0` for new processes when manual live collection should also stop. Environment changes affect newly launched processes. Allow existing work to finish or stop its process. A crashed process releases its work after the lease expires. Leave the database and its history in place.
+Stop future scheduled invocations and remove `IPO_ENABLE_AUTOMATION=1` from the scheduler environment. Use `IPO_ENABLE_SCRAPERS=0` for new processes when manual live collection should also stop. The global switch also gates diagnostic probe and shared HTTP requests. Environment changes affect newly launched processes. Allow existing work to finish or stop its process. A crashed process releases its work after the lease expires. Leave the database and its history in place.
 
 Run `ipo observe --dry-run` to inspect current jobs and `ipo observation-quality` for recorded activity. Offline gaps stay missing. Restart with the applicable controls only after authorization. Existing SQLite backups should use the backup API to include WAL data. Restore to a separate path and open the copy with the matching application version before considering a rollback.

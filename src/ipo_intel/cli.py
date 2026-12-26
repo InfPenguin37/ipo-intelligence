@@ -115,6 +115,9 @@ def _cmd_train(a) -> int:
 
 
 def _cmd_probe(a) -> int:
+    if not config.scrapers_enabled():
+        print("Live collection disabled", file=sys.stderr)
+        return 1
     http = PoliteSession(respect_robots=not a.ignore_robots)
     try:
         body = http.get(a.url)

@@ -229,3 +229,20 @@ def test_cli_failed_receipt_rolls_back(db, monkeypatch, capsys):
     assert db.execute("SELECT job FROM detail_receipts ORDER BY id").fetchall() == [
         ("financials",), ("subscriptions",)
     ]
+
+
+def test_http_switch_checked_after_robots(monkeypatch):
+    from ipo_intel.fetchers import FetchError
+    from ipo_intel.fetchers.http import PoliteSession
+
+    http = PoliteSession()
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+
+    def disable(url):
+        monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")
+        return True
+
+    monkeypatch.setattr(http, "allowed", disable)
+    monkeypatch.setattr(http.s, "get", lambda *args, **kw: pytest.fail("Outbound request"))
+    with pytest.raises(FetchError, match="disabled"):
+        http.get("https://www.chittorgarh.com/")

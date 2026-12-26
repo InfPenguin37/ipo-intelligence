@@ -150,3 +150,7 @@ P2 now passes with the first scope retained and a mixed result when the second s
 ### C1 · Run reports and rollback
 
 Operational quality now emits safe historical error codes while keeping the original SQLite text. Calendar run entries report per-scope results and count changed IPO projections rather than staging writes. The real CLI returned 0 for complete work and 2 for mixed work. A trigger during subscription persistence produced fatal JSON with exit 1, preserved a prior financial commit and allowed recovery after expiry. Nine focused cases passed. The wider reporting and redaction matrix stays open. Next is C2.
+
+### C2 · Global switch
+
+The diagnostic command now gates before constructing a client. Both HTTP paths check the live switch at dispatch, including a test that disables it after robots evaluation. P6, the flag-transition check and existing CLI/app and reliability coverage passed (57 tests). The absolute all-entry-point and raw-file matrix remains open. Next is D1.

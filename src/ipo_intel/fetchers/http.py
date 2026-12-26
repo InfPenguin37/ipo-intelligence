@@ -28,6 +28,8 @@ class PoliteSession:
         self._robots: dict[str, RobotFileParser | None] = {}
 
     def allowed(self, url: str) -> bool:
+        if not config.scrapers_enabled():
+            return False
         if not self.respect_robots:
             return True
         host = urlparse(url)
@@ -44,11 +46,15 @@ class PoliteSession:
         return True if rp is None else rp.can_fetch(config.USER_AGENT, url)
 
     def get(self, url: str, as_json: bool = False):
+        if not config.scrapers_enabled():
+            raise FetchError("Live collection disabled")
         if not self.allowed(url):
             raise FetchError(f"robots.txt disallows fetching {url}")
         wait = self.min_delay - (time.time() - self._last)
         if wait > 0:
             time.sleep(wait)
+        if not config.scrapers_enabled():
+            raise FetchError("Live collection disabled")
         try:
             r = self.s.get(url, timeout=25)
         except requests.RequestException as e:
@@ -134,6 +140,8 @@ class ObservationSession(PoliteSession):
                     raise ObservationFetchError("request_budget_expired", retryable=True)
                 time.sleep(wait)
             budget = self.remaining()
+            if not config.scrapers_enabled():
+                raise ObservationFetchError("live_collection_disabled")
             self.claim.verify(self.clock())
             self.requests += 1
             try:
