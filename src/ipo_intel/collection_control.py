@@ -67,6 +67,23 @@ def context_changed(db, job, issue_id, context):
     return row is not None and context is not None and row[0] != context
 
 
+def diagnostic_code(message):
+    """Translate arbitrary stored provider text to a safe operational code."""
+    known = {
+        "attempt_timed_out", "calendar_component_incomplete", "invalid_calendar_response",
+        "invalid_detail_or_obsolete_receipt", "invalid_subscription_structure", "invalid_json",
+        "live_collection_disabled", "network_error", "rate_limited", "request_budget_expired",
+        "robots_denied", "source_cooldown", "unsupported_destination", "response_too_large",
+        "redirect_limit", "cross_host_redirect",
+    }
+    if not message:
+        return None
+    if message in known or (len(message) == 8 and message.startswith("http_") and message[5:].isascii()
+                            and message[5:].isdigit()):
+        return message
+    return "source_error"
+
+
 @contextmanager
 def write_transaction(db):
     if db.in_transaction:

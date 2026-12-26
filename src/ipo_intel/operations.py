@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import calendar, config
 from .calendar import IST
-from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA, reservation_status, write_transaction
+from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA, diagnostic_code, reservation_status, write_transaction
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
 from .fetchers.http import ObservationFetchError, ObservationSession, PoliteSession
@@ -823,7 +823,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
         last = next(((when, source) for when, success, message, source in reversed(attempts)
                      if success and not message), None)
         attempt = attempts[-1] if attempts else None
-        error = attempt[2] if attempt else ""
+        error = diagnostic_code(attempt[2]) if attempt else ""
         state = "cached" if last else "unavailable"
         if error:
             state = "partial" if attempt[1] else "stale" if last else "unavailable"
@@ -872,18 +872,23 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                              due + timedelta(days=1))
                 if calendar_refresh_deadline(instant) != due:
                     raise ClaimLost
-                if warning and any(entry[2] == "failed" for entry in getattr(fetcher, "calendar_sources", ())):
+                claim.event["components"] = [
+                    dict(scope=scope, received_at=stamp(when) if state != "failed" else None,
+                         result=state, reason=diagnostic_code(message), rows=len(component_rows))
+                    for scope, when, state, message, component_rows in parts
+                ]
+                if warning and any(entry[2] == "failed" for entry in parts):
                     claim.event["reason"] = "source_component_failed"
                 _record_calendar_sources(db, fetcher, instant, (
                     source, instant, "partial" if warning else "complete", warning or "", rows))
                 before_visibility = {key: (observed, active) for key, observed, active in db.execute(
                     "SELECT id,observed_at,active FROM ipos"
                 )}
-                business_changes = db.total_changes
-                if not warning:
-                    db.execute("UPDATE ipos SET active=0 WHERE active=1")
+                before = {key: (data, active) for key, data, active in db.execute("SELECT id,data,active FROM ipos")}
+                seen = set()
                 for row, received_at, provider in sorted(observations, key=lambda entry: entry[1]):
                     key = canonical_issue(db, calendar.identity(row), finished)
+                    seen.add(key)
                     preserve_calendar_baseline(db, key)
                     supplied = present_fields(row)
                     previous = db.execute("SELECT data,observed_at FROM ipos WHERE id=?", (key,)).fetchone()
@@ -902,7 +907,11 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                     if receipt.rowcount:
                         db.execute("INSERT INTO calendar_receipt_ingestion VALUES (?,?)",
                                    (receipt.lastrowid, stamp(finished)))
-                for key, active in db.execute("SELECT id,active FROM ipos").fetchall():
+                if not warning:
+                    db.executemany("UPDATE ipos SET active=0 WHERE id=? AND active=1",
+                                   ((key,) for key in before.keys() - seen))
+                after = {key: (data, active) for key, data, active in db.execute("SELECT id,data,active FROM ipos")}
+                for key, (_, active) in after.items():
                     prior = before_visibility.get(key)
                     if prior and datetime.fromisoformat(prior[0]) < instant:
                         db.execute("""INSERT OR IGNORE INTO calendar_visibility
@@ -912,7 +921,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                     if not prior or prior[1] != active:
                         db.execute("INSERT OR IGNORE INTO calendar_visibility VALUES (?,?,?)",
                                    (key, stamp(finished), active))
-                claim.event.update(rows_changed=db.total_changes - business_changes,
+                claim.event.update(rows_changed=sum(before.get(key) != value for key, value in after.items()),
                                    result="empty" if not warning and not rows else claim.event["result"])
                 log(db, "calendar", instant, source, warning or "")
             if not warning:
@@ -940,7 +949,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
         instant = calendar.now()
     successful = next(((when, source) for when, success, _, source in
                        reversed(dated_attempts(db, "calendar", "", instant)) if success), None)
-    return {"state": state, "error": error, "source": last[1] if last else None,
+    return {"state": state, "error": diagnostic_code(error), "source": last[1] if last else None,
             "last_fetched_at": successful[0] if successful else None,
             "last_fetched_source": successful[1] if successful else None,
             "provisional": provisional_issues(db, instant),

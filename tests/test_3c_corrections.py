@@ -60,6 +60,9 @@ def test_p2_ancillary_rate_limit_preserves_first_scope(db, monkeypatch):
 
 
 class Feed:
+    def clear_detail_cache(self):
+        pass
+
     def fetch(self, *args):
         return {"sub_retail": 0}
 
@@ -183,3 +186,46 @@ print(json.dumps(events))
             output, _ = first.communicate(timeout=12)
     assert first.returncode == 0
     assert json.loads(output)[0]["result"] in ("empty", "partial")
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_cli_real_runner_emits_committed_outcomes(db, monkeypatch, capsys, failure):
+    from ipo_intel import observation_jobs
+
+    class Source(Feed):
+        def fetch_financials(self, *args):
+            if failure:
+                raise ObservationFetchError("http_503", retryable=True)
+            return dict.fromkeys(ops.CORE_FINANCIALS, 10)
+
+    monkeypatch.setattr(observation_jobs, "ChittorgarhFetcher", Source)
+    monkeypatch.setattr(calendar, "now", lambda: AT)
+    assert cli.main(["observe"]) == (2 if failure else 0)
+    output = json.loads(capsys.readouterr().out)
+    assert output["summary"]["failures"] == int(failure)
+    assert sorted((job, success) for job, success in db.execute(
+        "SELECT job,success FROM refresh_log WHERE job<>'calendar'"
+    )) == [("financials", int(not failure)), ("subscriptions", 1)]
+
+
+def test_cli_failed_receipt_rolls_back(db, monkeypatch, capsys):
+    from ipo_intel import observation_jobs
+
+    class Source(Feed):
+        def fetch_financials(self, *args):
+            return dict.fromkeys(ops.CORE_FINANCIALS, 10)
+
+    db.execute("""CREATE TRIGGER interrupt_receipt BEFORE INSERT ON live_subscriptions
+                  BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END""")
+    monkeypatch.setattr(observation_jobs, "ChittorgarhFetcher", Source)
+    clock = [AT]
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    assert cli.main(["observe"]) == 1
+    assert json.loads(capsys.readouterr().out)["summary"]["reason"] == "observation_run_failed"
+    assert db.execute("SELECT job FROM detail_receipts").fetchall() == [("financials",)]
+    db.execute("DROP TRIGGER interrupt_receipt")
+    clock[0] += timedelta(minutes=3)
+    assert cli.main(["observe"]) == 0
+    assert db.execute("SELECT job FROM detail_receipts ORDER BY id").fetchall() == [
+        ("financials",), ("subscriptions",)
+    ]

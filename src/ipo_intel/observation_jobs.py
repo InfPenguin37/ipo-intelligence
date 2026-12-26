@@ -513,7 +513,8 @@ def daily_source_quality(db, start=None, end=None, *, at):
             row["last_success"] = raw
         else:
             row["failures"] += 1
-            row["last_error"] = message
+            from .collection_control import diagnostic_code
+            row["last_error"] = diagnostic_code(message)
 
     # JSON can store one receipt per field for a single observation.
     latest_receipts = {}

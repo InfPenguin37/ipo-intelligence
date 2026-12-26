@@ -146,3 +146,7 @@ Strict subscription retrieval distinguishes unrecognized pages from recognized t
 ### B2 · Calendar components and receipt timing
 
 P2 now passes with the first scope retained and a mixed result when the second scope is rate-limited. Calendar rows use individual component receipt times, and additive ingestion metadata fences them from historical readers before commit. Calendar, tracking and correction checks passed (208 tests, with P6/P7 reserved for their own steps). The larger scope/failure cross-product remains open. Next is C1.
+
+### C1 · Run reports and rollback
+
+Operational quality now emits safe historical error codes while keeping the original SQLite text. Calendar run entries report per-scope results and count changed IPO projections rather than staging writes. The real CLI returned 0 for complete work and 2 for mixed work. A trigger during subscription persistence produced fatal JSON with exit 1, preserved a prior financial commit and allowed recovery after expiry. Nine focused cases passed. The wider reporting and redaction matrix stays open. Next is C2.
