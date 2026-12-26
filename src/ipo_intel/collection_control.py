@@ -134,9 +134,10 @@ class Reservation:
         self.expires = at + timedelta(seconds=120)
         self.transport = None
         row = db.execute(
-            "SELECT window,attempts FROM collection_jobs WHERE job=? AND issue_id=?", self.key
+            "SELECT window,attempts,state FROM collection_jobs WHERE job=? AND issue_id=?", self.key
         ).fetchone()
-        if row and row[0] == self.window and not context_changed(db, job, issue_id, context):
+        if (row and row[0] == self.window and row[2] != "complete"
+                and not context_changed(db, job, issue_id, context)):
             self.attempt = row[1] + 1
         self.event = dict(job=job, issue_id=issue_id or None, window_start=self.window,
                           job_id=f"{job}/{issue_id}/{self.window}", started_at=None if self.reason else utc(at),

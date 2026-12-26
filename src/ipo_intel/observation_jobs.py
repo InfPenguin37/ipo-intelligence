@@ -500,7 +500,9 @@ def daily_source_quality(db, start=None, end=None, *, at):
                                              failures=0, last_error=None, fields_received=[]))
 
     for job, key, raw, source, success, message in db.execute(
-            "SELECT job,issue_id,attempted_at,source,success,message FROM refresh_log ORDER BY attempted_at,id"):
+            """SELECT job,issue_id,attempted_at,source,success,message FROM refresh_log
+               LEFT JOIN refresh_attempt_context ON log_id=id
+               WHERE ingested_at IS NULL OR ingested_at<=? ORDER BY attempted_at,id""", (stamp(at),)):
         if not included(raw):
             continue
         row = bucket(job, key, source)

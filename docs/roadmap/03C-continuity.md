@@ -195,3 +195,7 @@ Implementation `2b96709`. The focused contention run passed eight cases across a
 ### S3 · Shared deadline
 
 Implementation `2a58c49`. P11 failed before implementation (95-second parse committed), then passed. The seven-case deadline/retry/lease/year-boundary selection passed. Managed 408, 503, synthetic blocking timeout and stalled stream each dispatch at 0/5/15 minutes over reopened stores and exhaust once. A single monotonic budget now starts at claim and is checked after parsing and before commit. DNS and socket calls already in progress are still cooperative. Begin S4 with P8/P13.
+
+### S4 · Provider deadlines and decoding
+
+Implementation `45a0d3d`. At baseline all five P8/P13 inputs failed. Afterward the correction, reliability and parser suites passed 109 cases, and the expanded structural check passed eight targeted cases. Recognized sparse categories retain omissions; structural financial evidence is required. A cross-slot Retry-After is displayed independently of local backoff. R13/R14 retain partial evidence pending the shared-host and denial matrix. Proceed to S5 and verify P12 across history and quality.

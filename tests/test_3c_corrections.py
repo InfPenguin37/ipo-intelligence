@@ -813,3 +813,81 @@ def test_financial_observation_requires_statement_structure(db, body, valid):
     ops.refresh_details(db, fetcher=ChittorgarhFetcher(Http()), instant=AT, events=events)
     assert events[0]["result"] == ("partial" if valid else "terminal")
     assert observation_summary(events)["exit_code"] == (0 if valid else 1)
+
+
+def test_p12_historical_cutoff_hides_uncommitted_calendar_from_all_reads(monkeypatch):
+    from ipo_intel.fetchers.http import ObservationSession
+    from ipo_intel.observation_jobs import daily_source_quality
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    at = datetime(2026, 6, 24, 5, tzinfo=timezone.utc)
+    clock = [at]
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    original = calendar.parse_feed
+
+    def delayed_parser(payload):
+        clock[0] += timedelta(seconds=10)
+        return original(payload)
+
+    class Session(ObservationSession):
+        def get(self, *args, **kwargs):
+            self.received_at = clock[0]
+            return {"reportTableData": [{"~IPO": "Synthetic", "Opening Date": "24 Jun 2026",
+                                         "Closing Date": "29 Jun 2026"}]}
+
+    monkeypatch.setattr(calendar, "parse_feed", delayed_parser)
+    with Store().con as con:
+        assert ops.refresh_calendar(con, fetcher=ChittorgarhFetcher(Session(con)))["state"] == "live"
+        before = at + timedelta(seconds=2)
+        assert not ops.tracked_issues(con, before)
+        assert plan_jobs(con, before)[0]["status"] == "due"
+        assert not daily_source_quality(con, at=before)["sources"]
+        assert plan_jobs(con, clock[0])[0]["last_success_at"] == ops.stamp(at)
+        assert len(ops.tracked_issues(con, clock[0])) == 1
+
+
+@pytest.mark.parametrize(("month", "scopes"), [(12, (2026, 2027)), (1, (2027, 2026))])
+@pytest.mark.parametrize("error", ["rate_limited", "http_403", "network_error", "invalid_json", None])
+def test_calendar_scope_matrix_with_empty_primary(monkeypatch, month, scopes, error):
+    import re
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    at = datetime(scopes[0], month, 7, 5, tzinfo=timezone.utc)
+    clock = [at]
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    visible = dict(ROW, opening_date=at.date().isoformat(), closing_date=at.date().isoformat(),
+                   listing_date=(at + timedelta(days=3)).date().isoformat())
+
+    class Initial:
+        def fetch_active_ipo_schedule(self):
+            return [visible]
+
+    class Responses:
+        def __init__(self, failure):
+            self.failure = failure
+            self.scopes = []
+            self.received_at = None
+
+        def get(self, url, as_json):
+            assert as_json
+            self.scopes.append(int(re.search(r"/(20[0-9]{2})/", url).group(1)))
+            self.received_at = clock[0]
+            if len(self.scopes) == 2 and self.failure:
+                raise ObservationFetchError(self.failure, retryable=self.failure == "network_error")
+            return {"reportTableData": []}
+
+    with Store().con as con:
+        ops.refresh_calendar(con, fetcher=Initial())
+        clock[0] += timedelta(minutes=7)
+        responses = Responses(error)
+        events = []
+        result = ops.refresh_calendar(con, True, ChittorgarhFetcher(responses), events=events)
+        assert tuple(responses.scopes) == scopes
+        assert result["state"] == ("partial" if error else "live")
+        assert bool(result["items"]) == bool(error)
+        assert observation_summary(events)["exit_code"] == (2 if error else 0)
+        if error:
+            clock[0] += timedelta(minutes=7)
+            recovered = ops.refresh_calendar(con, True, ChittorgarhFetcher(Responses(None)))
+            assert recovered["state"] == "live" and not recovered["items"]
+        assert len(ops.tracked_issues(con, clock[0])) == 1

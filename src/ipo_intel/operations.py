@@ -223,6 +223,12 @@ CREATE TABLE IF NOT EXISTS calendar_visibility (
     visible INTEGER NOT NULL,
     PRIMARY KEY(issue_id,changed_at)
 );
+CREATE TABLE IF NOT EXISTS calendar_visibility_events (
+    id INTEGER PRIMARY KEY,
+    issue_id TEXT NOT NULL REFERENCES ipos(id),
+    changed_at TEXT NOT NULL,
+    visible INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS calendar_conflict_resolutions (
     issue_id TEXT NOT NULL REFERENCES ipos(id),
     resolved_at TEXT NOT NULL,
@@ -705,12 +711,13 @@ def tracked_issues(db, at=None):
     cutoff = at or calendar.now()
     stored = {item["issue_id"]: item for item in _stored_issues(db)}
     visibility = {}
-    for key, when, visible in db.execute(
-        "SELECT issue_id,changed_at,visible FROM calendar_visibility ORDER BY changed_at"
-    ):
-        if key not in visibility:
-            visibility[key] = False
-        if datetime.fromisoformat(when) <= cutoff:
+    stored_visibility = list(db.execute("SELECT issue_id,changed_at,visible FROM calendar_visibility"))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='calendar_visibility_events'").fetchone():
+        stored_visibility.extend(db.execute(
+            "SELECT issue_id,changed_at,visible FROM calendar_visibility_events ORDER BY id"))
+    for key, when, visible in sorted(stored_visibility, key=lambda row: parse_time(row[1])):
+        visibility.setdefault(key, False)
+        if parse_time(when) <= cutoff:
             visibility[key] = bool(visible)
     grouped = {}
     visible_keys = set()
@@ -960,10 +967,11 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                     if prior and datetime.fromisoformat(prior[0]) < instant:
                         db.execute("""INSERT OR IGNORE INTO calendar_visibility
                             SELECT ?,?,? WHERE NOT EXISTS (
-                            SELECT 1 FROM calendar_visibility WHERE issue_id=?)""",
-                            (key, *prior, key))
+                            SELECT 1 FROM calendar_visibility WHERE issue_id=?
+                            UNION ALL SELECT 1 FROM calendar_visibility_events WHERE issue_id=?)""",
+                            (key, *prior, key, key))
                     if not prior or prior[1] != active:
-                        db.execute("INSERT OR IGNORE INTO calendar_visibility VALUES (?,?,?)",
+                        db.execute("INSERT INTO calendar_visibility_events(issue_id,changed_at,visible) VALUES (?,?,?)",
                                    (key, stamp(finished), active))
                 claim.event.update(rows_changed=sum(before.get(key) != value for key, value in after.items()),
                                    result="empty" if not warning and not rows else claim.event["result"])
