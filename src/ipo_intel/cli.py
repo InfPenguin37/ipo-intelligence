@@ -115,6 +115,9 @@ def _cmd_train(a) -> int:
 
 
 def _cmd_probe(a) -> int:
+    if not config.scrapers_enabled():
+        print("Live collection disabled", file=sys.stderr)
+        return 1
     http = PoliteSession(respect_robots=not a.ignore_robots)
     try:
         body = http.get(a.url)
@@ -134,9 +137,10 @@ def _cmd_app(a) -> int:
 
 
 def _cmd_local(a):
-    store = Store()
-    db = store.con
+    db = None
     try:
+        store = Store()
+        db = store.con
         if a.cmd == "refresh-calendar":
             result = refresh_calendar(db, force=a.force)
             if result["state"] in ("live", "cached", "partial") and not a.skip_details:
@@ -153,7 +157,7 @@ def _cmd_local(a):
                 )
                 result = {"confirmed": sum(row["accepted"] for row in results), "rows": results}
             else:
-                jobs = plan_jobs(db, calendar.now())
+                jobs = plan_jobs(db, calendar.now(), historical=False)
                 keys = {row["issue_id"] for row in jobs
                         if row["job"] == "subscriptions" and row["status"] in ("due", "overdue")}
                 result = refresh_details(db, subscriptions=True, issue_ids=keys)
@@ -173,15 +177,33 @@ def _cmd_local(a):
         elif a.cmd == "migrate-ledger":
             result = {"imported": tracking.migrate_ledger(db, a.path or config.FORECAST_LEDGER_PATH)}
         print(json.dumps(result, indent=2, default=str))
-        return 0
+        return result["summary"]["exit_code"] if a.cmd == "observe" else 0
     except EvidenceBatchError as exc:
         print(json.dumps(exc.report(), indent=2))
         return 1
     except (OSError, ValueError, KeyError, FetchError, sqlite3.Error) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        if a.cmd == "observe":
+            print(json.dumps({"summary": {"version": 1, "exit_code": 1, "reason": "observation_run_failed"}}))
+        else:
+            print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
-        db.close()
+        if db is not None:
+            db.close()
+
+
+def _cmd_observe(a):
+    if a.dry_run:
+        return _cmd_observation_read(a)
+    context = config.SCHEDULED_COLLECTION.set(a.scheduled)
+    try:
+        if a.scheduled and not config.scrapers_enabled():
+            from .observation_jobs import observation_summary
+            print(json.dumps({"summary": observation_summary([], disabled=True)}))
+            return 0
+        return _cmd_local(a)
+    finally:
+        config.SCHEDULED_COLLECTION.reset(context)
 
 
 def _cmd_observation_read(a):
@@ -229,7 +251,10 @@ def _cmd_observation_read(a):
             print(json.dumps(dict(plan=plan, quality=quality_report(db, plan, at)), indent=2))
         return 0
     except (OSError, ValueError, sqlite3.Error) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        if a.cmd == "observe":
+            print(json.dumps({"summary": {"version": 1, "exit_code": 1, "reason": "observation_run_failed"}}))
+        else:
+            print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
         if db is not None:
@@ -284,7 +309,8 @@ def main(argv=None) -> int:
 
     observations = sub.add_parser("observe", help="run a single local observation cycle")
     observations.add_argument("--dry-run", action="store_true", help="show due work without writes or network")
-    observations.set_defaults(fn=lambda a: _cmd_observation_read(a) if a.dry_run else _cmd_local(a))
+    observations.add_argument("--scheduled", action="store_true", help="require IPO_ENABLE_AUTOMATION=1")
+    observations.set_defaults(fn=_cmd_observe)
     identity_cases = sub.add_parser("identity-review")
     identity_cases.add_argument("--as-of")
     identity_cases.add_argument("--status", choices=["pending", "resolved"])

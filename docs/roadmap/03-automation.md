@@ -4,7 +4,7 @@ Apply the [final collection decisions](03B-owner-decisions.md) throughout. The o
 
 Follow the [master order](README.md#schedule-and-review-points). Complete [structural closure](03B-closure.md) and its [acceptance register](03B-acceptance.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
 
-Use the [continuity log](03-continuity.md) for implementation status, commands and remaining evidence.
+PR #3 merged at `203afe6`. Sections 3A–3B below are historical, including unchecked items and any activation instructions. Use the [3B record](03-continuity.md) for prior evidence and the [3C correction order](03C-corrections.md) for the next approved work. No scheduler activation in 3C.
 
 ## 3A · Trace and define the job schedule
 
@@ -48,7 +48,7 @@ Use one evidenced session rule for all paths, including manual confirmations. If
 - [ ] Validate an official exchange or authorized feed for both actual open and final issue price. Match stable identifiers and actual listing date. Check the benchmark rules in `outcomes.py`. Apply the latest received value for each benchmark field automatically. Missing NSE for a dual issue remains pending. Retain manual CSV verification if automated evidence is insufficient and mark that route as operator-assisted.
 
 - [ ] Produce a daily quality report per source and field. Report actual attempts, successes, missing categories, carried fields and source errors. Derive eligible issues independently of forecast attempts. Preserve the denominator even if model availability is zero.
-- [ ] Provide a local observation-only runner with idempotent window keys. Exercise calendar, financials, permitted market observations and subscriptions against isolated storage. A missing model must allow all observation jobs to run. Keep unattended production activation in 3C.
+- [ ] Provide a local observation-only runner with idempotent window keys. Exercise calendar, financials, permitted market observations and subscriptions against isolated storage. A missing model must allow all observation jobs to run. Unattended activation requires separate approval.
 
 ## Stop after 3B
 
@@ -56,10 +56,7 @@ Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test
 
 ## 3C · Make retries safe
 
-- [ ] Use a unique issue/job/window key, short transaction or lease, bounded network timeouts, rate limits, retry backoff and recovery after a crashed worker. Avoid transactions held across network calls. Reject stale responses that would overwrite newer data. Keep jobs resumable after partial batch failures.
-- [ ] Distinguish successful empty, partial, source unavailable, rate limited, invalid, stale, pending, disabled and terminal states in structured output. Record job ID, attempt number, source, duration, rows changed and next retry. Redact messages. Make failure visible to the scheduler through exit status.
-- [ ] Compute a revision from all contributing records for each evaluation. Confirm corrected outcomes update scores, while page views and unrelated changes do not rerun evaluation. Preserve prior evidence. Keep model availability separate from actual retrieval history.
-- [ ] Prepare a local schedule example and an explicit disable procedure. Keep actual job activation subject to owner approval. On restart resume current work only. Never create an earlier forecast from later snapshots.
+Astra reviewed `b623bb7` and `eb8f7e2`. The submitted [final 3C corrections](03C-final-corrections.md) await independent review. Use the [acceptance register](03C-acceptance.md) and update [continuity](03C-continuity.md) after each section. Prove concurrency, crash recovery, rate limits and timestamp behavior here. Repeat these scenarios in the integrated rehearsal in 3D.
 
 ## Stop after 3C
 
@@ -91,6 +88,29 @@ Run the [shared verification steps](README.md#working-agreement) and the checks 
 
 Stop here for the owner's review. A passing test suite alone does not authorize the next phase.
 
+### 3C local implementation review · 26 December 2026
+
+| Review item | Recorded result |
+|---|---|
+| Status | Astra requested changes at `b623bb7`. See the [correction plan](03C-corrections.md) |
+| Delivered | Local commits through `8644e05` on `phase-3c-reliability`, based on `203afe6` |
+| Evidence | 352 Conda tests passed. See the [continuity log](03C-continuity.md) for the commands and simulated measurements |
+| Operations | Additive SQLite coordination tables, WAL backup and reopening exercised locally. ₹0 recurring cost |
+| Decisions | Scheduled execution defaults off. Cache scoped to one Streamlit session. HTTP deadline is cooperative and writes are fenced after lease expiry |
+| Remaining work | Review [open acceptance cases](03C-acceptance.md) and close remaining evidence before sign-off. Live lifecycle remains a separate milestone |
+
+### 3C corrective handoff
+
+Sol submitted the local corrective revision `9679da2`. All seven independent probes now pass and the full Conda suite passed 385 tests. Eighteen criteria retain open verification cases. See the [register](03C-acceptance.md) and [handoff](03C-continuity.md#corrective-handoff). Astra’s review is next.
+
 ## Continuation prompt
 
-> Use the [master order](README.md#schedule-and-review-points). For 3B follow [structural closure](03B-closure.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
+> Use the [master order](README.md#schedule-and-review-points). For 3C follow [the correction plan](03C-corrections.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
+
+### Phase 3C final local review handoff
+
+The final correction pass addressed P8–P15 and the 18 open acceptance rows. The full Conda suite passed 449 tests at `d14f415`. The [register](03C-acceptance.md) records 36 criteria with local evidence. The [verification report](03C-continuity.md#s11--final-local-verification) includes the WAL rehearsal, process recovery, mocked request counts and remaining runtime limits. Request Astra’s independent review and then record Joy’s decision. Automation is inactive and Phase 3D remains gated.
+
+### Phase 3C reliability closure handoff
+
+The [F0–F7 closure](03C-reliability-closure.md) is complete locally. See the [independent review handoff](03C-reliability-closure-review.md) and [acceptance register](03C-acceptance.md) for the four corrections and 36 evidenced criteria. Await Astra’s review and Joy’s decision before Phase 3D.

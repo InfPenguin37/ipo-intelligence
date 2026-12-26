@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from contextvars import ContextVar
 from pathlib import Path
 
 ROOT = Path(os.environ.get("IPO_HOME") or Path(__file__).resolve().parents[2])
@@ -48,8 +49,16 @@ URLS = {
 }
 
 
+SCHEDULED_COLLECTION = ContextVar("scheduled_collection", default=False)
+
+
+def automation_enabled() -> bool:
+    return os.environ.get("IPO_ENABLE_AUTOMATION", "0") == "1"
+
+
 def scrapers_enabled() -> bool:
-    return os.environ.get("IPO_ENABLE_SCRAPERS", "1") == "1"
+    return (os.environ.get("IPO_ENABLE_SCRAPERS", "1") == "1"
+            and (not SCHEDULED_COLLECTION.get() or automation_enabled()))
 
 
 def ensure_dirs() -> None:

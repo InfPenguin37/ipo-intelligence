@@ -44,11 +44,24 @@ def detail_url(href):
     return None
 
 
+def complete_feed(payload):
+    """Compare the envelope to raw rows before filtering or deduplicating."""
+    if payload.get("error"):
+        return False
+    total = payload.get("totalRecords")
+    if total is None:
+        return True
+    if isinstance(total, str):
+        total = total.strip()
+        if not total.isascii() or not total.isdecimal():
+            return False
+        return (total.lstrip("0") or "0") == str(len(payload["reportTableData"]))
+    return type(total) is int and total == len(payload["reportTableData"])
+
+
 def parse_feed(payload):
     rows = payload.get("reportTableData") if isinstance(payload, dict) else None
-    if not isinstance(rows, list) or (not rows and (
-        payload.get("totalRecords") not in (None, 0, "0") or payload.get("error")
-    )):
+    if not isinstance(rows, list) or (not rows and not complete_feed(payload)):
         raise FetchError("Invalid mainboard schedule response")
     issues = []
     for row in rows:
@@ -70,6 +83,8 @@ def parse_feed(payload):
             ("listing_date", "~ListingDate", "Listing Date"),
         ):
             raw = row.get(key) or row.get(alternate)
+            if raw is not None and (isinstance(raw, bool) or not isinstance(raw, (str, int, float))):
+                raise FetchError(f"Invalid {field} structure")
             parsed = pd.to_datetime(raw, errors="coerce", utc=True)
             item[field] = parsed.tz_convert(IST).date().isoformat() if pd.notna(parsed) else None
             if raw and not item[field] and str(raw).lower() not in ("tba", "tbd", "-", "na"):

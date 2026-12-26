@@ -404,13 +404,13 @@ def test_performance_cache_tracks_semantic_changes(monkeypatch):
 
     monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")
     calls = []
-    evaluate = tracking.evaluate
+    evaluate = tracking.evaluate_inputs
 
     def counted(db, *args, **kwargs):
         calls.append(1)
         return evaluate(db, *args, **kwargs)
 
-    monkeypatch.setattr(tracking, "evaluate", counted)
+    monkeypatch.setattr(tracking, "evaluate_inputs", counted)
     db = Store().con
     app = AppTest.from_file(APP, default_timeout=30).run()
     app.run()
@@ -421,11 +421,11 @@ def test_performance_cache_tracks_semantic_changes(monkeypatch):
     with db:
         db.execute("UPDATE ipos SET active=0 WHERE id='a'")
     app.run()
-    assert not app.exception and len(calls) == 3
+    assert not app.exception and len(calls) == 1
     with db:
         db.execute("INSERT INTO refresh_log(job,source) VALUES ('financials','fixture')")
     app.run()
-    assert len(calls) == 3
+    assert len(calls) == 1
     at = "2026-01-01T00:00:00Z"
     with db:
         db.execute("INSERT INTO collection_evidence(issue_id,kind,ingested_at,payload) VALUES ('a','schedule',?,'{}')", (at,))
@@ -436,5 +436,5 @@ def test_performance_cache_tracks_semantic_changes(monkeypatch):
     with db:
         db.execute("INSERT INTO listing_outcomes(issue_id,verified_at,listing_date) VALUES ('a',?,'2026-01-01')", (at,))
     app.run()
-    assert not app.exception and len(calls) == 6
+    assert not app.exception and len(calls) == 1
     db.close()

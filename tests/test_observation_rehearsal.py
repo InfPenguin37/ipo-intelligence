@@ -321,14 +321,14 @@ def test_legacy_baseline_is_preserved_through_reopen_and_amendment(tmp_path, rev
     assert not db.execute("SELECT * FROM refresh_log").fetchall()
     db.close()
     db = Store(path).con
-    operations.refresh_calendar(db, True, Source(), when(5, "10:00"))
-    assert not operations.calendar_review(db, when(5, "10:01"))
+    operations.refresh_calendar(db, True, Source(), when(5, "10:03"))
+    assert not operations.calendar_review(db, when(5, "10:04"))
     operations.refresh_calendar(db, True, Source(), when(5, "10:10"))
     db.close()
     db = Store(path).con
     assert db.execute("SELECT * FROM calendar_baselines").fetchall() == [baseline]
     assert operations.tracked_issue(db, key, first) == before
-    assert operations.tracked_issue(db, key, when(5, "10:01"))["listing_date"] == "2026-04-13"
+    assert operations.tracked_issue(db, key, when(5, "10:04"))["listing_date"] == "2026-04-13"
     assert operations.tracked_issue(db, key, when(5, "10:11"))["listing_date"] == "2026-04-13"
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     assert not db.execute("PRAGMA foreign_key_check").fetchall()
@@ -359,6 +359,8 @@ def test_interrupted_additive_upgrade_preserves_historical_rows(tmp_path):
     with pytest.raises(sqlite3.DatabaseError, match="not authorized"):
         upgrade._initialize()
     assert connection.execute("SELECT * FROM ipos").fetchall() == before
+    assert not connection.in_transaction
+    assert not connection.execute("SELECT 1 FROM sqlite_master WHERE name='refresh_attempt_context'").fetchone()
     connection.close()
     with Store(path).con as retried:
         assert retried.execute("SELECT * FROM ipos").fetchall() == before

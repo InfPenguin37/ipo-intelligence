@@ -8,18 +8,8 @@ from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpo
 from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, financial_fields, calendar_refresh_deadline, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, issue_aliases, refresh_calendar,
+from .operations import (CORE_FINANCIALS, collection_decision, financial_fields, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, issue_aliases, refresh_calendar,
                          refresh_details, review_job, settlement_at, stamp, subscription_readings, tracked_issues, live_subscription_fields)
-
-
-def job_state(attempt, window, at):
-    if not config.scrapers_enabled():
-        return "disabled", "Live collection disabled"
-    if attempt and window <= instant(attempt[0]) <= at and attempt[1] and not attempt[2]:
-        return "done", "Already refreshed in this window"
-    if attempt and (not attempt[1] or attempt[2]) and at - instant(attempt[0]) < timedelta(minutes=5):
-        return "skipped", "Waiting for retry cooldown"
-    return "due", "Refresh window open"
 
 
 HALF_HOUR = timedelta(minutes=30)
@@ -54,11 +44,9 @@ def subscription_windows(schedule):
             slot += HALF_HOUR
 
 
-def plan_jobs(db, at):
+def plan_jobs(db, at, *, historical=True):
     local = at.astimezone(calendar.IST)
     day = local.date().isoformat()
-    day_start = local.replace(hour=0, minute=0, second=0, microsecond=0)
-    calendar_window = calendar_refresh_deadline(at)
     slot = slot_floor(local)
     out = []
 
@@ -73,7 +61,7 @@ def plan_jobs(db, at):
         rows = history(job, key)
         return rows[-1] if rows else None
 
-    def add(job, key, status, reason, window=None, eligible=False, end=None):
+    def add(job, key, status, reason, window=None, eligible=False, end=None, retry=None):
         attempt = latest(job, key)
         if window and end is None:
             end = window + (HALF_HOUR if job == "subscriptions" else DAY)
@@ -81,16 +69,11 @@ def plan_jobs(db, at):
         out.append(dict(job=job, issue_id=key, status=status, reason=reason,
                         window=stamp(window) if window else None, eligible_checkpoint=eligible,
                         window_start=stamp(window) if window else None, window_end=stamp(end) if end else None,
-                        next_due_at=stamp(end) if end and end > at else None,
+                        next_due_at=retry or (stamp(end) if end and end > at else None),
                         last_attempt_at=attempt[0] if attempt else None, last_success_at=success))
 
-    calendar_log = history("calendar", "")
-    calendar_attempt = latest("calendar", "")
-    full = next((row for row in reversed(calendar_log) if row[1] and not row[2]), None)
-    if full and instant(full[0]) >= calendar_window:
-        calendar_attempt = full
-    state, reason = job_state(calendar_attempt, calendar_window, at)
-    add("calendar", "", state, reason, calendar_window)
+    decision = collection_decision(db, at, historical=historical)
+    add("calendar", "", decision.state, decision.reason, decision.window, retry=decision.retry)
     add("market", "", "skipped", "No approved timestamped market source configured")
     for item in tracked_issues(db, at):
         key = item["issue_id"]
@@ -107,32 +90,24 @@ def plan_jobs(db, at):
             continue
         schedule = schedule_at(db, key, at)
         if item.get("detail_url") and (item["visible"] or schedule):
-            window = financial_refresh_window(db, item, at)
-            state, reason = job_state(latest("financials", key), window or day_start, at)
-            if state != "disabled" and window is None:
-                state, reason = "skipped", "Complete financials without a material revision"
-            add("financials", key, state, reason, window)
-        if (schedule or status in ("open", "closing today")) and item.get("detail_url") and (item["visible"] or schedule):
-            windows = list(subscription_windows(schedule)) if schedule else []
-            current = next((row for row in windows if row[1] <= at < row[2]), None)
-            intervals = applicable_subscription_intervals(db, item, at) if current else []
-            if current and not intervals:
-                current = None
-            fallback = (not schedule and item["visible"] and local.weekday() < 5
-                        and config.MONITOR_FROM <= local.strftime("%H:%M") < config.MONITOR_UNTIL)
-            if current or fallback:
-                attempt = latest("subscriptions", key)
-                state, reason = job_state(attempt, slot, at)
-                if current and state == "done" and not any(
-                    left <= instant(attempt[0]) < right for left, right in intervals
-                ):
-                    state, reason = job_state(None, slot, at)
-                if not current or not current[3]:
+            for job in ("financials", "subscriptions"):
+                subscriptions = job == "subscriptions"
+                if subscriptions and not (schedule or status in ("open", "closing today")):
+                    continue
+                collection = collection_decision(db, at, item=item, job=job, historical=historical)
+                if collection is None:
+                    state = "skipped" if config.scrapers_enabled() else "disabled"
+                    reason = ("Outside evidenced session or monitoring hours" if subscriptions
+                              else "Complete financials without a material revision")
+                    add(job, key, state, reason, slot if subscriptions else None)
+                    continue
+                reason = collection.reason
+                if subscriptions and (not schedule or not any(
+                    row[1] <= at < row[2] and row[3] for row in subscription_windows(schedule)
+                )):
                     reason += ". Session timing unverified. Raw observations only"
-                add("subscriptions", key, state, reason, slot,
-                    end=current[2] if current else None)
-            else:
-                add("subscriptions", key, "skipped", "Outside evidenced session or monitoring hours", slot)
+                add(job, key, collection.state, reason, collection.window,
+                    end=collection.deadline if subscriptions else None, retry=collection.retry)
         for checkpoint in CHECKPOINTS:
             decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
             if state != "Outside checkpoint window":
@@ -509,6 +484,12 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
 
 def daily_source_quality(db, start=None, end=None, *, at):
     """Describe retrievals that actually happened within the selected dates."""
+    from .collection_control import diagnostic_code, diagnostic_source
+
+    if end is not None and end < at.astimezone(calendar.IST).date():
+        end_exclusive = datetime.combine(end + DAY, time.min, calendar.IST)
+        at = end_exclusive - timedelta(microseconds=1)
+
     def included(raw):
         when = instant(raw)
         if not when or when > at:
@@ -519,40 +500,62 @@ def daily_source_quality(db, start=None, end=None, *, at):
     groups = {}
     def bucket(job, key, source):
         group = (job, canonical_issue(db, key, at), source)
-        return groups.setdefault(group, dict(job=job, issue_id=group[1], source=source,
+        return groups.setdefault(group, dict(job=job, issue_id=group[1], source=diagnostic_source(source),
                                              last_attempt=None, last_success=None, attempts=0,
                                              failures=0, last_error=None, fields_received=[]))
 
-    for job, key, raw, source, success, message in db.execute(
-            "SELECT job,issue_id,attempted_at,source,success,message FROM refresh_log ORDER BY attempted_at,id"):
+    managed_capture_times = set()
+    attempts = db.execute(
+        """SELECT job,issue_id,attempted_at,source,success,message,
+                  started_at,result,requests,received_fields,components
+           FROM refresh_log LEFT JOIN refresh_attempt_context ON refresh_attempt_context.log_id=id
+           LEFT JOIN refresh_attempt_reports ON refresh_attempt_reports.log_id=id
+           WHERE ingested_at IS NULL OR ingested_at<=? ORDER BY id""", (stamp(at),))
+    for job, key, raw, source, success, message, started, result, requests, fields, components in sorted(
+        attempts, key=lambda entry: instant(entry[6] or entry[2]) or datetime.min.replace(tzinfo=calendar.IST)
+    ):
         if not included(raw):
             continue
         row = bucket(job, key, source)
-        row.update(last_attempt=raw, result="failed" if not success else "partial" if message else "success")
+        row.update(last_attempt=started or raw,
+                   result="failed" if not success else "partial" if message or result == "partial" else "success",
+                   last_requests=requests)
         row["attempts"] += 1
+        if components and (parts := json.loads(components)):
+            row["components"] = parts
         if success:
-            row["last_success"] = raw
+            if not row["last_success"] or instant(raw) >= instant(row["last_success"]):
+                row["last_success"] = raw
+                if fields and (received := json.loads(fields)) is not None:
+                    row["fields_received"] = received
+                    required = set(SUB_COLS) if job == "subscriptions" else CORE_FINANCIALS
+                    if job in {"subscriptions", "financials"}:
+                        row["fields_omitted"] = sorted(required.difference(received))
+                    managed_capture_times.add(((job, row["issue_id"], source), instant(raw)))
         else:
             row["failures"] += 1
-            row["last_error"] = message
+            row["last_error"] = diagnostic_code(message)
 
     # JSON can store one receipt per field for a single observation.
     latest_receipts = {}
-    for job, key, raw, source, fields, ingested in db.execute("""
-            SELECT job,issue_id,observed_at,source,fields,ingested_at
-            FROM detail_receipts ORDER BY observed_at,id"""):
-        if not included(raw) or instant(ingested) > at:
+    for seq, job, key, raw, source, fields, ingested in db.execute("""
+            SELECT id,job,issue_id,observed_at,source,fields,ingested_at
+            FROM detail_receipts ORDER BY id"""):
+        arrival = instant(ingested)
+        if not included(raw) or arrival > at:
             continue
         row = bucket(job, key, source)
         group = (job, row["issue_id"], source)
         when = instant(raw)
         if group not in latest_receipts or when > latest_receipts[group][0]:
-            latest_receipts[group] = (when, set())
-        latest, received = latest_receipts[group]
-        if when == latest:
-            received.update(json.loads(fields))
+            latest_receipts[group] = (when, seq, arrival, key, set(json.loads(fields)))
+        elif when == latest_receipts[group][0]:
+            received = set(json.loads(fields))
+            if (group, when) not in managed_capture_times:
+                received |= latest_receipts[group][-1]
+            latest_receipts[group] = (when, seq, arrival, key, received)
 
-    for group, (when, values) in latest_receipts.items():
+    for group, (when, sequence, arrival, original, values) in latest_receipts.items():
         row = groups[group]
         job = row["job"]
         raw = stamp(when)
@@ -560,12 +563,13 @@ def daily_source_quality(db, start=None, end=None, *, at):
         row["last_success"] = raw
         required = set(SUB_COLS) if job == "subscriptions" else CORE_FINANCIALS
         row["fields_omitted"] = sorted(required - values)
-        if not row["last_attempt"] or when >= instant(row["last_attempt"]):
+        if (not row["last_attempt"] or when >= instant(row["last_attempt"])) and row.get("result") != "failed":
             row["result"] = "partial" if row["fields_omitted"] else "success"
-        fields_now = (live_subscription_fields(db, row["issue_id"], at) if job == "subscriptions"
-                      else financial_fields(db, row["issue_id"], at))
-        row["carried_fields"] = {field: info for field, info in fields_now.items()
-                                 if info["observed_at"] < raw and field not in values}
+        fields_at_receipt = live_subscription_fields if job == "subscriptions" else financial_fields
+        fields_now = fields_at_receipt(db, original, arrival, receipt=(when, sequence))
+        row["carried_fields"] = {field: dict(info, source=diagnostic_source(info["source"]))
+                                 for field, info in fields_now.items()
+                                 if field not in values}
     return dict(sources=[groups[key] for key in sorted(groups)])
 
 
@@ -574,40 +578,51 @@ def quality_report(db, jobs, at):
     return dict(date_ist=day.isoformat(), **daily_source_quality(db, day, day, at=at))
 
 
+def observation_summary(events, *, disabled=False):
+    from uuid import uuid4
+
+    usable = sum(event["result"] in ("complete", "partial", "empty") for event in events)
+    failures = sum(event["result"] in ("retry", "terminal", "abandoned", "exhausted") or event["reason"] == "source_component_failed"
+                   for event in events)
+    return dict(version=1, run_id=uuid4().hex, jobs=events, usable=usable, failures=failures,
+                disabled=disabled, exit_code=(2 if usable else 1) if failures else 0)
+
+
 def observe_once(db, at=None, fetcher=None):
+    from .collection_control import write_transaction
     injected_clock = at is not None
     at = at or calendar.now()
-    scheduled = plan_jobs(db, at)
+    scheduled = plan_jobs(db, at, historical=False)
     results = {}
+    events = []
     if config.scrapers_enabled():
         fetcher = fetcher or ChittorgarhFetcher()
         if isinstance(fetcher, ChittorgarhFetcher):
             fetcher.clear_detail_cache()
         if scheduled[0]["status"] in ("due", "overdue"):
-            results["calendar"] = refresh_calendar(db, fetcher=fetcher, instant=at if injected_clock else None)
+            results["calendar"] = refresh_calendar(db, fetcher=fetcher, instant=at if injected_clock else None, events=events)
             at = at if injected_clock else calendar.now()
-            scheduled = plan_jobs(db, at)
+            scheduled = plan_jobs(db, at, historical=False)
         for job in ("financials", "subscriptions"):
+            if not injected_clock:
+                at = calendar.now()
+                scheduled = plan_jobs(db, at, historical=False)
             keys = {row["issue_id"] for row in scheduled
                     if row["job"] == job and row["status"] in ("due", "overdue")}
             if keys:
-                if not injected_clock:
-                    at = calendar.now()
-                    scheduled = plan_jobs(db, at)
-                    keys &= {row["issue_id"] for row in scheduled
-                             if row["job"] == job and row["status"] in ("due", "overdue")}
                 results[job] = refresh_details(db, job == "subscriptions", fetcher,
-                                               at if injected_clock else None, issue_ids=keys)
+                                               at if injected_clock else None, issue_ids=keys, events=events)
         if isinstance(fetcher, ChittorgarhFetcher):
             fetcher.clear_detail_cache()
         at = at if injected_clock else calendar.now()
-        with db:
+        with write_transaction(db):
             for item in tracked_issues(db, at):
                 for checkpoint in CHECKPOINTS:
                     decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
                     if state == "ready":
                         freeze_decision(db, decision)
-    with db:
+    with write_transaction(db):
         reconcile_expectations(db, at)
-    final = plan_jobs(db, at)
-    return dict(plan=final, results=results, quality=quality_report(db, final, at), coverage=coverage_report(db, at))
+    final = plan_jobs(db, at, historical=False)
+    return dict(plan=final, results=results, quality=quality_report(db, final, at), coverage=coverage_report(db, at),
+                summary=observation_summary(events, disabled=not config.scrapers_enabled()))

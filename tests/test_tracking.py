@@ -56,7 +56,7 @@ def test_batches_are_repeatable_and_retain_zero(db):
     assert not operations.refresh_details(db, False, Source(), AT + timedelta(days=7))
 
 
-def test_checkpoint_and_corrected_outcome(db, monkeypatch):
+def test_checkpoint_and_corrected_outcome(db, monkeypatch, tmp_path):
     monkeypatch.setattr(tracking, "load_models", lambda: dict(available_at=AT.isoformat(), artifact_id="a", cutoff=5000,
                                                              feature_contract="test"))
     monkeypatch.setattr(tracking, "predict_one", lambda models, values:
@@ -77,14 +77,111 @@ def test_checkpoint_and_corrected_outcome(db, monkeypatch):
     outcome["nse_open"] = 120
     tracking.record_outcome(db, outcome, listing)
     assert tracking.record_outcome(db, outcome, listing) == "Unchanged"
+    cache = {}
+    first_evaluation = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert first_evaluation == tracking.evaluate(db, as_of=listing)
+    with db:
+        operations.log(db, "calendar", listing, "fixture", "timed out", False)
+        operations.log(db, "subscriptions", listing, "fixture", issue_id=KEY)
+    assert tracking.cached_evaluation(db, cache, as_of=listing) is first_evaluation
     summary = tracking.evaluate(db, as_of=listing)["summary"][0]
     assert summary["n"] == 1 and summary["mae"] == pytest.approx(22 / 98 * 100 - 20)
     assert summary["interval_coverage"] == summary["direction_accuracy"] == 1
     outcome["nse_open"] = 90
     tracking.record_outcome(db, outcome, listing)
-    assert tracking.evaluate(db, as_of=listing)["summary"][0]["direction_accuracy"] == 0
+    corrected = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert corrected is not first_evaluation
+    assert corrected == tracking.evaluate(db, as_of=listing)
+    assert corrected["summary"][0]["direction_accuracy"] == 0
     assert db.execute("SELECT * FROM predictions").fetchall() == before
     assert db.execute("SELECT COUNT(*) FROM listing_outcomes").fetchone()[0] == 2
+
+    # One session alternates view keys and databases without retaining another view's records.
+    for params in (
+        dict(as_of=AT - timedelta(seconds=1)),
+        dict(as_of=AT),
+        dict(as_of=listing),
+        dict(as_of=listing, artifact="unrelated"),
+        dict(as_of=listing, tier="large"),
+        dict(as_of=listing, start="2026-12-31"),
+        dict(as_of=listing, end="2026-12-29"),
+        dict(as_of=listing, checkpoint="pre_open"),
+    ):
+        assert tracking.cached_evaluation(db, cache, **params) == tracking.evaluate(db, **params)
+    empty = Store(tmp_path / "empty-evaluation.db").con
+    try:
+        assert tracking.cached_evaluation(empty, cache, as_of=listing) == tracking.evaluate(empty, as_of=listing)
+        assert tracking.cached_evaluation(db, cache, as_of=listing) == corrected
+    finally:
+        empty.close()
+
+    clock = [AT - timedelta(seconds=1)]
+    monkeypatch.setattr(operations.calendar, "now", lambda: clock[0])
+    before_forecast = tracking.cached_evaluation(db, cache)
+    clock[0] = listing
+    assert tracking.cached_evaluation(db, cache) == corrected
+    assert before_forecast["records"] == []
+
+    # Commit a correction between the reader's first query and settlement read.
+    assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    path = db.execute("PRAGMA database_list").fetchone()[2]
+    writer = Store(path).con
+    settle = tracking.settlement_at
+    wrote = False
+
+    def settle_after_concurrent_commit(connection, key, now):
+        nonlocal wrote
+        if not wrote:
+            wrote = True
+            assert connection.in_transaction
+            tracking.record_outcome(writer, outcome | {"final_issue_price": 100}, listing, correct=True)
+        return settle(connection, key, now)
+
+    try:
+        with monkeypatch.context() as context:
+            context.setattr(tracking, "settlement_at", settle_after_concurrent_commit)
+            assert tracking.cached_evaluation(db, cache, as_of=listing) == corrected
+            assert wrote
+    finally:
+        writer.close()
+    changed = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert changed == tracking.evaluate(db, as_of=listing)
+    assert changed["records"][0]["actual"] == -10
+    assert changed is not corrected
+
+    # An independently stored forecast and its eligibility evidence each affect the view.
+    payload = json.loads(before[0][-1]) | {"artifact_id": "second", "q50": 21}
+    with db:
+        db.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)",
+                   ("second-fixture", *before[0][1:6], "second", before[0][7], json.dumps(payload)))
+    added = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert added == tracking.evaluate(db, as_of=listing)
+    assert {row["artifact"] for row in added["records"]} == {"a", "second"}
+    with db:
+        db.execute("INSERT INTO artifact_availability_evidence VALUES (?,?,?,?,?,?,?,?)",
+                   ("second", "test", "small", 100, operations.stamp(AT), None,
+                    operations.stamp(listing), "synthetic inventory"))
+    filtered = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert filtered == tracking.evaluate(db, as_of=listing)
+    assert {row["artifact"] for row in filtered["records"]} == {"a"}
+    assert filtered["exclusions"]["ineligible_artifact"] == 1
+
+    alias = "chittorgarh:alias-fixture"
+    with db:
+        db.execute("INSERT INTO ipos VALUES (?,?,?,0)",
+                   (alias, json.dumps(ITEM), operations.stamp(AT - timedelta(seconds=1))))
+        db.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)",
+                   ("aliased-fixture", alias, *before[0][2:6], "aliased", before[0][7],
+                    json.dumps(payload | {"artifact_id": "aliased"})))
+    unmapped = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert unmapped == tracking.evaluate(db, as_of=listing)
+    assert unmapped["exclusions"]["inapplicable_decision"] == 1
+    with db:
+        db.execute("INSERT INTO reviewed_source_aliases VALUES (?,?,?,?,?)",
+                   (alias, KEY, operations.stamp(listing), "fixture", "known offer"))
+    mapped = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert mapped == tracking.evaluate(db, as_of=listing)
+    assert {row["artifact"] for row in mapped["records"]} == {"a", "aliased"}
 
 
 def test_missed_short_issue_and_post_listing(db):
@@ -188,7 +285,7 @@ def test_observation_runner_and_evidence_export(db, monkeypatch):
     missed = plan_jobs(db, AT + timedelta(minutes=65))
     assert any(row["job"] == "subscriptions" and row["status"] == "due" for row in missed)
     later = AT + timedelta(minutes=65)
-    assert observe_once(db, later, source)["results"]["subscriptions"][KEY] == "Fixture outage"
+    assert observe_once(db, later, source)["results"]["subscriptions"][KEY] == "source_error"
     observe_once(db, later, source)
     assert source.calls == 2
     assert observe_once(db, later + timedelta(minutes=5), source)["results"]["subscriptions"][KEY] == "ok"
@@ -856,6 +953,7 @@ def test_legacy_identity_cycle_enters_review_without_crashing(db):
 
 
 def closure_refresh(db, minute, *rows):
+    db.commit()
     feed = ClosureFeed()
     feed.rows = list(rows)
     at = AT + timedelta(minutes=minute)
@@ -1017,7 +1115,7 @@ def test_detail_receipt_rechecks_calendar_and_source(db, monkeypatch, subscripti
             updated = NEW_DATE if change == "conflict" else dict(
                 ITEM, detail_url="https://www.chittorgarh.com/ipo/renamed/42/")
             with sqlite3.connect(path) as other:
-                now = closure_refresh(other, 10, updated)
+                now = closure_refresh(other, 6, updated)
             return {"sub_retail": 10, "pe": 15}
 
     result = operations.refresh_details(db, subscriptions, Source(), issue_ids={KEY})
@@ -1072,9 +1170,9 @@ def test_subscription_receipt_rejects_amended_close(db, monkeypatch):
             assert not db.in_transaction
             revised = schedule_at(db, KEY, now)
             revised.update(revision="early-close", observed_at=now.isoformat(), published_at=now.isoformat())
-            revised["session_closes"][-1] = (AT + timedelta(minutes=8)).isoformat()
+            revised["session_closes"][-1] = (AT + timedelta(minutes=6)).isoformat()
             import_evidence(db, dict(schema_version=1, schedules=[revised]), now)
-            now += timedelta(minutes=5)
+            now += timedelta(seconds=90)
             return {"sub_retail": 10}
 
     assert operations.refresh_details(db, True, Source(), issue_ids={KEY})[KEY] != "ok"

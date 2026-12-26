@@ -81,12 +81,17 @@ class Store:
         self.path = Path(path) if path else config.DB_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.con = sqlite3.connect(self.path)
-        self._initialize()
+        try:
+            self._initialize()
+        except Exception:
+            self.con.close()
+            raise
 
     def _initialize(self):
         self.con.execute("PRAGMA foreign_keys=ON")
-        self.con.executescript(_SCHEMA + OPERATIONS_SCHEMA)
-        self._migrate_history_schema()
+        with self.con:
+            self.con.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + OPERATIONS_SCHEMA)
+            self._migrate_history_schema()
 
     @classmethod
     def read_snapshot(cls, path):
@@ -126,7 +131,6 @@ class Store:
             WHERE listing_gain_pct IS NOT NULL AND listing_gain_basis IS NULL
             """
         )
-        self.con.commit()
 
     # -- runs ---------------------------------------------------------------------
     def save_snapshot(self, ipo: str, payload: dict) -> None:

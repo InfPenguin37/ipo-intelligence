@@ -175,6 +175,8 @@ if live_fetch_enabled:
     refresh = st.button("Refresh calendar", help="At most once every five minutes.")
     schedule = refresh_calendar(db, force=refresh)
     items = schedule["items"]
+    if schedule.get("deferred") == "busy":
+        st.info("Another refresh is already in progress.")
     if schedule["state"] == "unavailable":
         st.error("Mainboard calendar unavailable. Enter an IPO name manually.")
     elif schedule["state"] == "stale":
@@ -471,13 +473,7 @@ else:
 
 st.subheader("Listing-open performance")
 st.caption("Scheduled final-subscription forecasts · NSE opening price, or BSE for BSE-only listings.")
-# Each input can change a cohort even when no new forecast or outcome was written.
-revision = tracking.performance_revision(db)
-cache_key = (str(db.execute("PRAGMA database_list").fetchone()[2]), revision)
-if st.session_state.get("performance_revision") != cache_key:
-    st.session_state["performance"] = tracking.evaluate(db)
-    st.session_state["performance_revision"] = cache_key
-performance = st.session_state["performance"]
+performance = tracking.cached_evaluation(db, st.session_state)
 if not performance["records"]:
     st.info("No scheduled final-subscription forecasts yet.")
 for result in performance["summary"]:

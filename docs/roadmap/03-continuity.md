@@ -1,5 +1,7 @@
 # Phase 3 continuity
 
+PR #3 merged at `203afe6`. For the next milestone use [3C continuity](03C-continuity.md). Everything below is the 3A–3B record. Earlier resume instructions have expired.
+
 ## Active checkpoint · structural closure
 
 The independent review of `6da6a61` requested changes. Three local commits address its four findings. The revised code at `1fcc83c` passed 321 Conda tests in 16.08 seconds, including all 96 replay cases. Astra signed off at `b80aa2e` on 26 December 2026. Joy authorized the merge of [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3). The independent rerun passed all 321 tests in 18.86 seconds and the strict acceptance check. In-memory checks covered alternating financial sources, a four-field JSON submission, delayed exchange observations and partial prices in reverse order. The final result was ₹22 per share from a ₹98 issue and ₹120 NSE opening.

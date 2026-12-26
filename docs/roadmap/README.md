@@ -1,6 +1,8 @@
 # IPO Intelligence roadmap
 
-**Read the [final collection decisions](03B-owner-decisions.md) first.** Phase 3B passed review and received merge authorization. Phase 3C requires separate approval after merge. See the [continuity checkpoint](03-continuity.md#active-checkpoint--structural-closure).
+**Phase 3C review corrections P20–P23 are implemented.** See the [verification record](03C-acceptance.md#review-corrections-p20p23) for the seven reopened criteria at `e600241`. Joy authorized a PR and merge after review. Phase 3D requires separate approval.
+
+
 
 **[Phase 3B structural closure](03B-closure.md) is approved.** See the [acceptance register](03B-acceptance.md) and [continuity](03-continuity.md).
 
@@ -21,8 +23,12 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 | [3B corrections, pass 2](03B-corrections-2.md) | First pass reviewed | Independent review requested changes | Reviewed locally | [Acceptance record](03B-review-2.md) |
 | [3B corrections, pass 3](03B-corrections-3.md) | Pass 2 review requested changes | Independent review of fixes and open criteria | Local review handoff | [Review evidence](03B-review-3.md) |
 | [3B structural closure](03B-closure.md) | Pass 3 review requested changes | Verify mandatory acceptance criteria | Verified | [Register](03B-acceptance.md) |
-| 3B acceptance | Closure evidence ready | Independent review, then owner approval to merge PR #3 | Approved 2026-12-26 | Stop before 3C |
-| [3C · Observation reliability](03-automation.md#3c--make-retries-safe) | Corrected 3B accepted and merged, approval to start | Accept retries, recovery and controls | Pending | No activation implied |
+| 3B acceptance | Closure evidence ready | Independent review, then owner approval to merge PR #3 | Merged 2026-12-26 | [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) |
+| [3C · Initial reliability implementation](03C-reliability.md) | PR #3 merged | Independent review | Changes requested at `b623bb7` | [Review disposition](03C-acceptance.md) |
+| [3C corrections · A0 through E2](03C-corrections.md) | Joy authorizes the corrective pass | Astra rechecks all 36 criteria, then Joy decides acceptance | Changes requested | P1–P7 pass. Astra reproduced P8–P15 at `eb8f7e2`. |
+| [3C final corrections · S0–S11](03C-final-corrections.md) | Joy authorized Sol | Astra rechecks all 36 criteria, then Joy decides acceptance | Changes requested at `fc8b8e7` | P16–P19 reproduced independently despite 449 passing tests. See [continuity](03C-continuity.md). |
+| [3C reliability closure · F0–F7](03C-reliability-closure.md) | Joy authorized Sol | Astra review, then Joy decides acceptance | Changes requested at `b863336` | 549 Conda tests and 36 criteria with local evidence. [Handoff](03C-reliability-closure-review.md) |
+| 3C review corrections · P20–P23 | Joy authorized Astra | Review before merge | 568 tests passed | [Review evidence](03C-acceptance.md#review-corrections-p20p23) |
 | [3D · Operational rehearsal](03-automation.md#3d--acceptance-rehearsal) | 3C accepted and approval to start | Accept live lifecycle and simulated evidence separately | Pending | Forecast rehearsal deferred |
 | [4 · Hosting](04-hosting.md) | 3D accepted and approval to start | Approve architecture, cost and recovery | TBD / — | Pending |
 | [5A · Prototypes](05-website.md) | 4 approved | Approve mobile and desktop designs | TBD / — | Pending |
@@ -34,7 +40,7 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 
 ## Prompt for the next agent
 
-> Execute only the milestone Joy names. For 3B verify PR #3, use [structural closure](03B-closure.md) and update [continuity](03-continuity.md). Read the working agreement, use the existing Conda environment and follow the checklist in order. Record separate logical commits, testing evidence and remaining blockers. Stop for independent review. ML stays deferred.
+> Check the Phase 3C PR and [acceptance register](03C-acceptance.md). Confirm the merge and obtain explicit approval before starting Phase 3D. Keep automation inactive and ML deferred.
 
 ## Keeping progress across sessions
 
