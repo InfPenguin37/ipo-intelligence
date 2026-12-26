@@ -15,7 +15,7 @@ from bs4 import BeautifulSoup
 from .. import config
 from . import tables as T
 from .base import FetchError, Fetcher
-from .http import ObservationFetchError, PoliteSession
+from .http import ObservationFetchError, PoliteSession, retryable_status
 
 LINK_RE = re.compile(r'<a[^>]+href="(?P<href>[^"]*?/ipo/[^"#?]+)"[^>]*>(?P<text>[^<]{3,})</a>', re.I)
 
@@ -437,13 +437,22 @@ CALENDAR_NO_FALLBACK = {
 }
 
 
+def permanent_html_failure(code):
+    """Only the optional page is unusable. Access restrictions still stop collection."""
+    if code in CALENDAR_NO_FALLBACK:
+        return False
+    if code in {"invalid_calendar_html", "response_too_large", "redirect_limit"}:
+        return True
+    return bool(re.fullmatch(r"http_[0-9]{3}", code) and not retryable_status(int(code[5:])))
+
+
 def calendar_fallback_failure(primary, fallback):
     """Keep required-scope terminal failures across an optional fallback."""
     if not isinstance(fallback, ObservationFetchError):
         fallback = ObservationFetchError("invalid_calendar_html")
     if isinstance(primary, ObservationFetchError) and not primary.retryable:
         return primary
-    if not fallback.retryable and str(fallback) != "invalid_calendar_html":
+    if not fallback.retryable and not permanent_html_failure(str(fallback)):
         return fallback
     return primary
 

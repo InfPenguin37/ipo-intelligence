@@ -555,3 +555,38 @@ def test_p21_provider_fault_stays_local_to_calendar(db, monkeypatch, capsys, fau
     assert not any("SECRET" in url for url in calls)
     assert not db.execute("SELECT 1 FROM collection_jobs WHERE state='running'").fetchall()
     assert db.execute("SELECT active FROM ipos WHERE id=?", (KEY,)).fetchone() == (1,)
+
+
+@pytest.mark.parametrize("status", [400, 404, 410, 422])
+def test_p22_primary_recovers_without_retrying_permanent_html_failure(db, monkeypatch, status):
+    with db:
+        db.execute("DELETE FROM refresh_log")
+    now = AT
+    monkeypatch.setattr(calendar, "now", lambda: now)
+    calls = []
+
+    def get(self, url, **kwargs):
+        if url.endswith("/robots.txt"):
+            return response(ROBOTS)
+        calls.append(url)
+        if url == config.URLS["ipo_list"]:
+            return response(b"", status=status)
+        if now < AT + timedelta(minutes=15):
+            return response(b"", status=503)
+        return response(b'{"reportTableData": [], "totalRecords": 0}')
+
+    monkeypatch.setattr(requests.Session, "get", get)
+    events = []
+    for minute, retry in [(0, 5), (5, 15), (15, None)]:
+        now = AT + timedelta(minutes=minute)
+        reopened = Store().con
+        try:
+            ops.refresh_calendar(reopened, events=events)
+        finally:
+            reopened.close()
+        assert events[-1]["result"] == ("retry" if retry else "empty")
+        assert events[-1]["next_retry"] == (ops.stamp(AT + timedelta(minutes=retry)) if retry else None)
+    assert [c["reason"] for c in events[0]["components"]] == ["http_503", f"http_{status}"]
+    assert events[0]["reason"] == "http_503"
+    assert calls.count(config.URLS["ipo_list"]) == 1
+    assert len(calls) == 5  # three primary attempts, one fallback, one adjacent year

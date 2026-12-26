@@ -12,6 +12,7 @@ from .calendar import IST
 from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA, diagnostic_code, diagnostic_source, reservation_status, write_transaction
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
+from .fetchers.chittorgarh import permanent_html_failure
 from .fetchers.http import ObservationFetchError, ObservationSession, PoliteSession
 from .ml.features import SUB_COLS
 from .outcomes import benchmark
@@ -913,10 +914,12 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
         try:
             transport = prepare_transport(fetcher, db, claim, calendar.now, due + timedelta(days=1))
             if isinstance(fetcher, ChittorgarhFetcher):
-                fetcher.skip_calendar_html = not force and db.execute("""
-                    SELECT 1 FROM calendar_sources WHERE scope='html' AND status='failed'
-                    AND message='invalid_calendar_html' AND refreshed_at BETWEEN ? AND ? LIMIT 1
-                    """, (stamp(due), stamp(instant))).fetchone() is not None
+                previous_html = db.execute("""
+                    SELECT status,message FROM calendar_sources WHERE scope='html'
+                    AND refreshed_at BETWEEN ? AND ? ORDER BY refreshed_at DESC LIMIT 1
+                    """, (stamp(due), stamp(instant))).fetchone()
+                fetcher.skip_calendar_html = bool(not force and previous_html
+                    and previous_html[0] == "failed" and permanent_html_failure(previous_html[1]))
             visible = fetcher.fetch_active_ipo_schedule()
             parts = getattr(fetcher, "calendar_sources", ())
             successful_parts = [part for part in parts if part[2] != "failed"]

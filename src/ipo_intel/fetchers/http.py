@@ -119,6 +119,10 @@ class ObservationFetchError(FetchError):
         self.retryable = retryable
 
 
+def retryable_status(code):
+    return code in (408, 429) or 500 <= code <= 504
+
+
 def decode_response(body: bytes, encoding: str | None) -> str:
     """Reject unreadable managed responses before passing them to parsers."""
     if encoding is None:
@@ -253,7 +257,7 @@ class ObservationSession(PoliteSession):
                         self.blocked_until = utc(until)
                         raise ObservationFetchError("rate_limited", retryable=True)
                     if code != 200:
-                        raise ObservationFetchError(f"http_{code}", retryable=code == 408 or 500 <= code <= 504)
+                        raise ObservationFetchError(f"http_{code}", retryable=retryable_status(code))
                     chunks = []
                     size = 0
                     for chunk in response.iter_content(16384):
