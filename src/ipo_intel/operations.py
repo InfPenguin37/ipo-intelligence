@@ -782,7 +782,7 @@ def collection_state(db, job, key, at, window, intervals, source, *, force=False
         return "done", "Already refreshed in this window", None
     if applicable:
         latest = applicable[-1]
-        if not latest[1] or latest[2] or (force and job == "calendar"):
+        if latest[2] != "attempt_timed_out" and (not latest[1] or latest[2] or (force and job == "calendar")):
             retry_at = parse_time(latest[0]) + timedelta(minutes=5)
             if retry_at > at:
                 return "skipped", "Waiting for retry cooldown", stamp(retry_at)
@@ -830,6 +830,8 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
         try:
             transport = prepare_transport(fetcher, db, claim, calendar.now, due + timedelta(days=1))
             visible = fetcher.fetch_active_ipo_schedule()
+            if transport:
+                transport.remaining()
             if not fixed_time:
                 instant = (transport.received_at if transport else None) or calendar.now()
             rows = getattr(fetcher, "calendar_rows", visible)
@@ -886,7 +888,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                 last = (stamp(instant), source)
             state, error = ("partial" if warning else "live"), warning or ""
         except ClaimLost:
-            claim.event.update(result="deferred", reason="ownership_lost")
+            claim.conclude_lost(instant if fixed_time else calendar.now(), "calendar", due + timedelta(days=1))
             last, state, error = status()
         except FetchError as exc:
             if not fixed_time:
@@ -901,6 +903,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                     log(db, "calendar", instant, "Chittorgarh", message, False)
                 state, error = ("stale" if last else "unavailable"), message
             except ClaimLost:
+                claim.conclude_lost(instant, "calendar", due + timedelta(days=1))
                 last, state, error = status()
     successful = next(((when, source) for when, success, _, source in
                        reversed(dated_attempts(db, "calendar", "", instant)) if success), None)
@@ -1199,6 +1202,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             if transport:
                 fetcher.subscription_intervals = allowed if subscriptions else None
             data = fetch(item["name"], url)
+            if transport:
+                transport.remaining()
             observed = instant or (transport.received_at if transport else None) or calendar.now()
             with write_transaction(db):
                 finished = instant or calendar.now()
@@ -1236,7 +1241,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                 log(db, job, observed, url, issue_id=key)
             results[key] = "ok"
         except ClaimLost:
-            claim.event.update(result="deferred", reason="ownership_lost")
+            claim.conclude_lost(instant or calendar.now(), url, deadline)
             continue
         except (FetchError, ValueError) as exc:
             finished = instant or calendar.now()
@@ -1248,5 +1253,6 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                     log(db, job, finished, url, message, False, key)
                 results[key] = message
             except ClaimLost:
+                claim.conclude_lost(instant or calendar.now(), url, deadline)
                 continue
     return results

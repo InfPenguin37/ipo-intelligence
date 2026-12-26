@@ -116,6 +116,7 @@ class ObservationSession(PoliteSession):
                 at = self.clock()
                 budget = self.remaining()
                 with write_transaction(self.db):
+                    at = self.clock()
                     self.claim.verify(at)
                     row = self.db.execute("SELECT next_at, blocked_until FROM collection_source_limits "
                                           "WHERE host=?", (host,)).fetchone()
@@ -132,6 +133,8 @@ class ObservationSession(PoliteSession):
                 if wait >= budget:
                     raise ObservationFetchError("request_budget_expired", retryable=True)
                 time.sleep(wait)
+            budget = self.remaining()
+            self.claim.verify(self.clock())
             self.requests += 1
             try:
                 with self.s.get(url, timeout=(min(5, budget), min(25, budget)),
@@ -167,6 +170,7 @@ class ObservationSession(PoliteSession):
                         if size > 8 * 1024 * 1024:
                             raise ObservationFetchError("response_too_large")
                         chunks.append(chunk)
+                    self.remaining()
                     self.received_at = self.clock()
                     return b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
             except requests.RequestException as exc:

@@ -134,3 +134,7 @@ Planner and dispatch now share applicable receipt, window, route and reservation
 ### A2 · Concurrent collection
 
 Three file-backed subprocess cases passed for calendar, subscriptions and financials, plus P3/P4. The losing worker reports busy while the winner waits in transport and an unrelated write commits. Equivalent canonical and aliased claims share the live reservation check. The real Streamlit/CLI overlap and reverse winning-order matrix remain open. Next is A3.
+
+### A3 · Deadline and lease recovery
+
+P5 now passes. A worker returning after its lease reports failure, records abandonment only while its token still owns the row, and reaches explicit exhaustion after three expired attempts. Replaced workers cannot change the new owner's data or attempt log. Managed requests recheck time immediately before dispatch, on body completion and after parsing. All 31 existing reliability tests passed. Remaining evidence includes distinct process-exit stages and timed transport tests. Next is B1.

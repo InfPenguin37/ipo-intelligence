@@ -90,6 +90,7 @@ class Reservation:
         self.reason, retry_at = reservation_status(
             db, job, issue_id, window, at, force=force, source=source, context=context)
         self.started = monotonic()
+        self.expires = at + timedelta(seconds=120)
         self.transport = None
         row = db.execute(
             "SELECT window,attempts FROM collection_jobs WHERE job=? AND issue_id=?", self.key
@@ -112,7 +113,7 @@ class Reservation:
             """INSERT INTO collection_jobs VALUES (?,?,?,?,?,?,'running',NULL)
             ON CONFLICT(job,issue_id) DO UPDATE SET window=excluded.window,token=excluded.token,
             expires_at=excluded.expires_at,attempts=excluded.attempts,state='running',retry_at=NULL""",
-            (*self.key, self.window, self.token, utc(at + timedelta(seconds=120)), self.attempt),
+            (*self.key, self.window, self.token, utc(self.expires), self.attempt),
         )
 
         if context is not None:
@@ -127,6 +128,28 @@ class Reservation:
         ).fetchone():
             raise ClaimLost
 
+    def conclude_lost(self, at, source, deadline=None):
+        """Finalize an expired attempt only if the original token still owns its row."""
+        from .operations import log
+
+        elapsed = round((monotonic() - self.started) * 1000)
+        common = dict(finished_at=utc(at), elapsed_ms=elapsed,
+                      requests=self.transport.requests if self.transport else None,
+                      window_end=utc(deadline) if deadline else None)
+        if at < self.expires:
+            self.event.update(result="deferred", reason="ownership_lost", **common)
+            return
+        state = "exhausted" if self.attempt >= 3 else "abandoned"
+        with write_transaction(self.db):
+            changed = self.db.execute(
+                "UPDATE collection_jobs SET state=?,retry_at=NULL "
+                "WHERE job=? AND issue_id=? AND token=? AND state='running'",
+                (state, *self.key, self.token),
+            ).rowcount
+            if changed:
+                log(self.db, self.key[0], at, source, "attempt_timed_out", False, self.key[1])
+        self.event.update(result=state, reason="attempt_timed_out", **common)
+
     def finish(self, at, state, deadline=None, *, reason=None):
         self.verify(at)
         retry = None
@@ -134,6 +157,8 @@ class Reservation:
             next_at = at + timedelta(minutes=5 * self.attempt)
             if deadline is None or next_at < deadline:
                 retry = utc(next_at)
+        if state == "retry" and self.attempt >= 3:
+            state = "exhausted"
         self.db.execute(
             "UPDATE collection_jobs SET state=?,retry_at=? WHERE job=? AND issue_id=? AND token=?",
             (state, retry, *self.key, self.token),

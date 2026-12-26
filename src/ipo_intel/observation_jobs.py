@@ -557,7 +557,7 @@ def observation_summary(events, *, disabled=False):
     from uuid import uuid4
 
     usable = sum(event["result"] in ("complete", "partial", "empty") for event in events)
-    failures = sum(event["result"] in ("retry", "terminal") or event["reason"] == "source_component_failed"
+    failures = sum(event["result"] in ("retry", "terminal", "abandoned", "exhausted") or event["reason"] == "source_component_failed"
                    for event in events)
     return dict(version=1, run_id=uuid4().hex, jobs=events, usable=usable, failures=failures,
                 disabled=disabled, exit_code=(2 if usable else 1) if failures else 0)
