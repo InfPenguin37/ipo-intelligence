@@ -297,31 +297,10 @@ def artifact_eligible_issues(inventory, decisions, artifact=None, tier=None):
     return eligible
 
 
-def performance_revision(db):
-    """Hash inputs to the listing-open view, including corrections and in-place changes."""
-    digest = hashlib.sha256()
-    for table in ("ipos", "predictions", "listing_outcomes", "collection_decisions",
-                  "checkpoint_decision_revisions", "collection_evidence", "identity_resolutions",
-                  "issue_identity_review", "identity_review_timestamps", "identity_resolution_overrides",
-                  "reviewed_source_aliases", "alias_calendar_holds", "calendar_observations",
-                  "calendar_observation_authority", "calendar_baselines", "calendar_conflicts",
-                  "calendar_conflict_resolutions", "calendar_visibility", "outcome_supersessions",
-                  "artifact_availability_evidence", "refresh_log"):
-        digest.update(table.encode())
-        where = " WHERE job='calendar'" if table == "refresh_log" else ""
-        for row in db.execute(f"SELECT * FROM {table}{where} ORDER BY rowid"):
-            digest.update(repr(row).encode())
-    return digest.hexdigest()
-
-
-def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, start=None, end=None, *, as_of=None):
-    """Read current outcomes, retaining one immutable forecast per model/checkpoint/IPO."""
+def evaluation_inputs(db, checkpoint, artifact, tier, start, end, at):
+    """Resolve only dated inputs used by the historical evaluation view."""
     from .observation_jobs import decision_for_opportunity, issue_expectations
 
-    records = []
-    counts = {}
-    exclusions = Counter()
-    at = as_of or calendar.now()
     items = {item["issue_id"]: item for item in tracked_issues(db, at)}
     query = """SELECT issue_id,forecasted_at,artifact_id,tier,payload,model_version
                FROM predictions WHERE origin='scheduled' AND checkpoint=? ORDER BY forecasted_at DESC"""
@@ -340,10 +319,9 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
                                        opportunity_revision_id=revision)
         decision = decision_for_opportunity(db, item, checkpoint, at, listing_date=day,
                                             opportunities=opportunities)
-        contexts[key] = (outcome, day, opportunities, decision)
-    decisions = {key: contexts[key][3] for key in applicable if contexts[key][3]}
-    eligible = artifact_eligible_issues(inventory, decisions, artifact, tier)
-    seen = set()
+        actual = (outcome[5] - outcome[4]) / outcome[4] * 100 if outcome and outcome[4] else None
+        contexts[key] = (actual, day, decision_portions(opportunities, decision, checkpoint), decision)
+    forecasts = []
     for original, timestamp, digest, size, payload, version in db.execute(query, (checkpoint,)):
         if (artifact and digest != artifact) or (tier and tier != size):
             continue
@@ -352,13 +330,49 @@ def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, star
             continue
         key = canonical_issue(db, original, at)
         data = decode_payload(payload)
-        outcome, day, opportunities, decision = contexts.get(key, (None, data.get("listing_date"), [], None))
-        actual = (outcome[5] - outcome[4]) / outcome[4] * 100 if outcome and outcome[4] else None
-        if not day or (start and day < start) or (end and day > end):
-            continue
+        actual, day, portions, decision = contexts.get(key, (None, data.get("listing_date"), (), None))
+        if day and (not start or day >= start) and (not end or day <= end):
+            forecasts.append((key, timestamp, digest, size, data, version, when, actual, day, portions, decision))
+    decisions = {key: contexts[key][3] for key in applicable if contexts[key][3]}
+    return forecasts, applicable, decisions, inventory
+
+
+def evaluate(db, checkpoint="final_subscription", artifact=None, tier=None, start=None, end=None, *, as_of=None):
+    """Read current outcomes, retaining one immutable forecast per model/checkpoint/IPO."""
+    at = as_of or calendar.now()
+    inputs = evaluation_inputs(db, checkpoint, artifact, tier, start, end, at)
+    return evaluate_inputs(inputs, checkpoint, artifact, tier, at)
+
+
+def cached_evaluation(db, cache, checkpoint="final_subscription", artifact=None, tier=None,
+                      start=None, end=None, *, as_of=None):
+    """Cache one evaluation per session from a consistent database snapshot."""
+    at = as_of or calendar.now()
+    db.execute("BEGIN")
+    try:
+        inputs = evaluation_inputs(db, checkpoint, artifact, tier, start, end, at)
+    finally:
+        db.rollback()
+    revision = hashlib.sha256(repr(inputs).encode()).hexdigest()
+    identity = db.execute("PRAGMA database_list").fetchone()[2] or id(db)
+    key = (identity, checkpoint, artifact, tier, start, end, as_of, revision)
+    if cache.get("performance_revision") != key:
+        cache["performance"] = evaluate_inputs(inputs, checkpoint, artifact, tier, at)
+        cache["performance_revision"] = key
+    return cache["performance"]
+
+
+def evaluate_inputs(inputs, checkpoint, artifact, tier, at):
+    forecasts, applicable, decisions, inventory = inputs
+    eligible = artifact_eligible_issues(inventory, decisions, artifact, tier)
+    records = []
+    counts = {}
+    exclusions = Counter()
+    seen = set()
+    for key, timestamp, digest, size, data, version, when, actual, day, portions, decision in forecasts:
         rejection = forecast_exclusion(data, decision, checkpoint, day, when, at,
                                        artifact=digest, tier=size, contract=version, inventory=inventory,
-                                       portions=decision_portions(opportunities, decision, checkpoint))
+                                       portions=portions)
         if rejection:
             exclusions[rejection] += 1
             continue

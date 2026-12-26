@@ -77,12 +77,22 @@ def test_checkpoint_and_corrected_outcome(db, monkeypatch):
     outcome["nse_open"] = 120
     tracking.record_outcome(db, outcome, listing)
     assert tracking.record_outcome(db, outcome, listing) == "Unchanged"
+    cache = {}
+    first_evaluation = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert first_evaluation == tracking.evaluate(db, as_of=listing)
+    with db:
+        operations.log(db, "calendar", listing, "fixture", "timed out", False)
+        operations.log(db, "subscriptions", listing, "fixture", issue_id=KEY)
+    assert tracking.cached_evaluation(db, cache, as_of=listing) is first_evaluation
     summary = tracking.evaluate(db, as_of=listing)["summary"][0]
     assert summary["n"] == 1 and summary["mae"] == pytest.approx(22 / 98 * 100 - 20)
     assert summary["interval_coverage"] == summary["direction_accuracy"] == 1
     outcome["nse_open"] = 90
     tracking.record_outcome(db, outcome, listing)
-    assert tracking.evaluate(db, as_of=listing)["summary"][0]["direction_accuracy"] == 0
+    corrected = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert corrected is not first_evaluation
+    assert corrected == tracking.evaluate(db, as_of=listing)
+    assert corrected["summary"][0]["direction_accuracy"] == 0
     assert db.execute("SELECT * FROM predictions").fetchall() == before
     assert db.execute("SELECT COUNT(*) FROM listing_outcomes").fetchone()[0] == 2
 
