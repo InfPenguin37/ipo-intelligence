@@ -344,8 +344,15 @@ def parse_subscription(tables: list[pd.DataFrame], *, require_structure=False) -
             else:
                 continue
             recognized = True
-            if (number := T.to_num(raw)) is not None:
-                values.setdefault(field, number)
+            text = T.norm(raw).replace("−", "-")
+            if pd.isna(raw) or text in {"", "-", "na", "n/a", "—", "–"}:
+                continue
+            numeric = re.fullmatch(r"([+-]?(?:[0-9]+(?:,[0-9]+)*(?:\.[0-9]*)?|\.[0-9]+))(?:\s*[x×])?", text)
+            if not numeric:
+                if require_structure:
+                    raise ObservationFetchError("invalid_subscription_structure")
+                continue
+            values.setdefault(field, float(numeric[1].replace(",", "")))
         if recognized:
             return values
     if require_structure:

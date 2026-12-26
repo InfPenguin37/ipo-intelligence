@@ -166,6 +166,23 @@ def test_checkpoint_and_corrected_outcome(db, monkeypatch, tmp_path):
     assert {row["artifact"] for row in filtered["records"]} == {"a"}
     assert filtered["exclusions"]["ineligible_artifact"] == 1
 
+    alias = "chittorgarh:alias-fixture"
+    with db:
+        db.execute("INSERT INTO ipos VALUES (?,?,?,0)",
+                   (alias, json.dumps(ITEM), operations.stamp(AT - timedelta(seconds=1))))
+        db.execute("INSERT INTO predictions VALUES (?,?,?,?,?,?,?,?,?)",
+                   ("aliased-fixture", alias, *before[0][2:6], "aliased", before[0][7],
+                    json.dumps(payload | {"artifact_id": "aliased"})))
+    unmapped = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert unmapped == tracking.evaluate(db, as_of=listing)
+    assert unmapped["exclusions"]["inapplicable_decision"] == 1
+    with db:
+        db.execute("INSERT INTO reviewed_source_aliases VALUES (?,?,?,?,?)",
+                   (alias, KEY, operations.stamp(listing), "fixture", "known offer"))
+    mapped = tracking.cached_evaluation(db, cache, as_of=listing)
+    assert mapped == tracking.evaluate(db, as_of=listing)
+    assert {row["artifact"] for row in mapped["records"]} == {"a", "aliased"}
+
 
 def test_missed_short_issue_and_post_listing(db):
     two_day = dict(ITEM, opening_date="2026-12-23")
@@ -268,7 +285,7 @@ def test_observation_runner_and_evidence_export(db, monkeypatch):
     missed = plan_jobs(db, AT + timedelta(minutes=65))
     assert any(row["job"] == "subscriptions" and row["status"] == "due" for row in missed)
     later = AT + timedelta(minutes=65)
-    assert observe_once(db, later, source)["results"]["subscriptions"][KEY] == "Fixture outage"
+    assert observe_once(db, later, source)["results"]["subscriptions"][KEY] == "source_error"
     observe_once(db, later, source)
     assert source.calls == 2
     assert observe_once(db, later + timedelta(minutes=5), source)["results"]["subscriptions"][KEY] == "ok"

@@ -57,6 +57,9 @@ def reservation_status(db, job, issue_id, window, at, *, force=False, source=Non
         return None, None
     prior, state, expiry, attempts, retry = row
     now = utc(at)
+    from .checkpoints import instant
+    if instant(expiry) - timedelta(seconds=120) > at:
+        return None, None
     if state == "running" and expiry > now:
         return "busy", expiry
     if prior > utc(window):
@@ -191,9 +194,9 @@ class Reservation:
                 "WHERE job=? AND issue_id=? AND token=? AND state='running'",
                 (state, *self.key, self.token),
             ).rowcount
+            self.event.update(result=state, reason="attempt_timed_out", **common)
             if changed:
                 log(self.db, self.key[0], at, source, "attempt_timed_out", False, self.key[1], claim=self)
-        self.event.update(result=state, reason="attempt_timed_out", **common)
 
     def finish(self, at, state, deadline=None, *, reason=None):
         self.verify(at)
@@ -214,6 +217,8 @@ class Reservation:
             "UPDATE collection_jobs SET state=?,retry_at=? WHERE job=? AND issue_id=? AND token=?",
             (state, retry, *self.key, self.token),
         )
+        if state in {"retry", "terminal", "exhausted"}:
+            self.event.update(fields_received=None, fields_missing=None, fields_carried=None, rows_changed=None)
         self.event.update(result=state, reason=reason, finished_at=utc(at), next_retry=effective,
                           local_retry_at=retry, provider_retry_at=provider,
                           window_end=utc(deadline) if deadline else None,

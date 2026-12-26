@@ -1014,3 +1014,307 @@ def test_disabled_watch_and_streamlit_never_dispatch(db, monkeypatch, capsys):
     assert not app.exception
     assert not any(button.label == "Refresh calendar" for button in app.button)
     assert not any(config.RAW_DIR.glob("**/*"))
+
+
+@pytest.mark.parametrize("change", ["suspended", "withdrawn", "alias"])
+def test_inflight_lifecycle_or_alias_change_rejects_old_receipt(db, monkeypatch, change):
+    from ipo_intel.observation_jobs import reconcile_expectations
+
+    clock = [AT]
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    replacement = ROW | dict(source_id="2", detail_url="https://www.chittorgarh.com/ipo/test/2/")
+    canonical = calendar.identity(replacement)
+
+    class Amending(Feed):
+        def fetch(self, *args):
+            clock[0] += timedelta(seconds=1)
+            with db:
+                if change == "alias":
+                    db.execute("INSERT INTO ipos VALUES (?,?,?,1)",
+                               (canonical, json.dumps(replacement), ops.stamp(clock[0])))
+                    db.execute("INSERT INTO reviewed_source_aliases VALUES (?,?,?,?,?)",
+                               (KEY, canonical, ops.stamp(clock[0]), "fixture", "corrected identity"))
+                else:
+                    db.execute("UPDATE ipos SET data=? WHERE id=?",
+                               (json.dumps(ROW | {"source_status": change}), KEY))
+            if change == "alias":
+                events = []
+                assert not ops.refresh_details(db, True, Feed(), clock[0], {canonical}, events=events)
+                assert events[0]["reason"] == "busy"
+            return {"sub_retail": 99}
+
+    assert ops.refresh_details(db, True, Amending(), issue_ids={KEY})[KEY] != "ok"
+    assert not db.execute("SELECT * FROM live_subscriptions").fetchall()
+    with db:
+        reconcile_expectations(db, clock[0])
+        counts = db.execute("SELECT COUNT(*) FROM expectation_supersessions").fetchone()
+        reconcile_expectations(db, clock[0])
+        assert db.execute("SELECT COUNT(*) FROM expectation_supersessions").fetchone() == counts
+    if change == "alias":
+        assert ops.refresh_details(db, True, Feed(), clock[0], {KEY}) == {canonical: "ok"}
+    else:
+        assert not ops.refresh_details(db, True, Feed(), clock[0], {KEY})
+
+
+@pytest.mark.parametrize("failure", ["denied", "redirect_robots"])
+def test_managed_denial_has_no_fallback_and_keeps_prior_values(db, monkeypatch, failure):
+    from ipo_intel import config
+    from ipo_intel.fetchers.http import ObservationSession
+
+    monkeypatch.setattr(config, "MIN_REQUEST_DELAY_S", 0)
+    assert ops.refresh_details(db, True, Feed(), AT) == {KEY: "ok"}
+    now = AT + timedelta(minutes=30)
+    monkeypatch.setattr(calendar, "now", lambda: now)
+    http = ObservationSession(db)
+    calls = []
+
+    class Response:
+        encoding = "UTF-8"
+
+        def __init__(self, code, text="", headers=None):
+            self.status_code, self.text, self.headers = code, text, headers or {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def iter_content(self, size):
+            yield self.text.encode()
+
+    def get(url, **kwargs):
+        calls.append(url)
+        if url.endswith("/robots.txt"):
+            return Response(200, "User-agent: *\nDisallow: /restricted/")
+        assert url == ROW["detail_url"]
+        if failure == "redirect_robots":
+            return Response(302, headers={"Location": "/restricted/"})
+        return Response(403)
+
+    http.s.get = get
+    events = []
+    ops.refresh_details(db, True, ChittorgarhFetcher(http), events=events)
+    assert events[0]["result"] == "terminal"
+    assert observation_summary(events)["exit_code"] == 1
+    assert calls == ["https://www.chittorgarh.com/robots.txt", ROW["detail_url"]]
+    assert ops.live_subscription_fields(db, KEY, now)["sub_retail"]["observed_at"] == ops.stamp(AT)
+    assert not ops.refresh_details(db, True, ChittorgarhFetcher(http), now + timedelta(minutes=6))
+    assert len(calls) == 2
+
+
+def test_same_clock_overlapping_force_observes_committed_winner(db, monkeypatch):
+    from contextlib import contextmanager
+
+    clock = AT + timedelta(minutes=6)
+    normal_transaction = ops.write_transaction
+    interleaved = False
+    calls = []
+
+    class Calendar(Feed):
+        def fetch_active_ipo_schedule(self):
+            calls.append(clock)
+            return [ROW]
+
+    @contextmanager
+    def interleave_before_lock(connection):
+        nonlocal interleaved
+        if not interleaved:
+            interleaved = True
+            assert ops.refresh_calendar(db, True, Calendar(), clock)["state"] == "live"
+        with normal_transaction(connection):
+            yield
+
+    monkeypatch.setattr(ops, "write_transaction", interleave_before_lock)
+    result = ops.refresh_calendar(db, True, Calendar(), clock)
+    assert result["deferred"] == "already_completed"
+    assert calls == [clock]
+
+
+def test_host_restriction_shared_without_blocking_other_host(db, monkeypatch):
+    from ipo_intel import config
+    from ipo_intel.collection_control import Reservation, write_transaction
+    from ipo_intel.fetchers.http import ObservationSession
+
+    monkeypatch.setattr(config, "MIN_REQUEST_DELAY_S", 0)
+    other = Store(db.execute("PRAGMA database_list").fetchone()[2]).con
+    calls = []
+
+    class Response:
+        encoding = "UTF-8"
+
+        def __init__(self, status):
+            self.status_code = status
+            self.headers = {"Retry-After": "600"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def iter_content(self, size):
+            yield b"{}"
+
+    def get(url, **kwargs):
+        calls.append(url)
+        return Response(429 if url == ROW["detail_url"] else 200)
+
+    def run(connection, job, source):
+        with write_transaction(connection):
+            claim = Reservation(connection, job, "", AT, AT)
+        http = ObservationSession(connection)
+        http.allowed = lambda *_: True
+        http.s.get = get
+        http.start(claim, lambda: AT, None)
+        return http.get(source)
+
+    other_host = "https://webnodejs.chittorgarh.com/test"
+    try:
+        with pytest.raises(ObservationFetchError, match="rate_limited"):
+            run(db, "subscriptions", ROW["detail_url"])
+        with pytest.raises(ObservationFetchError, match="source_cooldown"):
+            run(other, "financials", ROW["detail_url"])
+        assert run(other, "calendar", other_host) == "{}"
+    finally:
+        other.close()
+    assert calls == [ROW["detail_url"], other_host]
+
+
+def test_real_cli_empty_calendar_is_success(db, monkeypatch, capsys):
+    from ipo_intel import observation_jobs
+
+    class Empty(Feed):
+        def fetch_active_ipo_schedule(self):
+            return []
+
+    at = AT + timedelta(days=1)
+    monkeypatch.setattr(observation_jobs, "ChittorgarhFetcher", Empty)
+    monkeypatch.setattr(calendar, "now", lambda: at)
+    assert cli.main(["observe"]) == 0
+    captured = capsys.readouterr()
+    assert not captured.err
+    report = json.loads(captured.out)
+    assert report["summary"]["jobs"][0]["result"] == "empty"
+    assert report["summary"]["failures"] == 0
+    assert not report["results"]["calendar"]["items"]
+
+
+def test_legacy_diagnostic_secret_hidden_from_ui_and_export(db, monkeypatch, capsys, tmp_path):
+    from streamlit.testing.v1 import AppTest
+
+    from ipo_intel import config
+
+    marker = "SYNTHETIC_PRIVATE_TOKEN"
+    at = AT + timedelta(seconds=1)
+    monkeypatch.setattr(calendar, "now", lambda: at)
+    with db:
+        ops.log(db, "calendar", at, "fixture", f"/private/{marker}?token={marker}", False)
+    app = AppTest.from_file(str(Path(ops.__file__).with_name("app.py")), default_timeout=15).run()
+    assert not app.exception
+    assert any("Last fetched" in item.value for item in app.caption)
+    assert marker not in str(app)
+    assert cli.main(["observation-quality"]) == 0
+    captured = capsys.readouterr()
+    assert marker not in captured.out + captured.err
+    export = tmp_path / "evidence.json"
+    assert cli.main(["export-observation-evidence", str(export)]) == 0
+    assert marker not in export.read_text()
+    assert not any(config.RAW_DIR.glob("**/*"))
+    assert marker in db.execute("SELECT message FROM refresh_log WHERE success=0").fetchone()[0]
+
+
+def test_zero_request_inline_cache_reports_real_provenance(db, monkeypatch):
+    from ipo_intel import config
+    from ipo_intel.fetchers.http import ObservationSession
+    from ipo_intel.observation_jobs import daily_source_quality
+
+    html = """<table><tr><th>Category</th><th>Subscription (Times)</th></tr>
+    <tr><td>Retail</td><td>0</td></tr></table>
+    <table><tr><th>Particulars</th><th>31 Mar 2026</th></tr>
+    <tr><td>Total Income</td><td>20</td></tr><tr><td>Profit After Tax</td><td>5</td></tr>
+    <tr><td>Net Worth</td><td>20</td></tr></table>"""
+
+    class Response:
+        status_code = 200
+        headers = {}
+        encoding = "UTF-8"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def iter_content(self, size):
+            yield html.encode()
+
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append(url)
+        return Response()
+
+    monkeypatch.setattr(calendar, "now", lambda: AT)
+    monkeypatch.setattr(config, "MIN_REQUEST_DELAY_S", 0)
+    http = ObservationSession(db)
+    http.allowed = lambda *_: True
+    http.s.get = get
+    report = observe_once(db, fetcher=ChittorgarhFetcher(http))
+    assert calls == [ROW["detail_url"]]
+    assert [event["requests"] for event in report["summary"]["jobs"]] == [1, 0]
+    source = next(item for item in daily_source_quality(db, at=AT)["sources"] if item["job"] == "subscriptions")
+    assert source["last_success"] == ops.stamp(AT)
+    assert source["last_requests"] == 0
+    assert source["fields_received"] == ["sub_retail"]
+    assert source["result"] == "partial"
+    assert source["attempts"] == 1
+
+
+def test_unreadable_supplied_multiple_is_not_a_sparse_success(db):
+    class Http:
+        def get(self, *args, **kwargs):
+            return """<table><tr><th>Category</th><th>Subscription (Times)</th></tr>
+                      <tr><td>Retail</td><td>Error code 123</td></tr></table>"""
+
+    events = []
+    ops.refresh_details(db, True, ChittorgarhFetcher(Http()), AT, events=events)
+    assert events[0]["result"] == "terminal"
+    assert not db.execute("SELECT COUNT(*) FROM detail_receipts").fetchone()[0]
+
+
+@pytest.mark.parametrize(("before", "expected"), [(-1, False), (0, True), (30, True), (60, False)])
+def test_verified_open_and_close_have_matching_plan_and_dispatch(db, before, expected):
+    from ipo_intel.collection_evidence import import_evidence
+
+    closes = AT + timedelta(minutes=60)
+    imported = AT - timedelta(minutes=60)
+    import_evidence(db, dict(schema_version=1, schedules=[
+        dict(issue_id=KEY, source="exchange", revision="timed", published_at=imported.isoformat(),
+             observed_at=imported.isoformat(), listing_date=ROW["listing_date"], bid_open=AT.isoformat(),
+             session_opens=[AT.isoformat()], session_closes=[closes.isoformat()])
+    ]), imported)
+    now = AT + timedelta(minutes=before)
+    planned = [row for row in plan_jobs(db, now) if row["job"] == "subscriptions"]
+    assert any(row["status"] == "due" for row in planned) == expected
+    assert bool(ops.refresh_details(db, True, Feed(), now)) == expected
+
+
+def test_raw_weekend_and_financial_midnight_replan(db):
+    monday = AT + timedelta(days=4)
+    with db:
+        db.execute("UPDATE ipos SET data=? WHERE id=?",
+                   (json.dumps(ROW | {"closing_date": monday.date().isoformat()}), KEY))
+    saturday = AT + timedelta(days=2)
+    assert subscription_status(db, saturday) == "skipped"
+    assert not ops.refresh_details(db, True, Feed(), saturday)
+    assert subscription_status(db, monday) == "due"
+
+    class Incomplete(Feed):
+        def fetch(self, *args):
+            return {"latest_net_worth_cr": 10}
+
+    midnight = AT.replace(hour=18, minute=30)
+    assert ops.refresh_details(db, fetcher=Incomplete(), instant=midnight - timedelta(seconds=1)) == {KEY: "ok"}
+    assert next(job for job in plan_jobs(db, midnight) if job["job"] == "financials")["status"] == "due"
+    assert ops.refresh_details(db, fetcher=Incomplete(), instant=midnight) == {KEY: "ok"}

@@ -852,14 +852,14 @@ def collection_state(db, job, key, at, window, intervals, source, *, force=False
     return "due", "Refresh window open", None
 
 
-def overlapping_completion(db, decision, requested_at):
+def overlapping_completion(db, decision, requested_at, last_log_id):
     """A refresh begun during another attempt does not force a second retrieval."""
     return db.execute("""SELECT 1 FROM refresh_attempt_context AS attempt
                          JOIN refresh_log AS log ON log.id=attempt.log_id
                          WHERE log.job=? AND log.issue_id=? AND log.success=1
-                           AND window_start=? AND context=? AND ingested_at>? LIMIT 1""",
+                           AND window_start=? AND context=? AND (ingested_at>? OR log.id>?) LIMIT 1""",
                       (decision.job, decision.key, stamp(decision.window), decision.context,
-                       stamp(requested_at))).fetchone() is not None
+                       stamp(requested_at), last_log_id)).fetchone() is not None
 
 
 def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None):
@@ -867,6 +867,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
     instant = instant or calendar.now()
     due = calendar_refresh_deadline(instant)
     requested = instant
+    last_log_id = db.execute("SELECT COALESCE(MAX(id),0) FROM refresh_log").fetchone()[0] if force else None
     claim = None
     deferred = None
     enabled = config.scrapers_enabled()
@@ -888,7 +889,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                 due = calendar_refresh_deadline(instant)
             last, state, error = status()
             decision = collection_decision(db, instant, force=force)
-            if force and overlapping_completion(db, decision, requested):
+            if force and overlapping_completion(db, decision, requested, last_log_id):
                 deferred = "already_completed"
             elif decision.state == "due" or decision.reason.startswith("Collection reservation:"):
                 claim = Reservation(db, "calendar", "", due, instant, force=force, events=events,
@@ -1315,6 +1316,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
     visited = set()
     for candidate in sorted(keys):
         requested = instant or calendar.now()
+        last_log_id = db.execute("SELECT COALESCE(MAX(id),0) FROM refresh_log").fetchone()[0] if force else None
         with write_transaction(db):
             at = instant or calendar.now()
             key = canonical_issue(db, candidate, at)
@@ -1325,7 +1327,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             if not item or item["issue_id"] != key:
                 continue
             decision = collection_decision(db, at, item=item, job=job, force=force)
-            if decision is None or (force and overlapping_completion(db, decision, requested)):
+            if decision is None or (force and overlapping_completion(db, decision, requested, last_log_id)):
                 continue
             since, allowed, url = decision.window, decision.intervals, decision.source
             if decision.state != "due" and not decision.reason.startswith("Collection reservation:"):

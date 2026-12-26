@@ -219,3 +219,7 @@ Test commit `c95fbc0`. The focused stored-forecast fixture passed. It verifies c
 ### S9 · SQLite upgrade and restore
 
 Implementation `604e45a`. Twenty-three migration/restore tests passed, including competing processes on the six checked-in historical SQL schemas and rollback of deliberately interrupted DDL. Upgrades now commit schema and history changes together. Separate disposable WAL copies generated and restored with archived code at `203afe6` and `eb8f7e2` both retained the exact IPO row and passed integrity checks. Current code opened the candidate copies successfully. No live database used. Next is S10.
+
+### S10 · Bidding-day rehearsal
+
+Test commit `817182c`. The ordinary-day and year-boundary CLI rehearsals passed. The ordinary simulation covered 10h10m in 4.134s, with 114 completed invocations (111 exit 0, two exit 2, one exit 1), 50 HTTP calls plus two by the crashed worker, cross-slot cooldown to 11:01, and recovery five minutes after the in-transaction worker exit. The second IPO progressed while that lease was active. Main/WAL sizes were 380,928/8,272 bytes initially and 380,928/1,610,952 at the final checkpoint, with page count 93 → 99. Earlier successful values survived outages. A missed close remained unavailable. The year-boundary simulation made 17 requests in ten checks. Both runs were offline. Proceed to S11 acceptance audit.

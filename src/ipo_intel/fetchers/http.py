@@ -143,7 +143,7 @@ class ObservationSession(PoliteSession):
     def _response(self, url, *, redirect_check=True):
         from datetime import timedelta
         from email.utils import parsedate_to_datetime
-        from ..collection_control import utc, write_transaction
+        from ..collection_control import provider_retry_at, utc, write_transaction
         from ..checkpoints import instant
         from urllib.parse import urljoin
 
@@ -185,6 +185,12 @@ class ObservationSession(PoliteSession):
             self.claim.verify(at)
             if check_scope := getattr(self.claim, "check_scope", None):
                 check_scope(at)
+            self.blocked_until = provider_retry_at(self.db, url, self.clock())
+            if self.blocked_until:
+                raise ObservationFetchError("source_cooldown", retryable=True)
+            budget = self.remaining()
+            if not config.scrapers_enabled():
+                raise ObservationFetchError("live_collection_disabled")
             self.requests += 1
             try:
                 with self.s.get(url, timeout=(min(5, budget), min(25, budget)),
@@ -206,7 +212,7 @@ class ObservationSession(PoliteSession):
                             if until.utcoffset() is None or until <= now:
                                 raise ValueError
                         except (ValueError, TypeError, OverflowError):
-                            until = now + timedelta(minutes=5)
+                            until = now + timedelta(minutes=5 * min(self.claim.attempt, 2))
                         with write_transaction(self.db):
                             self.db.execute("""UPDATE collection_source_limits
                                 SET blocked_until=MAX(COALESCE(blocked_until, ''), ?) WHERE host=?""",

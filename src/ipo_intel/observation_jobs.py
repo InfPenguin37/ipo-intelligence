@@ -523,6 +523,9 @@ def daily_source_quality(db, start=None, end=None, *, at):
                 row["last_success"] = raw
                 if fields and (received := json.loads(fields)) is not None:
                     row["fields_received"] = received
+                    required = set(SUB_COLS) if job == "subscriptions" else CORE_FINANCIALS
+                    if job in {"subscriptions", "financials"}:
+                        row["fields_omitted"] = sorted(required.difference(received))
                     managed_fields[(job, row["issue_id"], source)] = (instant(raw), set(received))
         else:
             row["failures"] += 1
