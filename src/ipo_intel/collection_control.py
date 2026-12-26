@@ -1,6 +1,7 @@
 """SQLite coordination for collectors sharing one local store."""
 from contextlib import contextmanager
 from datetime import timedelta
+import re
 from uuid import uuid4
 from time import monotonic
 from urllib.parse import urlsplit
@@ -82,6 +83,19 @@ def diagnostic_code(message):
                             and message[5:].isdigit()):
         return message
     return "source_error"
+
+
+def diagnostic_source(value):
+    if not value:
+        return None
+    if "://" in value:
+        from .calendar import detail_url
+        try:
+            parts = urlsplit(value)
+            return detail_url(value) or parts.hostname or "source"
+        except ValueError:
+            return "source"
+    return value if re.fullmatch(r"[\w .-]{1,80}", value) else "source"
 
 
 @contextmanager

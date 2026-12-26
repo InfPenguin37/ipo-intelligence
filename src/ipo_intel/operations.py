@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import calendar, config
 from .calendar import IST
-from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA, diagnostic_code, reservation_status, write_transaction
+from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA, diagnostic_code, diagnostic_source, reservation_status, write_transaction
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
 from .fetchers.http import ObservationFetchError, ObservationSession, PoliteSession
@@ -868,8 +868,11 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                 warning = "calendar_component_incomplete"
             with write_transaction(db):
                 finished = instant if fixed_time else calendar.now()
-                claim.finish(finished, "partial" if warning else "complete",
-                             due + timedelta(days=1))
+                state = ("terminal" if warning and not getattr(fetcher, "calendar_retryable", True)
+                         else "partial" if warning else "complete")
+                claim.finish(finished, state, due + timedelta(days=1))
+                if warning:
+                    claim.event["result"] = "partial"
                 if calendar_refresh_deadline(instant) != due:
                     raise ClaimLost
                 claim.event["components"] = [
@@ -949,9 +952,9 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
         instant = calendar.now()
     successful = next(((when, source) for when, success, _, source in
                        reversed(dated_attempts(db, "calendar", "", instant)) if success), None)
-    return {"state": state, "error": diagnostic_code(error), "source": last[1] if last else None,
+    return {"state": state, "error": diagnostic_code(error), "source": diagnostic_source(last[1]) if last else None,
             "last_fetched_at": successful[0] if successful else None,
-            "last_fetched_source": successful[1] if successful else None,
+            "last_fetched_source": diagnostic_source(successful[1]) if successful else None,
             "provisional": provisional_issues(db, instant),
             "as_of": last[0] if last else None, "items": calendar.active(issues(db, instant), instant)}
 

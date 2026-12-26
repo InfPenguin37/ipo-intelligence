@@ -166,3 +166,7 @@ Two independent processes opened and initialized the same disposable WAL backup 
 ### E1 · Integrated calendar and bidding recovery
 
 The year-boundary CLI timeline used the real runner, parsers and managed HTTP adapter with a fake transport. Ten scheduled checks sent 17 physical requests in 0.235 seconds, with zero additional SQLite pages in that run. It covered two offers, partial calendar with 429, after-cooldown recovery, one issue timing out, retry, no-op, disabled then enabled, and offline through close. No subscription history or predictions were fabricated. Crash and competing-worker cases are separate tests. The integrated fixture does not yet combine all E1 fault modes, so R33 stays open. Next is E2.
+
+### E2 · Targeted follow-up checks
+
+Added explicit subprocess exits immediately after claim and fetch, plus the existing in-transaction and after-commit exits. Added return-success and return-error races against a completed replacement, a provider pause across a half-hour boundary, direct disabled CLI transport traps and a failed error-log transaction with recovery. Calendar ancillary failures now preserve the first scope for 429, 403, timeout and invalid JSON, and permanent failures skip automatic retries. Stored source labels are sanitized on operational output. Full suite rerun follows this commit.

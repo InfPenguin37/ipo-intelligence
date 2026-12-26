@@ -488,6 +488,7 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
 
 def daily_source_quality(db, start=None, end=None, *, at):
     """Describe retrievals that actually happened within the selected dates."""
+    from .collection_control import diagnostic_code, diagnostic_source
     def included(raw):
         when = instant(raw)
         if not when or when > at:
@@ -498,7 +499,7 @@ def daily_source_quality(db, start=None, end=None, *, at):
     groups = {}
     def bucket(job, key, source):
         group = (job, canonical_issue(db, key, at), source)
-        return groups.setdefault(group, dict(job=job, issue_id=group[1], source=source,
+        return groups.setdefault(group, dict(job=job, issue_id=group[1], source=diagnostic_source(source),
                                              last_attempt=None, last_success=None, attempts=0,
                                              failures=0, last_error=None, fields_received=[]))
 
@@ -513,7 +514,6 @@ def daily_source_quality(db, start=None, end=None, *, at):
             row["last_success"] = raw
         else:
             row["failures"] += 1
-            from .collection_control import diagnostic_code
             row["last_error"] = diagnostic_code(message)
 
     # JSON can store one receipt per field for a single observation.
@@ -544,7 +544,8 @@ def daily_source_quality(db, start=None, end=None, *, at):
             row["result"] = "partial" if row["fields_omitted"] else "success"
         fields_now = (live_subscription_fields(db, row["issue_id"], at) if job == "subscriptions"
                       else financial_fields(db, row["issue_id"], at))
-        row["carried_fields"] = {field: info for field, info in fields_now.items()
+        row["carried_fields"] = {field: dict(info, source=diagnostic_source(info["source"]))
+                                 for field, info in fields_now.items()
                                  if info["observed_at"] < raw and field not in values}
     return dict(sources=[groups[key] for key in sorted(groups)])
 

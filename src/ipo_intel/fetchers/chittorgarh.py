@@ -449,6 +449,7 @@ class ChittorgarhFetcher(Fetcher):
         self.calendar_sources = []
         self.calendar_source = "Chittorgarh JSON"
         self.calendar_warning = None
+        self.calendar_retryable = True
         years = [today.year]
         if today.month in (1, 12):
             years.append(today.year + (1 if today.month == 12 else -1))
@@ -460,6 +461,7 @@ class ChittorgarhFetcher(Fetcher):
                 rows = parse_feed(self.http.get(url, as_json=True))
             except FetchError as error:
                 self.calendar_sources.append((str(year), now(), "failed", str(error), []))
+                self.calendar_retryable &= getattr(error, "retryable", True)
                 if isinstance(error, ObservationFetchError) and str(error) in {
                     "rate_limited", "source_cooldown", "robots_denied", "http_403",
                     "request_budget_expired", "live_collection_disabled",

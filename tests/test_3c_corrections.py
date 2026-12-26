@@ -40,14 +40,17 @@ def test_p1_challenge_is_failed_subscription(db):
     assert not db.execute("SELECT id FROM detail_receipts").fetchall()
 
 
-def test_p2_ancillary_rate_limit_preserves_first_scope(db, monkeypatch):
+@pytest.mark.parametrize(("reason", "retryable"), [
+    ("rate_limited", True), ("http_403", False), ("network_error", True), ("invalid_json", False)
+])
+def test_p2_ancillary_failure_preserves_first_scope(db, monkeypatch, reason, retryable):
     class Http:
         calls = 0
 
         def get(self, *args, **kwargs):
             self.calls += 1
             if self.calls == 2:
-                raise ObservationFetchError("rate_limited", retryable=True)
+                raise ObservationFetchError(reason, retryable=retryable)
             return {"reportTableData": [{"~IPO": "New offer", "Opening Date": "24 Dec 2026",
                                           "Closing Date": "28 Dec 2026"}]}
 
@@ -58,6 +61,8 @@ def test_p2_ancillary_rate_limit_preserves_first_scope(db, monkeypatch):
     assert result["state"] == "partial"
     assert {row["name"] for row in result["items"]} == {"Example", "New offer"}
     assert observation_summary(events)["exit_code"] == 2
+    assert [part["reason"] for part in events[0]["components"]] == [None, reason]
+    assert events[0]["next_retry"] is not None if retryable else events[0]["next_retry"] is None
 
 
 class Feed:
@@ -401,3 +406,87 @@ def test_year_boundary_cli_recovery_timeline(db, monkeypatch, capsys):
     assert db.execute("SELECT COUNT(*) FROM predictions").fetchone() == (0,)
     pages = db.execute("PRAGMA page_count").fetchone()[0] - page_count
     print(f"10 scheduled checks, {len(calls)} HTTP calls, {pages} extra pages, {time.monotonic()-elapsed:.3f}s")
+
+
+def test_cli_failure_log_error_preserves_earlier_commit(db, monkeypatch, capsys):
+    from ipo_intel import observation_jobs
+
+    class Source(Feed):
+        def fetch_financials(self, *args):
+            return dict.fromkeys(ops.CORE_FINANCIALS, 4)
+
+        def fetch_subscriptions(self, *args):
+            raise ObservationFetchError("http_503", retryable=True)
+
+    db.execute("""CREATE TRIGGER interrupt_failure BEFORE INSERT ON refresh_log
+                  WHEN NEW.success=0 BEGIN SELECT RAISE(ABORT, 'synthetic log failure'); END""")
+    monkeypatch.setattr(observation_jobs, "ChittorgarhFetcher", Source)
+    clock = [AT]
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    assert cli.main(["observe"]) == 1
+    assert json.loads(capsys.readouterr().out)["summary"]["reason"] == "observation_run_failed"
+    assert db.execute("SELECT job FROM detail_receipts").fetchall() == [("financials",)]
+    assert db.execute("SELECT state FROM collection_jobs WHERE job='subscriptions'").fetchone() == ("running",)
+    db.execute("DROP TRIGGER interrupt_failure")
+    monkeypatch.setattr(Source, "fetch_subscriptions", Feed.fetch)
+    clock[0] += timedelta(minutes=3)
+    assert cli.main(["observe"]) == 0
+    assert db.execute("SELECT job FROM detail_receipts ORDER BY id").fetchall() == [
+        ("financials",), ("subscriptions",)
+    ]
+
+
+@pytest.mark.parametrize(("args", "expected"), [
+    (["probe", "https://www.chittorgarh.com/", "--ignore-robots"], 1),
+    (["refresh-calendar", "--force"], 0),
+    (["refresh-subscriptions"], 1),
+    (["collect-history"], 2),
+    (["observe", "--scheduled"], 0),
+    (["observe", "--dry-run"], 0),
+    (["observe"], 0),
+    (["run", "Example", "--json"], 0),
+])
+def test_disabled_cli_makes_no_http_request(db, monkeypatch, capsys, args, expected):
+    import requests
+    from ipo_intel import config
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")
+    monkeypatch.setenv("IPO_ENABLE_AUTOMATION", "1")
+    monkeypatch.setattr(calendar, "now", lambda: AT)
+    monkeypatch.setattr(requests.Session, "request", lambda *args, **kwargs: pytest.fail("Live transport"))
+    assert cli.main(args) == expected
+    capsys.readouterr()
+    assert not list(config.RAW_DIR.iterdir())
+
+
+@pytest.mark.parametrize("returns_error", [False, True])
+def test_expired_worker_cannot_affect_replacement(db, monkeypatch, returns_error):
+    path = db.execute("PRAGMA database_list").fetchone()[2]
+    other = Store(path).con
+    clock = [AT]
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+
+    class Superseded:
+        def fetch(self, *args):
+            clock[0] += timedelta(seconds=125)
+            assert ops.refresh_details(other, True, Feed(), clock[0]) == {KEY: "ok"}
+            if returns_error:
+                raise ObservationFetchError("http_503", retryable=True)
+            return {"sub_retail": 99}
+
+    events = []
+    ops.refresh_details(db, True, Superseded(), events=events)
+    assert observation_summary(events)["exit_code"] == 1
+    assert db.execute("SELECT success FROM refresh_log WHERE job='subscriptions'").fetchall() == [(1,)]
+    assert db.execute("SELECT state,attempts FROM collection_jobs").fetchone() == ("complete", 2)
+    assert ops.live_subscription_fields(db, KEY, clock[0])["sub_retail"]["value"] == 0
+    other.close()
+
+
+def test_provider_pause_applies_across_windows(db):
+    with db:
+        db.execute("INSERT INTO collection_source_limits VALUES (?,?,?)",
+                   ("www.chittorgarh.com", ops.stamp(AT), ops.stamp(AT + timedelta(minutes=35))))
+    assert subscription_status(db, AT + timedelta(minutes=30)) == "skipped"
+    assert ops.refresh_details(db, True, Feed(), AT + timedelta(minutes=30)) == {}
+    assert subscription_status(db, AT + timedelta(minutes=35)) == "due"

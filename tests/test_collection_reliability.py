@@ -132,8 +132,9 @@ def test_dry_run_with_missing_store(monkeypatch, capsys):
     assert not config.DATA.exists()
 
 
-@pytest.mark.parametrize("committed", [False, True])
+@pytest.mark.parametrize("committed", [False, True, "claim", "fetch"])
 def test_worker_process_exits_before_or_after_commit(tmp_path, committed):
+    import os
     import subprocess
     import sys
 
@@ -151,6 +152,13 @@ db = Store(sys.argv[1]).con
 at = datetime.fromisoformat(sys.argv[2])
 with write_transaction(db):
     claim = Reservation(db, 'calendar', '', operations.calendar_refresh_deadline(at), at)
+if sys.argv[3] == 'claim':
+    os._exit(33)
+def fake_fetch():
+    return []
+fake_fetch()
+if sys.argv[3] == 'fetch':
+    os._exit(33)
 with write_transaction(db):
     claim.finish(at, 'complete')
     operations.log(db, 'calendar', at, 'fixture')
@@ -159,7 +167,7 @@ with write_transaction(db):
 os._exit(33)
 """
     completed = subprocess.run([sys.executable, "-c", child, str(path), AT.isoformat(), str(committed)],
-                               timeout=15, check=False)
+                               timeout=15, check=False, env=dict(os.environ, IPO_HOME=str(tmp_path / "worker")))
     assert completed.returncode == 33
 
     db = Store(path).con
@@ -170,8 +178,10 @@ os._exit(33)
             calls.append(1)
             return []
 
+    operations.refresh_calendar(db, fetcher=Feed(), instant=AT + timedelta(minutes=1))
+    assert calls == []
     operations.refresh_calendar(db, fetcher=Feed(), instant=AT + timedelta(minutes=3))
-    assert len(calls) == int(not committed)
+    assert len(calls) == int(committed is not True)
     assert db.execute("SELECT COUNT(*) FROM refresh_log").fetchone() == (1,)
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     db.close()
