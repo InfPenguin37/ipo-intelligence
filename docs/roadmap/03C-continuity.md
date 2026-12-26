@@ -211,3 +211,7 @@ Implementation `c715531`. P15 reproduced before the fix and passed afterward. Th
 ### S7 · Outbound live switch
 
 Implementation `f14f013`. P14 reproduced in the ordinary client's automatic redirect handling; the CLI/transport/switch selection now passes 13 cases. Redirects and ordinary retries check the switch before each dispatch and managed requests keep their separate attempt budget. The disabled watch and actual Streamlit shell exercise uses a lowest-layer trap and creates no raw files. R29 gains those cases. Continue with the read-only evaluation checks in S8.
+
+### S8 · Historical evaluation snapshot
+
+Test commit `c95fbc0`. The focused stored-forecast fixture passed. It verifies cache parity during a WAL commit between input reads, then detects the new final price on the next read. Separate stored forecast and inventory changes invalidate the view. Earlier tests preserve the NSE benchmark, cutoff and view isolation. No model artifact was loaded. R25/R26 gain this evidence. Continue with S9 backup and migration.

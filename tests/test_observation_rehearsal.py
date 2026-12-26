@@ -359,6 +359,8 @@ def test_interrupted_additive_upgrade_preserves_historical_rows(tmp_path):
     with pytest.raises(sqlite3.DatabaseError, match="not authorized"):
         upgrade._initialize()
     assert connection.execute("SELECT * FROM ipos").fetchall() == before
+    assert not connection.in_transaction
+    assert not connection.execute("SELECT 1 FROM sqlite_master WHERE name='refresh_attempt_context'").fetchone()
     connection.close()
     with Store(path).con as retried:
         assert retried.execute("SELECT * FROM ipos").fetchall() == before

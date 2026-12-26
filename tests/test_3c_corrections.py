@@ -255,7 +255,8 @@ def test_http_switch_checked_after_robots(monkeypatch):
         http.get("https://www.chittorgarh.com/")
 
 
-def test_concurrent_upgrade_of_wal_backup(tmp_path):
+@pytest.mark.parametrize("revision", ["4bf30b2", "6d2f6cd", "8d30ecb", "d9dece9", "e62e49d", "ee2c24e"])
+def test_concurrent_upgrade_of_wal_backup(tmp_path, revision):
     import os
     import sqlite3
     import subprocess
@@ -266,7 +267,7 @@ def test_concurrent_upgrade_of_wal_backup(tmp_path):
     migrated = tmp_path / "migrated.db"
     with sqlite3.connect(original) as source:
         source.execute("PRAGMA journal_mode=WAL")
-        schema = Path(__file__).with_name("fixtures") / "observation_schemas" / "4bf30b2.sql"
+        schema = Path(__file__).with_name("fixtures") / "observation_schemas" / f"{revision}.sql"
         source.executescript(schema.read_text())
         source.execute("INSERT INTO ipos VALUES (?,?,?,1)", (KEY, json.dumps(ROW), ops.stamp(AT)))
         source.commit()

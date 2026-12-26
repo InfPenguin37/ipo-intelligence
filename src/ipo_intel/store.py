@@ -81,13 +81,16 @@ class Store:
         self.path = Path(path) if path else config.DB_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.con = sqlite3.connect(self.path)
-        self._initialize()
+        try:
+            self._initialize()
+        except Exception:
+            self.con.close()
+            raise
 
     def _initialize(self):
         self.con.execute("PRAGMA foreign_keys=ON")
-        self.con.executescript(_SCHEMA + OPERATIONS_SCHEMA)
         with self.con:
-            self.con.execute("BEGIN IMMEDIATE")
+            self.con.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA + OPERATIONS_SCHEMA)
             self._migrate_history_schema()
 
     @classmethod
