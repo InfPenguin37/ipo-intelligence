@@ -82,3 +82,7 @@ These entries describe the review before S0–S11.
 ### F0 · Baseline and reproductions · R01, R02 and seven reopened rows
 
 Plan commit `0d82b85`. Conda pytest passed 449 tests in 42.53 seconds before the new probes. `pytest -q --tb=short tests/test_3c_reliability_closure.py` then failed all four probes at the expected assertions or unsupported-codec exception. Next run the same file with `-k p16` after F1.
+
+### F1 · Decode managed responses · R14/R19/R20
+
+`pytest -q --tb=short tests/test_3c_reliability_closure.py -k 'p16 or decoding or robots'` passed ten cases. Unsupported metadata, non-text codecs and invalid bytes are terminal. Supported explicit encodings and UTF BOMs decode successfully. Real CLI emits terminal job JSON. Mixed independent work is exercised in F5. Next protect claims with the P17 matrix.

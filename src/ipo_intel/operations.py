@@ -1403,9 +1403,10 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             finished = instant or calendar.now()
             try:
                 with write_transaction(db):
-                    claim.finish(finished, "retry" if isinstance(exc, FetchError) and getattr(exc, "retryable", True) else "terminal", deadline, reason="source_or_receipt_failure")
                     message = (diagnostic_code(str(exc)) if isinstance(exc, FetchError)
                                else "invalid_detail_or_obsolete_receipt")
+                    retryable = isinstance(exc, FetchError) and getattr(exc, "retryable", True)
+                    claim.finish(finished, "retry" if retryable else "terminal", deadline, reason=message)
                     log(db, job, finished, url, message, False, key, claim=claim)
                 results[key] = message
             except ClaimLost:

@@ -1,6 +1,7 @@
 """A polite HTTP client: honours robots.txt, rate-limits, retries, and keeps raw responses for debugging."""
 from __future__ import annotations
 
+import codecs
 import hashlib
 import time
 from urllib.parse import urljoin, urlparse
@@ -118,6 +119,24 @@ class ObservationFetchError(FetchError):
         self.retryable = retryable
 
 
+def decode_response(body: bytes, encoding: str | None) -> str:
+    """Reject unreadable managed responses before passing them to parsers."""
+    if encoding is None:
+        encoding = "utf-8"
+        for marker, name in (
+            (codecs.BOM_UTF8, "utf-8-sig"),
+            (codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"),
+            (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"),
+        ):
+            if body.startswith(marker):
+                encoding = name
+                break
+    try:
+        return body.decode(encoding)
+    except (LookupError, UnicodeError, TypeError, ValueError):
+        raise ObservationFetchError("invalid_response_encoding") from None
+
+
 class ObservationSession(PoliteSession):
     """Managed HTTP for the local observation jobs."""
     def __init__(self, db):
@@ -231,7 +250,7 @@ class ObservationSession(PoliteSession):
                         chunks.append(chunk)
                     self.remaining()
                     self.received_at = self.clock()
-                    return b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
+                    return decode_response(b"".join(chunks), response.encoding)
             except requests.RequestException as exc:
                 raise ObservationFetchError("network_error", retryable=True) from exc
         raise ObservationFetchError("redirect_limit")

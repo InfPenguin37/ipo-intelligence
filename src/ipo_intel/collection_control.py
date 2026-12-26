@@ -84,6 +84,7 @@ def diagnostic_code(message):
     known = {
         "attempt_timed_out", "calendar_component_incomplete", "invalid_calendar_response",
         "invalid_detail_or_obsolete_receipt", "invalid_subscription_structure", "invalid_financial_structure", "invalid_json",
+        "invalid_response_encoding",
         "live_collection_disabled", "network_error", "rate_limited", "request_budget_expired",
         "robots_denied", "source_cooldown", "unsupported_destination", "response_too_large",
         "redirect_limit", "cross_host_redirect",

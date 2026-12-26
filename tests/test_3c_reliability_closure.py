@@ -91,3 +91,46 @@ def test_p19_historical_quality_excludes_later_carried_fields(db):
     report = daily_source_quality(db, start=AT.date(), end=AT.date(), at=AT + timedelta(days=2))
     source = next(row for row in report["sources"] if row["source"] == "A")
     assert "sub_retail" not in source["carried_fields"]
+
+
+@pytest.mark.parametrize(("body", "encoding", "expected"), [
+    ("IPO ₹".encode(), None, "IPO ₹"),
+    ("IPO ₹".encode("utf-16"), None, "IPO ₹"),
+    ("IPO".encode("utf-32"), None, "IPO"),
+    (b"Caf\xe9", "latin-1", "Café"),
+    (b"\xff", "utf-8", None),
+    (b"test", 5, None),
+    (b"test", "base64_codec", None),
+    (b"test", "utf-8\x00", None),
+])
+def test_managed_response_decoding(db, monkeypatch, body, encoding, expected):
+    with write_transaction(db):
+        claim = Reservation(db, "calendar", "", AT, AT)
+    session = ObservationSession(db)
+    session.start(claim, lambda: AT, None)
+    monkeypatch.setattr(requests.Session, "get", lambda self, url, **kw:
+                        response(ROBOTS) if url.endswith("/robots.txt") else response(body, encoding))
+    if expected is None:
+        with pytest.raises(ObservationFetchError, match="^invalid_response_encoding$") as error:
+            session.get(ROW["detail_url"])
+        assert not error.value.retryable
+    else:
+        assert session.get(ROW["detail_url"]) == expected
+    assert session.requests == 2
+
+
+def test_undecodable_robots_blocks_data_dispatch(db, monkeypatch):
+    calls = []
+    with write_transaction(db):
+        claim = Reservation(db, "calendar", "", AT, AT)
+    session = ObservationSession(db)
+    session.start(claim, lambda: AT, None)
+
+    def fetch(self, url, **kwargs):
+        calls.append(url)
+        return response(ROBOTS, "unknown-encoding")
+
+    monkeypatch.setattr(requests.Session, "get", fetch)
+    with pytest.raises(ObservationFetchError, match="invalid_response_encoding"):
+        session.get(ROW["detail_url"])
+    assert len(calls) == 1 and calls[0].endswith("/robots.txt")
