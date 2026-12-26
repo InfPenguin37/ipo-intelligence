@@ -78,3 +78,7 @@ These entries describe the review before S0–S11.
 - R33 · OPEN · E1 · verify · Real CLI at year boundary, 10 checks and 17 requests. Worker exit and overlap exercised separately. Combined crash/contender timeline remains open. Tested at 9679da2.
 - R35 · PASS · Baseline at 8644e05, 352 tests. Corrective verification at 9679da2, 385 tests
 - R36 · PASS · Final local verification and 3C milestone review
+
+### F0 · Baseline and reproductions · R01, R02 and seven reopened rows
+
+Plan commit `0d82b85`. Conda pytest passed 449 tests in 42.53 seconds before the new probes. `pytest -q --tb=short tests/test_3c_reliability_closure.py` then failed all four probes at the expected assertions or unsupported-codec exception. Next run the same file with `-k p16` after F1.

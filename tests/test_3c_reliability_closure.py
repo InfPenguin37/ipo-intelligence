@@ -1,0 +1,93 @@
+"""Regressions for the Phase 3C independent closure review."""
+import json
+from datetime import datetime, timedelta, timezone
+
+import pytest
+import requests
+
+from ipo_intel import calendar, cli, config, operations as ops
+from ipo_intel.collection_control import Reservation, write_transaction
+from ipo_intel.fetchers.chittorgarh import ChittorgarhFetcher
+from ipo_intel.fetchers.http import ObservationFetchError, ObservationSession
+from ipo_intel.observation_jobs import daily_source_quality, plan_jobs
+from ipo_intel.store import Store
+
+AT = datetime(2026, 12, 24, 5, tzinfo=timezone.utc)
+ROW = dict(name="Synthetic IPO", source_id="1", opening_date="2026-12-24",
+           closing_date="2026-12-24", listing_date="2026-12-30",
+           detail_url="https://www.chittorgarh.com/ipo/test/1/")
+KEY = calendar.identity(ROW)
+ROBOTS = b"User-agent: *\nAllow: /"
+
+
+@pytest.fixture
+def db(monkeypatch):
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    monkeypatch.setattr(config, "MIN_REQUEST_DELAY_S", 0)
+    monkeypatch.setattr(calendar, "now", lambda: AT)
+    conn = Store().con
+    with conn:
+        conn.execute("INSERT INTO ipos VALUES (?,?,?,1)", (KEY, json.dumps(ROW), ops.stamp(AT)))
+        ops.log(conn, "calendar", AT, "fixture")
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def response(body, encoding="utf-8", status=200):
+    result = requests.Response()
+    result.encoding = encoding
+    result.status_code = status
+    result._content = body
+    result._content_consumed = True
+    return result
+
+
+def test_p16_real_cli_contains_bad_encoding(db, monkeypatch, capsys):
+    def fetch(self, url, **kwargs):
+        return response(ROBOTS) if url.endswith("/robots.txt") else response(b"bad", "bad-charset-SECRET")
+
+    monkeypatch.setattr(requests.Session, "get", fetch)
+    assert cli.main(["observe"]) == 1
+    captured = capsys.readouterr()
+    assert "SECRET" not in captured.out + captured.err
+    jobs = json.loads(captured.out)["summary"]["jobs"]
+    assert all(job["result"] == "terminal" for job in jobs)
+    assert db.execute("SELECT COUNT(*) FROM collection_jobs WHERE state='running'").fetchone() == (0,)
+
+
+def test_p17_earlier_clock_cannot_replace_owner(db):
+    with write_transaction(db):
+        owner = Reservation(db, "subscriptions", KEY, AT, AT)
+    contender = Store().con
+    try:
+        with write_transaction(contender):
+            next_claim = Reservation(contender, "subscriptions", KEY, AT, AT - timedelta(milliseconds=1))
+        assert next_claim.reason == "busy"
+        assert db.execute("SELECT token,attempts FROM collection_jobs").fetchone() == (owner.token, 1)
+    finally:
+        contender.close()
+
+
+def test_p18_terminal_primary_survives_unreadable_fallback(db):
+    class Http(ObservationSession):
+        def get(self, url, as_json=False):
+            self.requests += 1
+            self.received_at = AT
+            return {"error": "changed schema"} if as_json else "<html>unreadable</html>"
+
+    events = []
+    ops.refresh_calendar(db, True, ChittorgarhFetcher(Http(db)), AT + timedelta(minutes=6), events=events)
+    assert events[0]["result"] == "terminal"
+    assert events[0]["next_retry"] is None
+    assert [part["result"] for part in events[0]["components"]] == ["failed", "failed"]
+
+
+def test_p19_historical_quality_excludes_later_carried_fields(db):
+    with db:
+        ops.save_subscription(db, {"issue_id": KEY}, {"sub_qib": 4}, AT, "A")
+        ops.save_subscription(db, {"issue_id": KEY}, {"sub_retail": 5}, AT + timedelta(days=1), "B")
+    report = daily_source_quality(db, start=AT.date(), end=AT.date(), at=AT + timedelta(days=2))
+    source = next(row for row in report["sources"] if row["source"] == "A")
+    assert "sub_retail" not in source["carried_fields"]
