@@ -431,7 +431,7 @@ def performance_tracker_url(year: int) -> str:
 
 
 CALENDAR_NO_FALLBACK = {
-    "rate_limited", "source_cooldown", "robots_denied", "http_401", "http_403",
+    "rate_limited", "source_cooldown", "robots_denied", "invalid_robots", "http_401", "http_403",
     "access_challenge", "invalid_response_encoding", "request_budget_expired",
     "live_collection_disabled", "unsupported_destination", "cross_host_redirect",
 }
@@ -458,7 +458,10 @@ class ChittorgarhFetcher(Fetcher):
 
     def fetch_active_ipo_names(self) -> list[str]:
         html = self.http.get(config.URLS["ipo_list"])
-        names = parse_active_ipo_names(html)
+        try:
+            names = parse_active_ipo_names(html)
+        except (ValueError, RecursionError) as exc:
+            raise ObservationFetchError("invalid_calendar_html") from exc
         if not names:
             raise FetchError(
                 "no active or upcoming mainboard IPO names found on "
@@ -488,7 +491,7 @@ class ChittorgarhFetcher(Fetcher):
                 payload = self.http.get(url, as_json=True)
                 try:
                     rows = parse_feed(payload)
-                except FetchError as exc:
+                except (FetchError, ValueError, OverflowError, RecursionError) as exc:
                     raise ObservationFetchError("invalid_calendar_response") from exc
             except FetchError as error:
                 self.calendar_sources.append((str(year), now(), "failed", str(error), []))

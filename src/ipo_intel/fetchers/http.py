@@ -137,6 +137,24 @@ def decode_response(body: bytes, encoding: str | None) -> str:
         raise ObservationFetchError("invalid_response_encoding") from None
 
 
+def managed_destination(url, *, origin=None):
+    """Validate before robots lookup, including lazy urllib port parsing."""
+    try:
+        if origin is not None:
+            url = urljoin(origin, url)
+        parts = urlparse(url)
+        port = parts.port
+    except ValueError:
+        raise ObservationFetchError("unsupported_destination") from None
+    if origin is not None and parts.hostname != urlparse(origin).hostname:
+        raise ObservationFetchError("cross_host_redirect")
+    if (parts.scheme != "https" or parts.hostname not in {
+            "chittorgarh.com", "www.chittorgarh.com", "webnodejs.chittorgarh.com"}
+            or parts.username is not None or parts.password is not None or port not in (None, 443)):
+        raise ObservationFetchError("unsupported_destination")
+    return parts
+
+
 class ObservationSession(PoliteSession):
     """Managed HTTP for the local observation jobs."""
     def __init__(self, db):
@@ -164,15 +182,8 @@ class ObservationSession(PoliteSession):
         from email.utils import parsedate_to_datetime
         from ..collection_control import provider_retry_at, utc, write_transaction
         from ..checkpoints import instant
-        from urllib.parse import urljoin
-
         for _ in range(4):
-            parts = urlparse(url)
-            host = parts.hostname
-            if (parts.scheme != "https" or host not in {"chittorgarh.com", "www.chittorgarh.com",
-                                                        "webnodejs.chittorgarh.com"}
-                    or parts.username or parts.password or parts.port not in (None, 443)):
-                raise ObservationFetchError("unsupported_destination")
+            host = managed_destination(url).hostname
             while True:
                 if not config.scrapers_enabled():
                     raise ObservationFetchError("live_collection_disabled")
@@ -212,13 +223,16 @@ class ObservationSession(PoliteSession):
                 raise ObservationFetchError("live_collection_disabled")
             self.requests += 1
             try:
-                with self.s.get(url, timeout=(min(5, budget), min(25, budget)),
-                                stream=True, allow_redirects=False) as response:
+                try:
+                    # Requests can prepare a redirect even with redirects disabled.
+                    response = self.s.get(url, timeout=(min(5, budget), min(25, budget)),
+                                          stream=True, allow_redirects=False)
+                except ValueError:
+                    raise ObservationFetchError("unsupported_destination") from None
+                with response:
                     code = response.status_code
                     if code in (301, 302, 303, 307, 308) and response.headers.get("Location"):
-                        target = urljoin(url, response.headers["Location"])
-                        if urlparse(target).hostname != host:
-                            raise ObservationFetchError("cross_host_redirect")
+                        target = managed_destination(response.headers["Location"], origin=url).geturl()
                         if redirect_check and not self.allowed(target):
                             raise ObservationFetchError("robots_denied")
                         url = target
@@ -262,7 +276,7 @@ class ObservationSession(PoliteSession):
         raise ObservationFetchError("redirect_limit")
 
     def allowed(self, url):
-        parts = urlparse(url)
+        parts = managed_destination(url)
         base = f"{parts.scheme}://{parts.netloc}"
         if base not in self._robots:
             parser = RobotFileParser()
@@ -272,7 +286,10 @@ class ObservationSession(PoliteSession):
                 if str(exc) != "http_404":
                     raise
                 rules = ""
-            parser.parse(rules.splitlines())
+            try:
+                parser.parse(rules.splitlines())
+            except ValueError:
+                raise ObservationFetchError("invalid_robots") from None
             self._robots[base] = parser
         return self._robots[base].can_fetch(config.USER_AGENT, url)
 
@@ -284,6 +301,6 @@ class ObservationSession(PoliteSession):
         if as_json:
             try:
                 return json.loads(body)
-            except ValueError as exc:
+            except (ValueError, RecursionError) as exc:
                 raise ObservationFetchError("invalid_json") from exc
         return body

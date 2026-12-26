@@ -506,3 +506,52 @@ def test_p20_incomplete_scope_preserves_unseen_membership(db, monkeypatch, metad
     result = ops.refresh_calendar(db, force=True)
     assert result["state"] == "live"
     assert [item["name"] for item in result["items"]] == ["Other Ltd"]
+
+
+@pytest.mark.parametrize("fault,reason", [
+    ("company", "invalid_calendar_response"), ("nested", "invalid_json"),
+    ("port", "unsupported_destination"), ("bracket", "unsupported_destination"),
+    ("prepare", "unsupported_destination"),
+    ("fallback", "invalid_json"), ("robots", "invalid_robots"),
+])
+def test_p21_provider_fault_stays_local_to_calendar(db, monkeypatch, capsys, fault, reason):
+    with db:
+        db.execute("DELETE FROM refresh_log")
+    calls = []
+
+    def get(self, url, **kwargs):
+        calls.append(url)
+        if url.startswith("https://www.chittorgarh.com/"):
+            if url.endswith("/robots.txt"):
+                return response(ROBOTS)
+            if url == config.URLS["ipo_list"]:
+                return response(b'<div class="content-text"><p>Current mainboard active IPOs '
+                                b'<a href="https://[bad/ipo/test/1/">Test</a></p></div>')
+            return response(b"<html></html>")
+        if url.endswith("/robots.txt"):
+            if fault == "robots":
+                return response(b"User-agent: *\nDisallow: https://[bad/")
+            return response(ROBOTS)
+        if fault == "company":
+            return response(json.dumps({"reportTableData": [{"Opening Date": "24 Dec 2026",
+                "Company": '<a href="https://[bad/ipo/test/1/">Test</a>'}]}).encode())
+        if fault in {"nested", "fallback"}:
+            return response(b"[" * 10000 + b"]" * 10000 if fault == "nested" else b"{")
+        if fault == "prepare":
+            raise ValueError("invalid redirect SECRET")
+        redirect = response(b"", status=302)
+        redirect.headers["Location"] = ("https://webnodejs.chittorgarh.com:bad/SECRET"
+                                        if fault == "port" else "https://[bad/SECRET")
+        return redirect
+
+    monkeypatch.setattr(requests.Session, "get", get)
+    assert cli.main(["observe"]) == 1
+    output = capsys.readouterr().out
+    assert "SECRET" not in output
+    jobs = json.loads(output)["summary"]["jobs"]
+    assert jobs[0]["result"] == "terminal" and jobs[0]["reason"] == reason
+    assert {entry["job"] for entry in jobs} == {"calendar", "subscriptions", "financials"}
+    assert ROW["detail_url"] in calls
+    assert not any("SECRET" in url for url in calls)
+    assert not db.execute("SELECT 1 FROM collection_jobs WHERE state='running'").fetchall()
+    assert db.execute("SELECT active FROM ipos WHERE id=?", (KEY,)).fetchone() == (1,)
