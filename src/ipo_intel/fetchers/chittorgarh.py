@@ -15,7 +15,7 @@ from bs4 import BeautifulSoup
 from .. import config
 from . import tables as T
 from .base import FetchError, Fetcher
-from .http import PoliteSession
+from .http import ObservationFetchError, PoliteSession
 
 LINK_RE = re.compile(r'<a[^>]+href="(?P<href>[^"]*?/ipo/[^"#?]+)"[^>]*>(?P<text>[^<]{3,})</a>', re.I)
 
@@ -458,6 +458,11 @@ class ChittorgarhFetcher(Fetcher):
             try:
                 rows = parse_feed(self.http.get(url, as_json=True))
             except FetchError as error:
+                if isinstance(error, ObservationFetchError) and str(error) in {
+                    "rate_limited", "source_cooldown", "robots_denied", "http_403",
+                    "request_budget_expired", "live_collection_disabled",
+                }:
+                    raise
                 self.calendar_sources.append((str(year), now(), "failed", str(error), []))
                 if year != today.year:
                     self.calendar_warning = str(error)
@@ -469,9 +474,9 @@ class ChittorgarhFetcher(Fetcher):
                 except FetchError as fallback_error:
                     self.calendar_sources.append(("html", now(), "failed", str(fallback_error), []))
                     raise
-                self.calendar_sources.append(("html", now(), "partial", str(error), self.calendar_rows))
+                self.calendar_sources.append(("html", getattr(self.http, "received_at", None) or now(), "partial", str(error), self.calendar_rows))
                 return self.calendar_rows
-            self.calendar_sources.append((str(year), now(), "complete", "", rows))
+            self.calendar_sources.append((str(year), getattr(self.http, "received_at", None) or now(), "complete", "", rows))
             for row in rows:
                 if row not in issues:
                     issues.append(row)
@@ -494,7 +499,7 @@ class ChittorgarhFetcher(Fetcher):
             raise FetchError("Invalid IPO detail URL")
         html = self.http.get(detail_url(url)) if url else self._page(ipo_name)
         if url and not include_subscriptions:
-            self._detail_cache[detail_url(url)] = html
+            self._detail_cache[detail_url(url)] = (html, getattr(self.http, "received_at", None))
         tables = T.read_tables(html)
         out = parse_details(tables)
         out.update(parse_financials(tables))
@@ -515,7 +520,7 @@ class ChittorgarhFetcher(Fetcher):
         from ..calendar import detail_url
 
         fields = self.fetch(ipo_name, url, include_subscriptions=False)
-        html = self._detail_cache.get(detail_url(url))
+        html, _ = self._detail_cache.get(detail_url(url), (None, None))
         if html:
             tables = T.read_tables(html)
             periods = {}
@@ -538,7 +543,14 @@ class ChittorgarhFetcher(Fetcher):
         validated = detail_url(url)
         if not validated:
             raise FetchError("Invalid IPO detail URL")
-        html = self._detail_cache.pop(validated, None) or self.http.get(validated)
+        html, received = self._detail_cache.pop(validated, (None, None))
+        intervals = getattr(self, "subscription_intervals", None)
+        if intervals is not None:
+            if received and any(left <= received < right for left, right in intervals):
+                self.http.received_at = received
+            else:
+                html = None
+        html = html or self.http.get(validated)
         link = find_subscription_url(html, ipo_name)
         return parse_subscription(T.read_tables(self.http.get(link) if link else html))
 

@@ -4,6 +4,9 @@ from datetime import timedelta
 from uuid import uuid4
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS collection_source_limits (
+    host TEXT PRIMARY KEY, next_at TEXT NOT NULL, blocked_until TEXT
+);
 CREATE TABLE IF NOT EXISTS collection_jobs (
     job TEXT NOT NULL, issue_id TEXT NOT NULL, window TEXT NOT NULL,
     token TEXT NOT NULL, expires_at TEXT NOT NULL,

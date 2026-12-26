@@ -11,6 +11,7 @@ from .calendar import IST
 from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA, write_transaction
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
+from .fetchers.http import ObservationSession, PoliteSession
 from .ml.features import SUB_COLS
 from .outcomes import benchmark
 from .schema import FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS
@@ -750,6 +751,16 @@ def calendar_refresh_deadline(at):
     return deadline if local >= deadline else deadline - timedelta(days=1)
 
 
+def prepare_transport(fetcher, db, claim, clock, deadline):
+    http = getattr(fetcher, "http", None)
+    if type(http) is PoliteSession:
+        http = fetcher.http = ObservationSession(db)
+    if isinstance(http, ObservationSession):
+        http.start(claim, clock, deadline)
+        return http
+    return None
+
+
 def refresh_calendar(db, force=False, fetcher=None, instant=None):
     fixed_time = instant is not None
     instant = instant or calendar.now()
@@ -779,9 +790,10 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
     if claim and not claim.reason:
         fetcher = fetcher or ChittorgarhFetcher()
         try:
+            transport = prepare_transport(fetcher, db, claim, calendar.now, due + timedelta(days=1))
             visible = fetcher.fetch_active_ipo_schedule()
             if not fixed_time:
-                instant = calendar.now()
+                instant = (transport.received_at if transport else None) or calendar.now()
             rows = getattr(fetcher, "calendar_rows", visible)
             source = getattr(fetcher, "calendar_source", "Chittorgarh JSON")
             warning = getattr(fetcher, "calendar_warning", None)
@@ -835,7 +847,8 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                 instant = calendar.now()
             try:
                 with write_transaction(db):
-                    claim.finish(instant, "retry", due + timedelta(days=1))
+                    claim.finish(instant, "retry" if getattr(exc, "retryable", True) else "terminal",
+                                 due + timedelta(days=1))
                     _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", str(exc), []))
                     log(db, "calendar", instant, "Chittorgarh", str(exc), False)
                 state, error = ("stale" if last else "unavailable"), str(exc)
@@ -1125,18 +1138,21 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
         try:
             method = "fetch_subscriptions" if subscriptions else "fetch_financials"
             fetch = getattr(fetcher, method, None) or fetcher.fetch
+            transport = prepare_transport(fetcher, db, claim, calendar.now, deadline)
+            if transport:
+                fetcher.subscription_intervals = allowed if subscriptions else None
             data = fetch(item["name"], url)
-            observed = instant or calendar.now()
+            observed = instant or (transport.received_at if transport else None) or calendar.now()
             with write_transaction(db):
                 finished = instant or calendar.now()
                 claim.verify(finished)
                 current = tracked_issue(db, key, observed)
                 receipt = detail_window(db, current, observed, subscriptions, force)
-                if (observed < at or not receipt or current["issue_id"] != key
+                if ((observed < at and not (subscriptions and transport)) or not receipt or current["issue_id"] != key
                         or current.get("detail_url") != url or receipt[0] != since):
                     raise ValueError("Issue, source or eligibility changed during collection")
                 if subscriptions:
-                    if not all(any(left <= at <= observed < right for left, right in portions)
+                    if not all(any(left <= min(at, observed) <= max(at, observed) < right for left, right in portions)
                                for portions in (allowed, receipt[1])):
                         raise ValueError("Reading arrived outside the requested interval")
                     try:
@@ -1158,7 +1174,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             finished = instant or calendar.now()
             try:
                 with write_transaction(db):
-                    claim.finish(finished, "retry" if isinstance(exc, FetchError) else "terminal", deadline)
+                    claim.finish(finished, "retry" if isinstance(exc, FetchError) and getattr(exc, "retryable", True) else "terminal", deadline)
                     log(db, job, finished, url, str(exc), False, key)
                 results[key] = str(exc)
             except ClaimLost:

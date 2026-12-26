@@ -44,3 +44,43 @@ def test_expired_worker_cannot_finish_replacement(tmp_path):
     assert first.execute("SELECT token,attempts,state FROM collection_jobs").fetchall() == [
         (replacement.token, 2, "complete")
     ]
+
+
+def test_rate_limit_persists_across_jobs(tmp_path, monkeypatch):
+    from ipo_intel.fetchers.http import ObservationFetchError, ObservationSession
+
+    path = tmp_path / "shared.db"
+    db = Store(path).con
+    url = "https://www.chittorgarh.com/sample"
+    monkeypatch.setattr(operations.config, "MIN_REQUEST_DELAY_S", 0)
+    calls = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        status_code = 429
+        headers = {"Retry-After": "600"}
+
+    def request(*args, **kwargs):
+        calls.append(args[0])
+        return Response()
+
+    for number in range(2):
+        with write_transaction(db):
+            claim = Reservation(db, "financials", str(number), AT, AT)
+        session = ObservationSession(db)
+        session.start(claim, lambda: AT, None)
+        monkeypatch.setattr(session.s, "get", request)
+        with pytest.raises(ObservationFetchError, match="rate_limited" if not number else "source_cooldown"):
+            session._response(url)
+        db.close()
+        db = Store(path).con
+
+    assert calls == [url]
+    assert db.execute("SELECT blocked_until FROM collection_source_limits").fetchone() == (
+        operations.stamp(AT + timedelta(minutes=10)),
+    )

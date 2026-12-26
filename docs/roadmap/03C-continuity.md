@@ -74,3 +74,7 @@ Planning commit 09854b3 on PR #3 merge 203afe6. The full Conda baseline passed 3
 ## 3C.2 · SQLite reservations
 
 Shared operations claim by job and canonical issue, with one active lease across windows and the normalized window on its row. The completion transaction fences the worker and commits business writes with lease state. Focused suite including tests/test_collection_reliability.py passed 237 tests in 12.75 seconds. A second connection could read during the first refresh and did not fetch. An expired token could not change its replacement. Existing timing fixtures now model amendments inside a lease and interrupted transaction recovery after expiry. Process-kill and lock-wait cases still need their own evidence. Next: managed HTTP transport.
+
+## 3C.3 · Managed HTTP
+
+Managed observations use zero adapter retries, bounded streaming, host slots and persisted Retry-After. Calendar and cached detail receipts carry retrieval times. Managed traffic avoids the raw writer. Parser/tracking/reliability suite passed 218 tests before the added HTTP test. tests/test_collection_reliability.py verifies a 429 defers a second job after database reopen without a second HTTP request. Connect and idle-read timeouts are enforced by requests. DNS and a blocking read already in progress cannot be reliably cancelled at the application deadline. Next: structured job results.

@@ -65,3 +65,137 @@ class PoliteSession:
             return r.json() if as_json else r.text
         except ValueError as e:
             raise FetchError(f"{url}: response is not JSON") from e
+
+
+class ObservationFetchError(FetchError):
+    def __init__(self, reason, *, retryable=False):
+        super().__init__(reason)
+        self.retryable = retryable
+
+
+class ObservationSession(PoliteSession):
+    """Managed HTTP for the local observation jobs."""
+    def __init__(self, db):
+        super().__init__(keep_raw=False)
+        self.s.mount("https://", HTTPAdapter(max_retries=0))
+        self.db = db
+
+    def start(self, claim, clock, end):
+        self.claim = claim
+        self.clock = clock
+        self.end = end
+        self.deadline = time.monotonic() + 90
+        self.requests = 0
+        self.received_at = None
+
+    def remaining(self):
+        budget = self.deadline - time.monotonic()
+        if self.end is not None:
+            budget = min(budget, (self.end - self.clock()).total_seconds())
+        if budget <= 0:
+            raise ObservationFetchError("request_budget_expired", retryable=True)
+        return budget
+
+    def _response(self, url):
+        from datetime import timedelta
+        from email.utils import parsedate_to_datetime
+        from ..collection_control import utc, write_transaction
+        from ..checkpoints import instant
+        from urllib.parse import urljoin
+
+        for _ in range(4):
+            parts = urlparse(url)
+            host = parts.hostname
+            if (parts.scheme != "https" or host not in {"chittorgarh.com", "www.chittorgarh.com",
+                                                        "webnodejs.chittorgarh.com"}
+                    or parts.username or parts.password or parts.port not in (None, 443)):
+                raise ObservationFetchError("unsupported_destination")
+            while True:
+                if not config.scrapers_enabled():
+                    raise ObservationFetchError("live_collection_disabled")
+                at = self.clock()
+                budget = self.remaining()
+                with write_transaction(self.db):
+                    self.claim.verify(at)
+                    row = self.db.execute("SELECT next_at, blocked_until FROM collection_source_limits "
+                                          "WHERE host=?", (host,)).fetchone()
+                    if row and row[1] and instant(row[1]) > at:
+                        raise ObservationFetchError("source_cooldown", retryable=True)
+                    wait = (instant(row[0]) - at).total_seconds() if row else 0
+                    if wait <= 0:
+                        self.db.execute(
+                            """INSERT INTO collection_source_limits VALUES (?,?,NULL)
+                            ON CONFLICT(host) DO UPDATE SET next_at=excluded.next_at""",
+                            (host, utc(at + timedelta(seconds=config.MIN_REQUEST_DELAY_S))),
+                        )
+                        break
+                if wait >= budget:
+                    raise ObservationFetchError("request_budget_expired", retryable=True)
+                time.sleep(wait)
+            self.requests += 1
+            try:
+                with self.s.get(url, timeout=(min(5, budget), min(25, budget)),
+                                stream=True, allow_redirects=False) as response:
+                    code = response.status_code
+                    if code in (301, 302, 303, 307, 308) and response.headers.get("Location"):
+                        target = urljoin(url, response.headers["Location"])
+                        if urlparse(target).hostname != host:
+                            raise ObservationFetchError("cross_host_redirect")
+                        url = target
+                        continue
+                    if code == 429:
+                        raw = response.headers.get("Retry-After", "")
+                        now = self.clock()
+                        try:
+                            until = now + timedelta(seconds=int(raw)) if raw.isdecimal() else parsedate_to_datetime(raw)
+                            if until.utcoffset() is None:
+                                raise ValueError
+                        except (ValueError, TypeError, OverflowError):
+                            until = now + timedelta(minutes=5)
+                        with write_transaction(self.db):
+                            self.db.execute("""UPDATE collection_source_limits
+                                SET blocked_until=MAX(COALESCE(blocked_until, ''), ?) WHERE host=?""",
+                                (utc(until), host))
+                        raise ObservationFetchError("rate_limited", retryable=True)
+                    if code != 200:
+                        raise ObservationFetchError(f"http_{code}", retryable=code == 408 or 500 <= code <= 504)
+                    chunks = []
+                    size = 0
+                    for chunk in response.iter_content(16384):
+                        self.remaining()
+                        size += len(chunk)
+                        if size > 8 * 1024 * 1024:
+                            raise ObservationFetchError("response_too_large")
+                        chunks.append(chunk)
+                    self.received_at = self.clock()
+                    return b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
+            except requests.RequestException as exc:
+                raise ObservationFetchError("network_error", retryable=True) from exc
+        raise ObservationFetchError("redirect_limit")
+
+    def allowed(self, url):
+        parts = urlparse(url)
+        base = f"{parts.scheme}://{parts.netloc}"
+        if base not in self._robots:
+            parser = RobotFileParser()
+            try:
+                rules = self._response(f"{base}/robots.txt")
+            except ObservationFetchError as exc:
+                if str(exc) != "http_404":
+                    raise
+                rules = ""
+            parser.parse(rules.splitlines())
+            self._robots[base] = parser
+        return self._robots[base].can_fetch(config.USER_AGENT, url)
+
+    def get(self, url, as_json=False):
+        import json
+        if not self.allowed(url):
+            raise ObservationFetchError("robots_denied")
+        body = self._response(url)
+        if as_json:
+            try:
+                return json.loads(body)
+            except ValueError as exc:
+                raise ObservationFetchError("invalid_json") from exc
+        return body
