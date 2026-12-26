@@ -110,3 +110,7 @@ Sol submitted the local corrective revision `9679da2`. All seven independent pro
 ### Phase 3C final local review handoff
 
 The final correction pass addressed P8–P15 and the 18 open acceptance rows. The full Conda suite passed 449 tests at `d14f415`. The [register](03C-acceptance.md) records 36 criteria with local evidence. The [verification report](03C-continuity.md#s11--final-local-verification) includes the WAL rehearsal, process recovery, mocked request counts and remaining runtime limits. Request Astra’s independent review and then record Joy’s decision. Automation is inactive and Phase 3D remains gated.
+
+### Phase 3C reliability closure handoff
+
+The [F0–F7 closure](03C-reliability-closure.md) is complete locally. See the [independent review handoff](03C-reliability-closure-review.md) and [acceptance register](03C-acceptance.md) for the four corrections and 36 evidenced criteria. Await Astra’s review and Joy’s decision before Phase 3D.

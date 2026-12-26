@@ -1,6 +1,6 @@
 # Phase 3C corrections · Sol implementation guide
 
-**Active order follows [F0–F7](03C-reliability-closure.md).** Joy authorized the closure pass after Astra found P16–P19 at `fc8b8e7`. Earlier instructions and results are historical.
+**Phase 3C F0–F7 is complete locally.** The [closure handoff](03C-reliability-closure-review.md) records tested revision `6824fa1` and evidence for all 36 criteria. Astra’s independent review and Joy’s decision remain pending.
 
 
 **Historical guide. Follow [S0–S11](03C-final-corrections.md) for current execution.**

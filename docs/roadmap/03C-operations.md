@@ -32,3 +32,11 @@ The last attempted result and the last successful retrieval are reported separat
 The managed client budgets 90 seconds from acquisition and holds a 120-second lease. Blocking DNS, socket I/O and SQLite commit work may take longer than an application check can interrupt. The collector rechecks the budget before publishing and fences a lost lease. A process that exits before commit can cause a later request within the same eligible window. Its uncommitted payload and report do not survive. Another process can proceed on independent work where provider restrictions permit.
 
 Schema changes initialize in one SQLite transaction and preserve the original date and content of older records. Legacy attempt logs lack original-window and ingestion metadata and use their original timestamps. The current schema records those details for subsequent attempts. Validate backup copies before changing an operator's data location.
+
+## Provider failures and historical quality
+
+The managed collector treats unsupported encodings, unreadable required feeds and access challenges as controlled failures. It preserves previous successful values and records the latest attempted failure separately. A permitted HTML fallback can provide partial discovery. Its failure cannot turn a terminal primary response into an automatic retry. A temporary primary failure follows its bounded retry schedule and any longer host restriction. A deliberate manual refresh after provider repair remains eligible under the existing controls.
+
+One unexpired lease protects the same logical job across CLI and app invocations, including small backwards clock differences and issue aliases. A separate attempt may acquire the job after expiry if the current work remains eligible.
+
+Quality date filters use IST and include the end date. Historical evidence must have been observed and stored by the effective cutoff. A carried field must also have been available when the reported successful receipt was recorded. Older overwritten intraday values can be unavailable.

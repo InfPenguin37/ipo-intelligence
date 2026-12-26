@@ -1,11 +1,11 @@
 # Phase 3C · Continuity and resume instructions
 
-**Active order follows [F0–F7](03C-reliability-closure.md).** Joy authorized the closure pass after Astra found P16–P19 at `fc8b8e7`. Earlier instructions and results are historical.
+**Phase 3C F0–F7 is complete locally.** The [closure handoff](03C-reliability-closure-review.md) records tested revision `6824fa1` and evidence for all 36 criteria. Astra’s independent review and Joy’s decision remain pending.
 
 
 ## Current checkpoint
 
-**S0–S11 complete locally. Await Astra’s independent review.** Code and tests were verified at `d14f415`. See the [final verification](#s11--final-local-verification) and [acceptance register](03C-acceptance.md). The A0–E2 entries describe the earlier pass.
+**Next action is Astra’s independent read-only review of `6824fa1`.** Start with `git diff fc8b8e7...HEAD` and the [closure handoff](03C-reliability-closure-review.md).
 
 Read the [master](README.md), [owner decisions](03B-owner-decisions.md), [ML pause](02-ml-deferred.md), [correction plan](03C-corrections.md) and [register](03C-acceptance.md). The [original plan](03C-reliability.md) supplies background requirements. Earlier implementation entries below are retained for traceability.
 
@@ -263,3 +263,7 @@ The closure file passed 96 tests before the added tie and recovery cases. A five
 ### F6 · Verification and API compatibility
 
 The first broad Conda run exposed one direct parser contract regression. The existing discovery method keeps its human-readable error while the managed calendar classifies it at the fallback boundary. The shared decoder also detects a challenge on robots responses before data dispatch. Targeted parser, retry and robots checks passed 17 cases. The 66-case contention selection passed three rounds. Rerun the full Conda suite on this revision before completing F7.
+
+### F6/F7 · Final verification and review handoff
+
+On tested revision `6824fa1`, full Conda pytest passed 549 tests in 43.98s, and the affected consumer and migration suites passed 296 in 13.79s. The strict 3B guard and diff checks passed. The register audit confirmed 36 unique evidenced criteria and resolved test names and roadmap links. Rehearsal counters, commit history and limitations are in `03C-reliability-closure-review.md`. No schema change. Next action is Astra’s independent review, with Phase 3D and automation still gated.

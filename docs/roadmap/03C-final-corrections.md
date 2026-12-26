@@ -1,6 +1,6 @@
 # Phase 3C · Final reliability corrections
 
-**Active order follows [F0–F7](03C-reliability-closure.md).** Joy authorized the closure pass after Astra found P16–P19 at `fc8b8e7`. Earlier instructions and results are historical.
+**Phase 3C F0–F7 is complete locally.** The [closure handoff](03C-reliability-closure-review.md) records tested revision `6824fa1` and evidence for all 36 criteria. Astra’s independent review and Joy’s decision remain pending.
 
 
 Astra requested changes at `eb8f7e2` after repeating the full Conda suite (385 passed in 34.33 seconds), strict 3B guard and diff checks. The previous implementation at `9679da2` closed R08, R10 and R23 and passed P1–P7. Eighteen of 36 criteria remain open. Joy authorized Sol to implement S0–S11 on the same branch.
