@@ -52,8 +52,9 @@ A checkpoint first freezes an immutable decision. A scheduled forecast uses its 
 Obtain the actual opening and final issue prices from a verified source. Use the actual listing date. The example below is fictional.
 
 ```csv
-issue_id,listing_date,exchanges,final_issue_price,nse_open,bse_open,outcome_source
-chittorgarh:42,2026-12-30,"NSE,BSE",98,120,119,Example exchange listing bulletin
+issue_id,listing_date,exchanges,final_issue_price,nse_open,bse_open,outcome_source,observed_at
+chittorgarh:42,2026-12-30,"NSE,BSE",98,,,Example issue notice,2026-12-30T09:00:00+05:30
+chittorgarh:42,2026-12-30,"NSE,BSE",,120,119,Example exchange listing bulletin,2026-12-30T10:00:00+05:30
 ```
 
 ```bash
@@ -61,7 +62,9 @@ ipo refresh-outcomes data/verified_opens.csv
 ipo evaluate-predictions --checkpoint final_subscription
 ```
 
-The example yields ₹22 per share or 22.45%. A missing NSE opening stays pending for dual listings. Use a BSE opening only for a BSE-only issue. Never substitute a closing price or price band. The importer trusts operator-supplied source evidence. There is no automatic exchange feed. Review per-row results and rerun when evidence arrives. A newer outcome receipt appends a revision and keeps the forecast and prior outcomes.
+The two rows yield ₹22 per share or 22.45%. They can arrive in either order or separate imports. The importer stores each partial receipt and uses the latest observation for each price within the listing date. Supply an offset-aware `observed_at` for historical imports. A blank or omitted timestamp uses the import time. A completed result becomes available at import time, preserving earlier as-of reports. The CLI summary shows the final row result per issue.
+
+A missing NSE opening stays pending for dual listings. Use a BSE opening only for a BSE-only issue. Never substitute a closing price or price band. The importer trusts operator-supplied source evidence. There is no automatic exchange feed. Check the issue summary and supply outstanding fields when available. A newer outcome receipt appends a revision and keeps the forecast and prior outcomes.
 
 Evaluation groups scheduled forecasts by model hash and tier. Optional filters include `--artifact`, `--tier`, `--start` and `--end` (inclusive ISO listing dates). Error and bias use q50 minus actual in percentage points. Only verified outcomes contribute to accuracy and interval coverage. Forecast coverage counts monitored opportunities with a model and known size. It cannot measure jobs that never ran. Operational outcomes and the training history are separate.
 
@@ -103,3 +106,7 @@ The runner, dry run and observation-quality command report actual source activit
 The local database keeps current subscription figures with receipt provenance. New ordinary intraday responses add receipt metadata only. Use the existing confirmation commands for documented day-one, day-two and final checkpoints. JSON also accepts an optional `subscription_milestones` array for separately documented openings, daily closes and final values, independent of forecasts. Each entry takes `issue_id`, `milestone` (`opening`, `daily_close` or `final`), `event_at`, `source`, `revision`, `published_at`, `observed_at` and a `values` object keyed by subscription field. Its event must match the documented session. Opening and close evidence do not arise from the next available live reading.
 
 SQLite initialization adds `calendar_receipt_order`, `detail_receipts` and `live_subscriptions`. Existing calendar, subscription, review, outcome and prediction history stays in place. Use the backup and rollback procedure above before opening a live database with the new version.
+
+Financial reporting reuses identical stored statements on repeated retrievals. Each receipt still advances the fields it supplied. SQLite initialization adds `financial_snapshot_variants` for distinct responses that share an IPO and timestamp. Earlier databases retain the original snapshot and receipt rows. A previously discarded value with no matching stored payload cannot be recovered.
+
+Quality reports combine fields received for the same IPO, source, job and observation time. A subsequent partial receipt shows the previously supplied fields as carried forward when still available.

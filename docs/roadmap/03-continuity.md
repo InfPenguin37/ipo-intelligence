@@ -2,6 +2,12 @@
 
 ## Active checkpoint · structural closure
 
+The independent review of `6da6a61` requested changes. Three local commits address its four findings. The revised code at `1fcc83c` passed 321 Conda tests in 16.08 seconds, including all 96 replay cases. Review and owner acceptance remain pending.
+
+- `694a138` stores partial outcome receipts in collection evidence and selects each price by observation time. The regression imports a later opening followed by an older one, across a restart after the issue price arrived. The gain remains ₹22.
+- `a357fe4` replays financial receipts with their original statement data. Repeating A’s ₹500 crore after B’s ₹600 crore restores A’s figure and date. The additive variants table preserves different statements captured at the same instant.
+- `1fcc83c` combines fields from one source observation in quality reports. All four categories imported through JSON match the CSV result. A later partial receipt starts a fresh field list.
+
 The final owner rules are implemented locally. Start independent review from the [acceptance register](03B-acceptance.md) and the [final collection decisions](03B-owner-decisions.md). Keep forecasts withheld and stop before Phase 3C. Current evidence is offline and synthetic.
 
 - C01–C05 and C10 — Source updates apply by dated receipt. Accepted offer IDs, legacy mappings and original data remain. Dates and values update automatically. Partial calendars apply supplied fields while retaining other offers. Separate subscription receipt metadata from current values. Keep documented milestones and retire new intraday snapshot retention. Track compatible financial statement periods and use receipts for repeated partial figures.
@@ -9,7 +15,7 @@ The final owner rules are implemented locally. Start independent review from the
 - C11 — Share actual activity reporting across the runner, dry run and CLI. Streamlit marks carried fields with their original receipt and source. No missed-window projections or backfill. Legacy review rows remain inspectable.
 - C12 — CSV and JSON apply values through the same atomic evidence batch. The JSON import isolates offer terms from milestones and accepts documented opening and close milestones. Decode errors roll back proposed writes. Keep exact retries idempotent.
 - C13–C17 — All 96 replay cells pass with an independent IPO and actual-only quality comparisons. Original-schema tests upgrade and restore separate copies. The April rehearsal restores a copy, applies a later outcome and compares frozen bytes. The populated WAL checks protect the original file. See the register for evidence and any open criteria.
-- C18–C19 — Full Conda suite passed 315 tests in 16.31 seconds on the final local code and test changes. Strict register validation passed with zero open implementation criteria. A34 and A35 are pending. Existing tests asserting retired queue and missed-slot behavior were replaced or retired. Prior test versions remain at `e2ae992`. Operating guides describe the schema additions, actual receipts and rollback.
+- C18–C19 — The pre-review Conda suite passed 315 tests in 16.31 seconds at `6da6a61`. Strict register validation passed with zero open implementation criteria. A34 and A35 are pending. Existing tests asserting retired queue and missed-slot behavior were replaced or retired. Prior test versions remain at `e2ae992`. Operating guides describe the schema additions, actual receipts and rollback.
 
 The final run used the existing environment from the repository root.
 
