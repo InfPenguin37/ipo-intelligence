@@ -56,7 +56,7 @@ Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test
 
 ## 3C · Make retries safe
 
-Astra requested changes at `b623bb7`. Follow [3C corrections A0 through E2](03C-corrections.md) after owner authorization. Use the [acceptance register](03C-acceptance.md) and update [continuity](03C-continuity.md) after each section. Prove concurrency, crash recovery, rate limits and timestamp behavior here. Repeat these scenarios in the integrated rehearsal in 3D.
+Astra reviewed `b623bb7` and `eb8f7e2`. The submitted [final 3C corrections](03C-final-corrections.md) await independent review. Use the [acceptance register](03C-acceptance.md) and update [continuity](03C-continuity.md) after each section. Prove concurrency, crash recovery, rate limits and timestamp behavior here. Repeat these scenarios in the integrated rehearsal in 3D.
 
 ## Stop after 3C
 
@@ -106,3 +106,7 @@ Sol submitted the local corrective revision `9679da2`. All seven independent pro
 ## Continuation prompt
 
 > Use the [master order](README.md#schedule-and-review-points). For 3C follow [the correction plan](03C-corrections.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
+
+### Phase 3C final local review handoff
+
+The final correction pass addressed P8–P15 and the 18 open acceptance rows. The full Conda suite passed 449 tests at `d14f415`. The [register](03C-acceptance.md) records 36 criteria with local evidence. The [verification report](03C-continuity.md#s11--final-local-verification) includes the WAL rehearsal, process recovery, mocked request counts and remaining runtime limits. Request Astra’s independent review and then record Joy’s decision. Automation is inactive and Phase 3D remains gated.

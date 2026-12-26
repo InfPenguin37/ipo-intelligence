@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-**Active execution is [S0–S11](03C-final-corrections.md).** Joy authorized the final correction pass after Astra’s review of `eb8f7e2`. Start at S0. The A0–E2 entries below describe the previous pass.
+**S0–S11 complete locally. Await Astra’s independent review.** Code and tests were verified at `d14f415`. See the [final verification](#s11--final-local-verification) and [acceptance register](03C-acceptance.md). The A0–E2 entries describe the earlier pass.
 
 Read the [master](README.md), [owner decisions](03B-owner-decisions.md), [ML pause](02-ml-deferred.md), [correction plan](03C-corrections.md) and [register](03C-acceptance.md). The [original plan](03C-reliability.md) supplies background requirements. Earlier implementation entries below are retained for traceability.
 
@@ -223,3 +223,12 @@ Implementation `604e45a`. Twenty-three migration/restore tests passed, including
 ### S10 · Bidding-day rehearsal
 
 Test commit `817182c`. The ordinary-day and year-boundary CLI rehearsals passed. The ordinary simulation covered 10h10m in 4.134s, with 114 completed invocations (111 exit 0, two exit 2, one exit 1), 50 HTTP calls plus two by the crashed worker, cross-slot cooldown to 11:01, and recovery five minutes after the in-transaction worker exit. The second IPO progressed while that lease was active. Main/WAL sizes were 380,928/8,272 bytes initially and 380,928/1,610,952 at the final checkpoint, with page count 93 → 99. Earlier successful values survived outages. A missed close remained unavailable. The year-boundary simulation made 17 requests in ten checks. Both runs were offline. Proceed to S11 acceptance audit.
+
+### S11 · Final local verification
+
+- Joy authorized the final correction pass on `phase-3c-reliability`. Plan commit `30d5b66`. Implementation and test history remains separated. Reviewed baseline `eb8f7e2`, first 3C submission `b623bb7`, and merged 3B base `203afe6`.
+- Commit `21f6e9c` adds the alias-remap and lifecycle transitions, both host branches, direct and redirected denial, stable completion order, verified endpoints, weekend and midnight parity, real CLI empty and safe diagnostics, zero-request cache provenance, and stored decision mapping. The first full recheck found one test still expected raw exception text. That assertion now checks the documented controlled error code. The next full run passed 448 cases.
+- Final tested revision `d14f415`. The full Conda command in **Safe start** passed **449 tests in 44.56 seconds**, with no skips or failures. The repeated concurrency selection passed **9 tests twice** with both winning orders. Strict 3B guard, staged/working/committed diff checks and the 36-row 3C register audit passed. The 3B guard only checks 3B. P1–P15 have permanent regression coverage. All 36 rows have implementation evidence; Astra’s disposition is pending.
+- On the final ordinary-day rehearsal, 115 invocations completed (112 exit 0, one exit 1, two exit 2). They generated 51 HTTP calls plus two from the worker killed during a transaction. One live CLI contender ran while another held the same half-hour subscription lease. The independent offer completed, and abandoned work recovered five minutes after the exit. A missed close stayed missing. Simulated duration 10h10m, elapsed 3.711s. SQLite changed from 93 to 99 pages, 380,928 main bytes throughout, and 8,272 to 1,610,952 WAL bytes. The year-boundary scenario ran ten checks with 17 mocked requests and 0.296s elapsed.
+- SQLite upgrade and restore were rehearsed with copies only. The live provider and production database were outside this scope. A blocking DNS/socket operation can outlast the cooperative deadline. Lease and deadline checks prevent committing expired work. Legacy records without new metadata keep their original time semantics.
+- Stop for Astra’s independent review, then Joy’s acceptance decision. No scheduler activated, remote change, deployment, package installation, Phase 3D or ML work. Forecasts remain withheld and recorded history is retained.
