@@ -891,3 +891,65 @@ def test_calendar_scope_matrix_with_empty_primary(monkeypatch, month, scopes, er
             recovered = ops.refresh_calendar(con, True, ChittorgarhFetcher(Responses(None)))
             assert recovered["state"] == "live" and not recovered["items"]
         assert len(ops.tracked_issues(con, clock[0])) == 1
+
+
+def test_p15_same_time_failed_attempt_does_not_replace_previous_success(db):
+    from ipo_intel.observation_jobs import daily_source_quality
+
+    class Complete(Feed):
+        def fetch(self, *args):
+            return dict.fromkeys(ops.SUB_COLS, 1)
+
+    class Failed(Feed):
+        def fetch(self, *args):
+            raise ObservationFetchError("network_error", retryable=True)
+
+    assert ops.refresh_details(db, True, Complete(), AT) == {KEY: "ok"}
+    assert ops.refresh_details(db, True, Failed(), AT, force=True) == {KEY: "network_error"}
+    source = next(row for row in daily_source_quality(db, at=AT)["sources"] if row["job"] == "subscriptions")
+    assert source["attempts"] == 2 and source["failures"] == 1
+    assert source["result"] == "failed"
+    assert source["last_success"] == ops.stamp(AT)
+    assert source["last_error"] == "network_error"
+    assert source["fields_received"] == sorted(ops.SUB_COLS)
+
+
+def test_cli_current_error_capture_is_sanitized(db, monkeypatch, capsys):
+    from ipo_intel import observation_jobs
+    from ipo_intel.fetchers import FetchError
+
+    marker = "TEST_QUERY_SECRET"
+    class Failure(Feed):
+        def fetch(self, *args):
+            raise FetchError(f"https://example.test/?token={marker} /Users/synthetic header=value")
+
+    monkeypatch.setattr(observation_jobs, "ChittorgarhFetcher", Failure)
+    monkeypatch.setattr(calendar, "now", lambda: AT)
+    assert cli.main(["observe"]) == 1
+    captured = capsys.readouterr()
+    assert marker not in captured.out + captured.err
+    assert json.loads(captured.out)["summary"]["failures"] == 2
+    assert marker not in "\n".join(db.iterdump())
+
+
+def test_cli_busy_and_pending_are_not_failed_attempts(db, monkeypatch, capsys):
+    from ipo_intel import observation_jobs
+    from ipo_intel.collection_control import Reservation, write_transaction
+
+    class NeverFetch(Feed):
+        def fetch(self, *args):
+            pytest.fail("Busy work dispatched")
+
+    with write_transaction(db):
+        for job in ("subscriptions", "financials"):
+            decision = ops.collection_decision(db, AT, item=ops.tracked_issue(db, KEY, AT), job=job)
+            Reservation(db, job, KEY, decision.window, AT, source=decision.source, context=decision.context)
+    monkeypatch.setattr(observation_jobs, "ChittorgarhFetcher", NeverFetch)
+    monkeypatch.setattr(calendar, "now", lambda: AT)
+    assert cli.main(["observe"]) == 0
+    captured = capsys.readouterr()
+    output = json.loads(captured.out)
+    assert not captured.err
+    assert output["summary"]["failures"] == 0
+    assert any(job["status"] == "pending" for job in output["plan"])
+    assert sum("busy" in job["reason"] for job in output["plan"]) == 2

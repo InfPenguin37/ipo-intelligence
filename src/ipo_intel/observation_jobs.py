@@ -499,17 +499,31 @@ def daily_source_quality(db, start=None, end=None, *, at):
                                              last_attempt=None, last_success=None, attempts=0,
                                              failures=0, last_error=None, fields_received=[]))
 
-    for job, key, raw, source, success, message in db.execute(
-            """SELECT job,issue_id,attempted_at,source,success,message FROM refresh_log
-               LEFT JOIN refresh_attempt_context ON log_id=id
-               WHERE ingested_at IS NULL OR ingested_at<=? ORDER BY attempted_at,id""", (stamp(at),)):
+    managed_fields = {}
+    attempts = db.execute(
+        """SELECT job,issue_id,attempted_at,source,success,message,
+                  started_at,result,requests,received_fields,components
+           FROM refresh_log LEFT JOIN refresh_attempt_context ON refresh_attempt_context.log_id=id
+           LEFT JOIN refresh_attempt_reports ON refresh_attempt_reports.log_id=id
+           WHERE ingested_at IS NULL OR ingested_at<=? ORDER BY id""", (stamp(at),))
+    for job, key, raw, source, success, message, started, result, requests, fields, components in sorted(
+        attempts, key=lambda entry: instant(entry[6] or entry[2]) or datetime.min.replace(tzinfo=calendar.IST)
+    ):
         if not included(raw):
             continue
         row = bucket(job, key, source)
-        row.update(last_attempt=raw, result="failed" if not success else "partial" if message else "success")
+        row.update(last_attempt=started or raw,
+                   result="failed" if not success else "partial" if message or result == "partial" else "success",
+                   last_requests=requests)
         row["attempts"] += 1
+        if components and (parts := json.loads(components)):
+            row["components"] = parts
         if success:
-            row["last_success"] = raw
+            if not row["last_success"] or instant(raw) >= instant(row["last_success"]):
+                row["last_success"] = raw
+                if fields and (received := json.loads(fields)) is not None:
+                    row["fields_received"] = received
+                    managed_fields[(job, row["issue_id"], source)] = (instant(raw), set(received))
         else:
             row["failures"] += 1
             row["last_error"] = diagnostic_code(message)
@@ -531,6 +545,8 @@ def daily_source_quality(db, start=None, end=None, *, at):
             received.update(json.loads(fields))
 
     for group, (when, values) in latest_receipts.items():
+        if group in managed_fields and managed_fields[group][0] == when:
+            values = managed_fields[group][1]
         row = groups[group]
         job = row["job"]
         raw = stamp(when)
@@ -538,13 +554,13 @@ def daily_source_quality(db, start=None, end=None, *, at):
         row["last_success"] = raw
         required = set(SUB_COLS) if job == "subscriptions" else CORE_FINANCIALS
         row["fields_omitted"] = sorted(required - values)
-        if not row["last_attempt"] or when >= instant(row["last_attempt"]):
+        if (not row["last_attempt"] or when >= instant(row["last_attempt"])) and row.get("result") != "failed":
             row["result"] = "partial" if row["fields_omitted"] else "success"
         fields_now = (live_subscription_fields(db, row["issue_id"], at) if job == "subscriptions"
                       else financial_fields(db, row["issue_id"], at))
         row["carried_fields"] = {field: dict(info, source=diagnostic_source(info["source"]))
                                  for field, info in fields_now.items()
-                                 if info["observed_at"] < raw and field not in values}
+                                 if field not in values}
     return dict(sources=[groups[key] for key in sorted(groups)])
 
 

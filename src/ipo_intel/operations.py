@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS refresh_attempt_context (
     window_start TEXT NOT NULL, context TEXT, ingested_at TEXT NOT NULL,
     started_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS refresh_attempt_reports (
+    log_id INTEGER PRIMARY KEY REFERENCES refresh_log(id),
+    result TEXT NOT NULL, requests INTEGER, received_fields TEXT, components TEXT
+);
 CREATE TABLE IF NOT EXISTS detail_receipts (
     id INTEGER PRIMARY KEY,
     issue_id TEXT NOT NULL, job TEXT NOT NULL, source TEXT NOT NULL,
@@ -277,12 +281,18 @@ def stamp(instant):
 
 
 def log(db, job, instant, source, message="", success=True, issue_id="", *, claim=None, finished=None):
+    if claim is not None:
+        message = diagnostic_code(message) or ""
     receipt = db.execute("INSERT INTO refresh_log(job,issue_id,attempted_at,source,success,message) VALUES(?,?,?,?,?,?)",
                          (job, issue_id, stamp(instant), source, success, message))
     if claim is not None:
         db.execute("INSERT INTO refresh_attempt_context VALUES (?,?,?,?,?)",
                    (receipt.lastrowid, claim.window, claim.context, stamp(finished or instant),
                     claim.event["started_at"]))
+        event = claim.event
+        db.execute("INSERT INTO refresh_attempt_reports VALUES (?,?,?,?,?)",
+                   (receipt.lastrowid, event["result"], event["requests"],
+                    json.dumps(event["fields_received"]), json.dumps(event.get("components"))))
 
 
 def dated_attempts(db, job, key, at, *, scope=None):
@@ -772,10 +782,9 @@ def record_calendar_conflict(db, key, at, source, variants, reason):
 
 def _record_calendar_sources(db, fetcher, at, fallback):
     parts = getattr(fetcher, "calendar_sources", None) or [fallback]
-    managed = isinstance(getattr(fetcher, "http", None), ObservationSession)
     db.executemany("INSERT OR IGNORE INTO calendar_sources VALUES (?,?,?,?,?,?)", (
         (stamp(at), scope, stamp(received), status,
-         "calendar_component_incomplete" if message and managed else message, json.dumps(rows, sort_keys=True))
+         diagnostic_code(message) or "", json.dumps(rows, sort_keys=True))
         for scope, received, status, message, rows in parts
     ))
 
@@ -1393,7 +1402,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             try:
                 with write_transaction(db):
                     claim.finish(finished, "retry" if isinstance(exc, FetchError) and getattr(exc, "retryable", True) else "terminal", deadline, reason="source_or_receipt_failure")
-                    message = (str(exc) if isinstance(exc, ObservationFetchError) or not transport
+                    message = (diagnostic_code(str(exc)) if isinstance(exc, FetchError)
                                else "invalid_detail_or_obsolete_receipt")
                     log(db, job, finished, url, message, False, key, claim=claim)
                 results[key] = message

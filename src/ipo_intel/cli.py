@@ -251,7 +251,10 @@ def _cmd_observation_read(a):
             print(json.dumps(dict(plan=plan, quality=quality_report(db, plan, at)), indent=2))
         return 0
     except (OSError, ValueError, sqlite3.Error) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        if a.cmd == "observe":
+            print(json.dumps({"summary": {"version": 1, "exit_code": 1, "reason": "observation_run_failed"}}))
+        else:
+            print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
         if db is not None:

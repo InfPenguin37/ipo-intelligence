@@ -199,3 +199,7 @@ Implementation `2a58c49`. P11 failed before implementation (95-second parse comm
 ### S4 · Provider deadlines and decoding
 
 Implementation `45a0d3d`. At baseline all five P8/P13 inputs failed. Afterward the correction, reliability and parser suites passed 109 cases, and the expanded structural check passed eight targeted cases. Recognized sparse categories retain omissions; structural financial evidence is required. A cross-slot Retry-After is displayed independently of local backoff. R13/R14 retain partial evidence pending the shared-host and denial matrix. Proceed to S5 and verify P12 across history and quality.
+
+### S5 · Calendar membership and history
+
+Implementation `dda743f`. P12 still failed in daily quality after the S1 planner correction. With committed ingestion filtering it now passes across visibility, plan and quality. The January/December matrix exercises a valid empty first scope, each secondary failure and complete recovery. The focused calendar, owner and migration rehearsal run passed 117 cases. Calendar visibility events retain same-time ordering without overwriting legacy rows. A deliberate refresh after success starts a fresh retry budget. Continue with S6 and P15.
