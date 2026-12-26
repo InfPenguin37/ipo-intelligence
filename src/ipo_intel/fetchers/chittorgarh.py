@@ -459,12 +459,16 @@ class ChittorgarhFetcher(Fetcher):
             try:
                 rows = parse_feed(self.http.get(url, as_json=True))
             except FetchError as error:
+                self.calendar_sources.append((str(year), now(), "failed", str(error), []))
                 if isinstance(error, ObservationFetchError) and str(error) in {
                     "rate_limited", "source_cooldown", "robots_denied", "http_403",
                     "request_budget_expired", "live_collection_disabled",
                 }:
+                    if any(part[2] == "complete" for part in self.calendar_sources):
+                        self.calendar_rows = issues
+                        self.calendar_warning = str(error)
+                        return active(issues, instant)
                     raise
-                self.calendar_sources.append((str(year), now(), "failed", str(error), []))
                 if year != today.year:
                     self.calendar_warning = str(error)
                     continue

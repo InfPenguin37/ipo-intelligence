@@ -242,6 +242,10 @@ CREATE TABLE IF NOT EXISTS calendar_receipt_order (
     source TEXT NOT NULL, data TEXT NOT NULL,
     UNIQUE(issue_id,observed_at,source,data)
 );
+CREATE TABLE IF NOT EXISTS calendar_receipt_ingestion (
+    receipt_id INTEGER PRIMARY KEY REFERENCES calendar_receipt_order(id),
+    ingested_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS calendar_receipt_by_issue ON calendar_receipt_order(issue_id,observed_at,id);
 CREATE TABLE IF NOT EXISTS calendar_observation_authority (
     issue_id TEXT NOT NULL,
@@ -596,9 +600,24 @@ def calendar_history(db, issue_id, at, *, include_authority=False):
         entries.append((*row, 0))
     received = {}
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='calendar_receipt_order'").fetchone():
-        for raw, payload in db.execute("""SELECT observed_at,data FROM calendar_receipt_order
-                WHERE issue_id=? AND observed_at<=? ORDER BY id""", (issue_id, stamp(at))):
+        has_ingestion = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='calendar_receipt_ingestion'").fetchone()
+        receipts = """SELECT r.observed_at,r.data FROM calendar_receipt_order r
+                      WHERE r.issue_id=? AND r.observed_at<=? ORDER BY r.id"""
+        args = (issue_id, stamp(at))
+        if has_ingestion:
+            receipts = """SELECT r.observed_at,r.data FROM calendar_receipt_order r
+                          LEFT JOIN calendar_receipt_ingestion i ON i.receipt_id=r.id
+                          WHERE r.issue_id=? AND r.observed_at<=?
+                          AND (i.ingested_at IS NULL OR i.ingested_at<=?) ORDER BY r.id"""
+            args += (stamp(at),)
+        for raw, payload in db.execute(receipts, args):
             received.setdefault(parse_time(raw), {}).update(present_fields(json.loads(payload)))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='calendar_receipt_ingestion'").fetchone():
+        delayed = set(db.execute("""SELECT r.observed_at,r.data FROM calendar_receipt_order r
+                                   JOIN calendar_receipt_ingestion i ON i.receipt_id=r.id
+                                   WHERE r.issue_id=? AND i.ingested_at>?""", (issue_id, stamp(at))))
+        entries = [entry for entry in entries if entry[:2] not in delayed or not entry[2]]
     for observed, payload, trusted in entries:
         when = parse_time(observed)
         if when and when <= at and (through is None or when > through):
@@ -830,17 +849,26 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
         try:
             transport = prepare_transport(fetcher, db, claim, calendar.now, due + timedelta(days=1))
             visible = fetcher.fetch_active_ipo_schedule()
-            if transport:
+            parts = getattr(fetcher, "calendar_sources", ())
+            successful_parts = [part for part in parts if part[2] != "failed"]
+            if transport and not successful_parts:
                 transport.remaining()
             if not fixed_time:
-                instant = (transport.received_at if transport else None) or calendar.now()
+                instant = max((part[1] for part in successful_parts),
+                              default=(transport.received_at if transport else None) or calendar.now())
             rows = getattr(fetcher, "calendar_rows", visible)
             source = getattr(fetcher, "calendar_source", "Chittorgarh JSON")
+            observations = [
+                (row, part[1] if not fixed_time else instant,
+                 "Chittorgarh HTML" if part[0] == "html" else source)
+                for part in successful_parts for row in part[4]
+            ] if successful_parts else [(row, instant, source) for row in rows]
             warning = getattr(fetcher, "calendar_warning", None)
             if warning and transport:
                 warning = "calendar_component_incomplete"
             with write_transaction(db):
-                claim.finish(instant if fixed_time else calendar.now(), "partial" if warning else "complete",
+                finished = instant if fixed_time else calendar.now()
+                claim.finish(finished, "partial" if warning else "complete",
                              due + timedelta(days=1))
                 if calendar_refresh_deadline(instant) != due:
                     raise ClaimLost
@@ -854,23 +882,26 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                 business_changes = db.total_changes
                 if not warning:
                     db.execute("UPDATE ipos SET active=0 WHERE active=1")
-                for row in rows:
-                    key = canonical_issue(db, calendar.identity(row), instant)
+                for row, received_at, provider in sorted(observations, key=lambda entry: entry[1]):
+                    key = canonical_issue(db, calendar.identity(row), finished)
                     preserve_calendar_baseline(db, key)
                     supplied = present_fields(row)
                     previous = db.execute("SELECT data,observed_at FROM ipos WHERE id=?", (key,)).fetchone()
                     projection = json.loads(previous[0]) if previous else {}
-                    if not previous or not parse_time(previous[1]) or parse_time(previous[1]) <= instant:
+                    if not previous or not parse_time(previous[1]) or parse_time(previous[1]) <= received_at:
                         projection.update(supplied)
                         db.execute("""INSERT INTO ipos VALUES (?,?,?,1)
                             ON CONFLICT(id) DO UPDATE SET data=excluded.data,
                             observed_at=excluded.observed_at,active=1""",
-                            (key, json.dumps(projection), stamp(instant)))
+                            (key, json.dumps(projection), stamp(received_at)))
                     evidence = json.dumps(supplied, sort_keys=True)
-                    save_calendar_observation(db, key, instant, source, evidence, "partial" if warning else "accepted")
-                    db.execute("""INSERT OR IGNORE INTO calendar_receipt_order
+                    save_calendar_observation(db, key, received_at, provider, evidence, "partial" if warning else "accepted")
+                    receipt = db.execute("""INSERT OR IGNORE INTO calendar_receipt_order
                         (issue_id,observed_at,source,data) VALUES (?,?,?,?)""",
-                        (key, stamp(instant), source, evidence))
+                        (key, stamp(received_at), provider, evidence))
+                    if receipt.rowcount:
+                        db.execute("INSERT INTO calendar_receipt_ingestion VALUES (?,?)",
+                                   (receipt.lastrowid, stamp(finished)))
                 for key, active in db.execute("SELECT id,active FROM ipos").fetchall():
                     prior = before_visibility.get(key)
                     if prior and datetime.fromisoformat(prior[0]) < instant:
@@ -880,7 +911,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                             (key, *prior, key))
                     if not prior or prior[1] != active:
                         db.execute("INSERT OR IGNORE INTO calendar_visibility VALUES (?,?,?)",
-                                   (key, stamp(instant), active))
+                                   (key, stamp(finished), active))
                 claim.event.update(rows_changed=db.total_changes - business_changes,
                                    result="empty" if not warning and not rows else claim.event["result"])
                 log(db, "calendar", instant, source, warning or "")
@@ -905,6 +936,8 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
             except ClaimLost:
                 claim.conclude_lost(instant, "calendar", due + timedelta(days=1))
                 last, state, error = status()
+    if not fixed_time:
+        instant = calendar.now()
     successful = next(((when, source) for when, success, _, source in
                        reversed(dated_attempts(db, "calendar", "", instant)) if success), None)
     return {"state": state, "error": error, "source": last[1] if last else None,

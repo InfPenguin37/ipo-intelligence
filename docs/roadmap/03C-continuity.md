@@ -142,3 +142,7 @@ P5 now passes. A worker returning after its lease reports failure, records aband
 ### B1 · Response classification
 
 Strict subscription retrieval distinguishes unrecognized pages from recognized tables with missing values. P1, parser and reliability checks passed (56 tests). Managed same-host redirects honor destination robots rules, and expired Retry-After dates use a fallback delay. The extended concurrent host/provider matrix is still open. Next is B2.
+
+### B2 · Calendar components and receipt timing
+
+P2 now passes with the first scope retained and a mixed result when the second scope is rate-limited. Calendar rows use individual component receipt times, and additive ingestion metadata fences them from historical readers before commit. Calendar, tracking and correction checks passed (208 tests, with P6/P7 reserved for their own steps). The larger scope/failure cross-product remains open. Next is C1.
