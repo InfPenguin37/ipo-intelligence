@@ -758,3 +758,58 @@ def test_managed_retry_budget_survives_reopen(db, monkeypatch, failure):
     performed = [event for event in attempts if event["started_at"]]
     assert [event["result"] for event in performed] == ["retry", "retry", "exhausted"]
     assert [event["requests"] for event in performed] == [1, 1, 1]
+
+
+@pytest.mark.parametrize(("label", "multiple", "expected"), [
+    ("QIB", "1.75", {"sub_qib": 1.75}), ("QIB", "-", {}),
+    ("Retail", "0", {"sub_retail": 0}), ("NII", "-1.25", {"sub_nii": -1.25}),
+])
+def test_p8_subscription_uses_named_multiple_column(label, multiple, expected):
+    from ipo_intel.fetchers import tables
+    from ipo_intel.fetchers.chittorgarh import parse_subscription
+
+    html = f"""<table><tr><th>Subscription (Times)</th><th>Category</th><th>Shares Bid</th></tr>
+    <tr><td>{multiple}</td><td>{label}</td><td>12,500</td></tr></table>"""
+    assert parse_subscription(tables.read_tables(html), require_structure=True) == expected
+
+
+def test_p13_retry_report_respects_provider_deadline(db, monkeypatch):
+    from ipo_intel.fetchers.http import ObservationSession
+
+    class Limited:
+        status_code = 429
+        headers = {"Retry-After": "3600"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(calendar, "now", lambda: AT)
+    http = ObservationSession(db)
+    http.allowed = lambda *_: True
+    http.s.get = lambda *args, **kwargs: Limited()
+    events = []
+    ops.refresh_details(db, True, ChittorgarhFetcher(http), events=events)
+    blocked = ops.stamp(AT + timedelta(hours=1))
+    assert events[0]["provider_retry_at"] == blocked
+    assert events[0]["next_retry"] is None
+    job = next(row for row in plan_jobs(db, AT + timedelta(seconds=1)) if row["job"] == "subscriptions")
+    assert job["next_due_at"] == blocked
+
+
+@pytest.mark.parametrize(("body", "valid"), [
+    ("<html>Verify you are human</html>", False),
+    ("<table><tr><th>IPO Details</th><th>Value</th></tr><tr><td>Issue Size</td><td>100</td></tr></table>", False),
+    ("<table><tr><th>Particulars</th><th>31 Mar 2026</th></tr><tr><td>Net Worth</td><td>-</td></tr></table>", True),
+])
+def test_financial_observation_requires_statement_structure(db, body, valid):
+    class Http:
+        def get(self, *args, **kwargs):
+            return body
+
+    events = []
+    ops.refresh_details(db, fetcher=ChittorgarhFetcher(Http()), instant=AT, events=events)
+    assert events[0]["result"] == ("partial" if valid else "terminal")
+    assert observation_summary(events)["exit_code"] == (0 if valid else 1)

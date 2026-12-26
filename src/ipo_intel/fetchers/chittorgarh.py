@@ -320,33 +320,34 @@ def parse_valuation(tables: list[pd.DataFrame]) -> dict:
 
 
 def parse_subscription(tables: list[pd.DataFrame], *, require_structure=False) -> dict:
-    """Category subscription (times). Uses the last numeric cell in each category row."""
-    for df in tables:
-        if df.shape[1] < 2:
+    """Read multiples from the declared subscription column."""
+    for table in tables:
+        headers = [T.norm(column) for column in table.columns]
+        categories = [i for i, name in enumerate(headers)
+                      if name in {"category", "investor category", "investor type"}]
+        multiples = [i for i, name in enumerate(headers)
+                     if re.fullmatch(r"subscription\s*(?:\(times?\)|times?|\(x\)|x)", name)]
+        if len(categories) != 1 or len(multiples) != 1:
             continue
-        headers = [T.norm(column) for column in df.columns]
-        if not any(
-            "subscription" in header and ("time" in header or "times" in header)
-            for header in headers
-        ):
-            continue
-        labels = [T.norm(x) for x in df.iloc[:, 0]]
-        if not any(re.search(r"qib|qualified", lab) for lab in labels):
-            continue
-        out: dict = {}
-        for lab, (_, row) in zip(labels, df.iterrows()):
-            val = T.last_numeric(row.iloc[1:])
-            if val is None:
+        recognized = False
+        values = {}
+        for label, raw in zip(table.iloc[:, categories[0]], table.iloc[:, multiples[0]]):
+            label = T.norm(label)
+            if re.search(r"qib|qualified", label):
+                field = "sub_qib"
+            elif re.search(r"\bnii\b|non.?institutional|\bhni\b", label):
+                field = "sub_nii"
+            elif re.search(r"retail|\brii\b", label):
+                field = "sub_retail"
+            elif label.startswith("total"):
+                field = "sub_overall"
+            else:
                 continue
-            if re.search(r"qib|qualified", lab):
-                out.setdefault("sub_qib", val)
-            elif re.search(r"\bnii\b|non.?institutional|\bhni\b", lab):
-                out.setdefault("sub_nii", val)
-            elif re.search(r"retail|\brii\b", lab):
-                out.setdefault("sub_retail", val)
-            elif lab.startswith("total"):
-                out.setdefault("sub_overall", val)
-        return out
+            recognized = True
+            if (number := T.to_num(raw)) is not None:
+                values.setdefault(field, number)
+        if recognized:
+            return values
     if require_structure:
         raise ObservationFetchError("invalid_subscription_structure")
     return {}
@@ -458,7 +459,11 @@ class ChittorgarhFetcher(Fetcher):
                 year=year, financial_year=f"{year}-{(year + 1) % 100:02d}"
             )
             try:
-                rows = parse_feed(self.http.get(url, as_json=True))
+                payload = self.http.get(url, as_json=True)
+                try:
+                    rows = parse_feed(payload)
+                except FetchError as exc:
+                    raise ObservationFetchError("invalid_calendar_response") from exc
             except FetchError as error:
                 self.calendar_sources.append((str(year), now(), "failed", str(error), []))
                 self.calendar_retryable &= getattr(error, "retryable", True)
@@ -516,7 +521,7 @@ class ChittorgarhFetcher(Fetcher):
             subscription_url = find_subscription_url(html, ipo_name)
             subscription_tables = T.read_tables(self.http.get(subscription_url)) if subscription_url else tables
             out.update(parse_subscription(subscription_tables))
-        if not out:
+        if not out and include_subscriptions:
             raise FetchError("page fetched but no known fields could be parsed; try `ipo probe`")
         return out
 
@@ -528,20 +533,29 @@ class ChittorgarhFetcher(Fetcher):
 
         fields = self.fetch(ipo_name, url, include_subscriptions=False)
         html, _ = self._detail_cache.get(detail_url(url), (None, None))
-        if html:
-            tables = T.read_tables(html)
-            periods = {}
-            for field, label in (
-                ("latest_total_income_cr", r"^(?:total income|revenue)$"),
-                ("latest_annual_pat_cr", r"^(?:profit after tax|net profit|pat)$"),
-                ("latest_net_worth_cr", r"^net worth$"),
-            ):
-                candidates = _dated_values(tables, label)
-                dates = [period for period in candidates if field.endswith("worth_cr") or period.month == 3]
-                if dates and field in fields:
-                    periods[field] = max(dates).isoformat()
-            if periods:
-                fields.update(financial_periods=periods, financial_units="INR crore")
+        tables = T.read_tables(html or "")
+        labels = (
+            ("latest_total_income_cr", r"^(?:total income|revenue)$"),
+            ("latest_annual_pat_cr", r"^(?:profit after tax|net profit|pat)$"),
+            ("latest_net_worth_cr", r"^net worth$"),
+        )
+        statement = any(
+            any(pd.notna(pd.to_datetime(str(column), errors="coerce", dayfirst=True))
+                for column in table.columns[1:])
+            and any(re.search(pattern, T.norm(label)) for label in table.iloc[:, 0]
+                    for pattern in (*[pattern for _, pattern in labels], r"^ebitda$", r"^total borrowing"))
+            for table in tables if table.shape[1] > 1
+        )
+        if not statement:
+            raise ObservationFetchError("invalid_financial_structure")
+        periods = {}
+        for field, pattern in labels:
+            candidates = _dated_values(tables, pattern)
+            dates = [period for period in candidates if field.endswith("worth_cr") or period.month == 3]
+            if dates and field in fields:
+                periods[field] = max(dates).isoformat()
+        if periods:
+            fields.update(financial_periods=periods, financial_units="INR crore")
         return fields
 
     def fetch_subscriptions(self, ipo_name: str, url: str) -> dict:

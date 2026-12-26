@@ -820,14 +820,17 @@ def collection_state(db, job, key, at, window, intervals, source, *, force=False
     applicable = dated_attempts(db, job, key, at, scope=(stamp(window), context, intervals, source))
     if not force and any(row[1] and (job != "calendar" or not row[2]) for row in applicable):
         return "done", "Already refreshed in this window", None
+    reason, retry_at = reservation_status(db, job, key, window, at, force=force, source=source,
+                                          context=context)
     if applicable:
         latest = applicable[-1]
         if latest[2] != "attempt_timed_out" and (not latest[1] or latest[2] or (force and job == "calendar")):
-            retry_at = parse_time(latest[0]) + timedelta(minutes=5)
-            if retry_at > at:
-                return "skipped", "Waiting for retry cooldown", stamp(retry_at)
-    reason, retry_at = reservation_status(db, job, key, window, at, force=force, source=source,
-                                            context=collection_context(job, source, intervals))
+            retry = stamp(parse_time(latest[0]) + timedelta(minutes=5))
+            if retry > stamp(at):
+                if reason:
+                    retry_at = max(retry, retry_at) if retry_at else None
+                else:
+                    return "skipped", "Waiting for retry cooldown", retry
     if reason:
         return "skipped", f"Collection reservation: {reason}", retry_at
     return "due", "Refresh window open", None

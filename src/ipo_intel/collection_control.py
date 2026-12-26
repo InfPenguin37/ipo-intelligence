@@ -28,15 +28,23 @@ def utc(at):
     return stamp(at)
 
 
+def provider_retry_at(db, source, at):
+    if not source:
+        return None
+    row = db.execute("SELECT blocked_until FROM collection_source_limits WHERE host=?",
+                     (urlsplit(source).hostname,)).fetchone()
+    return row[0] if row and row[0] and row[0] > utc(at) else None
+
+
 def reservation_status(db, job, issue_id, window, at, *, force=False, source=None, context=None):
     row = db.execute(
         "SELECT window,state,expires_at,attempts,retry_at FROM collection_jobs WHERE job=? AND issue_id=?",
         (job, issue_id),
     ).fetchone()
-    host = urlsplit(source).hostname if source else None
-    blocked = db.execute("SELECT blocked_until FROM collection_source_limits WHERE host=?", (host,)).fetchone()
-    if blocked and blocked[0] and blocked[0] > utc(at):
-        return "source_cooldown", blocked[0]
+    blocked = provider_retry_at(db, source, at)
+    if blocked:
+        local = row[4] if row and row[0] == utc(window) and not context_changed(db, job, issue_id, context) else None
+        return "source_cooldown", max(blocked, local or blocked)
     if issue_id:
         from .operations import canonical_issue
         for alias, expiry in db.execute(
@@ -72,7 +80,7 @@ def diagnostic_code(message):
     """Translate arbitrary stored provider text to a safe operational code."""
     known = {
         "attempt_timed_out", "calendar_component_incomplete", "invalid_calendar_response",
-        "invalid_detail_or_obsolete_receipt", "invalid_subscription_structure", "invalid_json",
+        "invalid_detail_or_obsolete_receipt", "invalid_subscription_structure", "invalid_financial_structure", "invalid_json",
         "live_collection_disabled", "network_error", "rate_limited", "request_budget_expired",
         "robots_denied", "source_cooldown", "unsupported_destination", "response_too_large",
         "redirect_limit", "cross_host_redirect",
@@ -117,6 +125,7 @@ class Reservation:
         self.key = job, issue_id
         self.window = utc(window)
         self.context = context
+        self.source = source
         self.token = uuid4().hex
         self.attempt = 1
         self.reason, retry_at = reservation_status(
@@ -192,14 +201,21 @@ class Reservation:
             next_at = at + timedelta(minutes=5 * self.attempt)
             if deadline is None or next_at < deadline:
                 retry = utc(next_at)
+        provider = provider_retry_at(self.db, self.source, at)
+        if self.transport and getattr(self.transport, "blocked_until", None):
+            provider = max(filter(None, (provider, self.transport.blocked_until)))
+        effective = max(retry, provider) if retry and provider else retry
+        if effective and deadline and effective >= utc(deadline):
+            effective = None
         if state == "retry" and self.attempt >= 3:
             state = "exhausted"
         self.db.execute(
             "UPDATE collection_jobs SET state=?,retry_at=? WHERE job=? AND issue_id=? AND token=?",
             (state, retry, *self.key, self.token),
         )
-        self.event.update(result=state, reason=reason, finished_at=utc(at), next_retry=retry,
+        self.event.update(result=state, reason=reason, finished_at=utc(at), next_retry=effective,
+                          local_retry_at=retry, provider_retry_at=provider,
                           window_end=utc(deadline) if deadline else None,
                           elapsed_ms=round(self.elapsed() * 1000),
                           requests=self.transport.requests if self.transport else None)
-        return retry
+        return effective

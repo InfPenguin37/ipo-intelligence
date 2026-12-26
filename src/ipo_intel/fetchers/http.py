@@ -92,6 +92,7 @@ class ObservationSession(PoliteSession):
         self.end = end
         self.requests = 0
         self.received_at = None
+        self.blocked_until = None
 
     def remaining(self):
         budget = 90 - self.claim.elapsed()
@@ -126,6 +127,7 @@ class ObservationSession(PoliteSession):
                     row = self.db.execute("SELECT next_at, blocked_until FROM collection_source_limits "
                                           "WHERE host=?", (host,)).fetchone()
                     if row and row[1] and instant(row[1]) > at:
+                        self.blocked_until = row[1]
                         raise ObservationFetchError("source_cooldown", retryable=True)
                     wait = (instant(row[0]) - at).total_seconds() if row else 0
                     if wait <= 0:
@@ -171,6 +173,7 @@ class ObservationSession(PoliteSession):
                             self.db.execute("""UPDATE collection_source_limits
                                 SET blocked_until=MAX(COALESCE(blocked_until, ''), ?) WHERE host=?""",
                                 (utc(until), host))
+                        self.blocked_until = utc(until)
                         raise ObservationFetchError("rate_limited", retryable=True)
                     if code != 200:
                         raise ObservationFetchError(f"http_{code}", retryable=code == 408 or 500 <= code <= 504)

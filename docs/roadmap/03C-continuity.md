@@ -191,3 +191,7 @@ Implementation `863de18`. Both P9/P10 failed at baseline and now pass. The timin
 ### S2 · Shared ownership
 
 Implementation `2b96709`. The focused contention run passed eight cases across all three jobs, both CLI/AppTest winning orders, unrelated offer progress and expired-owner replacement. The forced alias probe passed separately. R05 has same-job process and distinct-offer progress evidence. R06 has paired CLI/Streamlit and forced alias evidence. The alias-remap race and a lock-wait completion race still need separate proof. Continue with S3 and P11.
+
+### S3 · Shared deadline
+
+Implementation `2a58c49`. P11 failed before implementation (95-second parse committed), then passed. The seven-case deadline/retry/lease/year-boundary selection passed. Managed 408, 503, synthetic blocking timeout and stalled stream each dispatch at 0/5/15 minutes over reopened stores and exhaust once. A single monotonic budget now starts at claim and is checked after parsing and before commit. DNS and socket calls already in progress are still cooperative. Begin S4 with P8/P13.
