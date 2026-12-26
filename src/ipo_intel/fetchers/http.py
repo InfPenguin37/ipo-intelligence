@@ -142,7 +142,10 @@ class ObservationSession(PoliteSession):
             budget = self.remaining()
             if not config.scrapers_enabled():
                 raise ObservationFetchError("live_collection_disabled")
-            self.claim.verify(self.clock())
+            at = self.clock()
+            self.claim.verify(at)
+            if check_scope := getattr(self.claim, "check_scope", None):
+                check_scope(at)
             self.requests += 1
             try:
                 with self.s.get(url, timeout=(min(5, budget), min(25, budget)),

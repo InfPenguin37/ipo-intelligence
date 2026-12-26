@@ -179,3 +179,7 @@ Added explicit subprocess exits immediately after claim and fetch, plus the exis
 - All seven review probes pass. R08, R10 and R23 are newly evidenced. **18 rows remain open**, with exact residual cases listed in the [register](03C-acceptance.md). Examples include the actual Streamlit/CLI contention pairing, a stalled managed response, concurrent mutation during evaluation, and one integrated rehearsal combining a worker exit with provider failures. These rows still require verified evidence before recommending acceptance.
 - HTTP deadlines remain cooperative. In-progress DNS or a blocking read can overrun the budget. The lease fences late results. Latest successful retrieval and last complete calendar retrieval still have distinct meanings.
 - Review diff `git diff b623bb7...9679da2`. Stop for Astra. The scope remains local observation at ₹0. ML, automation activation, remote actions and Phase 3D remain gated.
+
+### S0 · Final correction baseline
+
+Joy authorized S0–S11 on the local branch. Baseline `eb8f7e2` contains `203afe6` and `b623bb7`. The full existing Conda suite passed **385 tests in 38.11 seconds**. Test setup in `tests/conftest.py` isolates storage and forbids real HTTP. The plan is in `30d5b66`. R01–R02 retain baseline evidence. Start S1 with P9 and P10 in `tests/test_3c_corrections.py`.

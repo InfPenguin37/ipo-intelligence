@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
 from . import calendar, config
@@ -25,6 +26,11 @@ CREATE TABLE IF NOT EXISTS refresh_log (
     success INTEGER, message TEXT
 );
 CREATE INDEX IF NOT EXISTS refresh_by_job ON refresh_log(job, issue_id, id);
+CREATE TABLE IF NOT EXISTS refresh_attempt_context (
+    log_id INTEGER PRIMARY KEY REFERENCES refresh_log(id),
+    window_start TEXT NOT NULL, context TEXT, ingested_at TEXT NOT NULL,
+    started_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS detail_receipts (
     id INTEGER PRIMARY KEY,
     issue_id TEXT NOT NULL, job TEXT NOT NULL, source TEXT NOT NULL,
@@ -264,17 +270,35 @@ def stamp(instant):
     return instant.astimezone(timezone.utc).isoformat(timespec="microseconds")
 
 
-def log(db, job, instant, source, message="", success=True, issue_id=""):
-    db.execute("INSERT INTO refresh_log(job,issue_id,attempted_at,source,success,message) VALUES(?,?,?,?,?,?)",
-               (job, issue_id, stamp(instant), source, success, message))
+def log(db, job, instant, source, message="", success=True, issue_id="", *, claim=None, finished=None):
+    receipt = db.execute("INSERT INTO refresh_log(job,issue_id,attempted_at,source,success,message) VALUES(?,?,?,?,?,?)",
+                         (job, issue_id, stamp(instant), source, success, message))
+    if claim is not None:
+        db.execute("INSERT INTO refresh_attempt_context VALUES (?,?,?,?,?)",
+                   (receipt.lastrowid, claim.window, claim.context, stamp(finished or instant),
+                    claim.event["started_at"]))
 
 
-def dated_attempts(db, job, key, at):
-    """Order by actual instants, including historical offsets and exact cutoff ties."""
-    rows = db.execute("""SELECT attempted_at,success,message,source FROM refresh_log
-                       WHERE job=? AND issue_id=? ORDER BY id""", (job, key))
-    return sorted(((stamp(when), success, message, source) for raw, success, message, source in rows
-                   if (when := parse_time(raw)) and when <= at), key=lambda row: row[0])
+def dated_attempts(db, job, key, at, *, scope=None):
+    """Return visible attempts ordered by retrieval time and persistent capture order."""
+    rows = db.execute("""SELECT attempted_at,success,message,source,window_start,context,ingested_at
+                         FROM refresh_log LEFT JOIN refresh_attempt_context ON log_id=id
+                         WHERE job=? AND issue_id=? ORDER BY id""", (job, key))
+    result = []
+    for raw, success, message, source, window, context, ingested in rows:
+        when = parse_time(raw)
+        if when is None or when > at or (ingested and parse_time(ingested) > at):
+            continue
+        if scope:
+            start, expected_context, intervals, route = scope
+            if window:
+                if window != start or context != expected_context:
+                    continue
+            elif ((job != "calendar" and source != route)
+                  or not any(left <= when < right for left, right in intervals)):
+                continue
+        result.append((stamp(when), success, message, source))
+    return sorted(result, key=lambda row: row[0])
 
 
 def conflicting_automatic_mapping(alias, canonical, reason):
@@ -792,11 +816,8 @@ def collection_state(db, job, key, at, window, intervals, source, *, force=False
     """Determine due work using the same receipt and reservation rules for every caller."""
     if not config.scrapers_enabled():
         return "disabled", "Live collection disabled", None
-    applicable = [
-        row for row in dated_attempts(db, job, key, at)
-        if (job == "calendar" or row[3] == source)
-        and any(left <= parse_time(row[0]) < right for left, right in intervals)
-    ]
+    context = collection_context(job, source, intervals)
+    applicable = dated_attempts(db, job, key, at, scope=(stamp(window), context, intervals, source))
     if not force and any(row[1] and (job != "calendar" or not row[2]) for row in applicable):
         return "done", "Already refreshed in this window", None
     if applicable:
@@ -835,11 +856,10 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                 instant = calendar.now()
                 due = calendar_refresh_deadline(instant)
             last, state, error = status()
-            ready, reason, _ = collection_state(db, "calendar", "", instant, due,
-                                           [(due, due + timedelta(days=1))],
-                                           config.URLS["ipo_schedule"], force=force)
-            if ready == "due" or reason.startswith("Collection reservation:"):
-                claim = Reservation(db, "calendar", "", due, instant, force=force, events=events, source=config.URLS["ipo_schedule"])
+            decision = collection_decision(db, instant, force=force)
+            if decision.state == "due" or decision.reason.startswith("Collection reservation:"):
+                claim = Reservation(db, "calendar", "", due, instant, force=force, events=events,
+                                    source=decision.source, context=decision.context)
     else:
         last, _, error = status()
         state = "disabled"
@@ -926,7 +946,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                                    (key, stamp(finished), active))
                 claim.event.update(rows_changed=sum(before.get(key) != value for key, value in after.items()),
                                    result="empty" if not warning and not rows else claim.event["result"])
-                log(db, "calendar", instant, source, warning or "")
+                log(db, "calendar", instant, source, warning or "", claim=claim, finished=finished)
             if not warning:
                 last = (stamp(instant), source)
             state, error = ("partial" if warning else "live"), warning or ""
@@ -943,7 +963,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None
                     claim.finish(instant, "retry" if getattr(exc, "retryable", True) else "terminal",
                                  due + timedelta(days=1), reason="source_failure")
                     _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", message, []))
-                    log(db, "calendar", instant, "Chittorgarh", message, False)
+                    log(db, "calendar", instant, "Chittorgarh", message, False, claim=claim)
                 state, error = ("stale" if last else "unavailable"), message
             except ClaimLost:
                 claim.conclude_lost(instant, "calendar", due + timedelta(days=1))
@@ -1177,7 +1197,7 @@ def detail_window(db, item, at, subscriptions, force):
     from .collection_evidence import schedule_at
     from .observation_jobs import applicable_subscription_intervals, slot_floor
 
-    if not item or review_job(item) or not item.get("detail_url"):
+    if not item or review_job(item) or not item.get("detail_url") or settlement_at(db, item["issue_id"], at)[0]:
         return None
     local = at.astimezone(IST)
     state = calendar.status(item, at)
@@ -1193,7 +1213,9 @@ def detail_window(db, item, at, subscriptions, force):
         since = financial_refresh_window(db, item, at)
         if since is None and not force:
             return None
-        since = since or local.replace(hour=0, minute=0, second=0, microsecond=0)
+        midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        revision = financial_revision_at(db, key, at)
+        since = since or max(midnight, revision or midnight)
         return since, [(since, at + timedelta(microseconds=1))]
     since = slot_floor(local)
     if schedule:
@@ -1203,6 +1225,42 @@ def detail_window(db, item, at, subscriptions, force):
             or not config.MONITOR_FROM <= local.strftime("%H:%M") < config.MONITOR_UNTIL):
         return None
     return since, [(since, since + timedelta(minutes=30))]
+
+
+@dataclass(frozen=True)
+class CollectionDecision:
+    job: str
+    key: str
+    source: str
+    window: datetime
+    intervals: tuple
+    state: str
+    reason: str
+    retry: str | None
+
+    @property
+    def context(self):
+        return collection_context(self.job, self.source, self.intervals)
+
+    @property
+    def deadline(self):
+        return max(right for _, right in self.intervals)
+
+
+def collection_decision(db, at, *, item=None, job="calendar", force=False):
+    """Resolve the current route and window for both planning and collection."""
+    if job == "calendar":
+        key, source = "", config.URLS["ipo_schedule"]
+        window = calendar_refresh_deadline(at)
+        intervals = ((window, window + timedelta(days=1)),)
+    else:
+        timing = detail_window(db, item, at, job == "subscriptions", force)
+        if timing is None:
+            return None
+        key, source = item["issue_id"], item["detail_url"]
+        window, intervals = timing
+    state, reason, retry = collection_state(db, job, key, at, window, intervals, source, force=force)
+    return CollectionDecision(job, key, source, window, tuple(intervals), state, reason, retry)
 
 
 def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None, force=False, *, events=None):
@@ -1225,19 +1283,27 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             item = tracked_issue(db, key, at)
             if not item or item["issue_id"] != key:
                 continue
-            window = detail_window(db, item, at, subscriptions, force)
-            if not window:
+            decision = collection_decision(db, at, item=item, job=job, force=force)
+            if decision is None:
                 continue
-            since, allowed = window
-            url = item["detail_url"]
-            ready, reason, _ = collection_state(db, job, key, at, since, allowed, url, force=force)
-            if ready != "due" and not reason.startswith("Collection reservation:"):
+            since, allowed, url = decision.window, decision.intervals, decision.source
+            if decision.state != "due" and not decision.reason.startswith("Collection reservation:"):
                 continue
-            claim = Reservation(db, job, key, since or at, at, force=force, events=events, source=url,
-                                context=collection_context(job, url, allowed))
+            claim = Reservation(db, job, key, since, at, force=force, events=events, source=url,
+                                context=decision.context)
             if claim.reason:
                 continue
-        deadline = max(right for _, right in allowed) if subscriptions else None
+        def check_scope(when):
+            current = tracked_issue(db, key, when)
+            receipt = detail_window(db, current, when, subscriptions, force)
+            if (not receipt or canonical_issue(db, key, when) != key
+                    or current["issue_id"] != key or current.get("detail_url") != url
+                    or receipt[0] != since):
+                raise ValueError("Issue, source or eligibility changed during collection")
+            return current, receipt[1]
+
+        claim.check_scope = check_scope
+        deadline = decision.deadline if subscriptions else None
         observed = None
         transport = None
         try:
@@ -1253,22 +1319,20 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             with write_transaction(db):
                 finished = instant or calendar.now()
                 claim.verify(finished)
-                current = tracked_issue(db, key, finished)
-                receipt = detail_window(db, current, finished, subscriptions, force)
-                if ((observed < at and not (subscriptions and transport)) or not receipt or current["issue_id"] != key
-                        or current.get("detail_url") != url or receipt[0] != since):
-                    raise ValueError("Issue, source or eligibility changed during collection")
+                current, current_intervals = check_scope(finished)
+                if observed < at and not (subscriptions and transport):
+                    raise ValueError("Reading preceded claim")
                 business_changes = db.total_changes
                 if subscriptions:
                     if not all(any(left <= min(at, observed) <= max(at, observed) < right for left, right in portions)
-                               for portions in (allowed, receipt[1])):
+                               for portions in (allowed, current_intervals)):
                         raise ValueError("Reading arrived outside the requested interval")
                     try:
                         save_subscription(db, current, data, observed, url, ingested=finished)
                     except ValueError as exc:
                         # Retain the eligible raw invalid-field evidence for quality reporting.
                         claim.finish(finished, "terminal", deadline, reason="invalid_fields")
-                        log(db, job, observed, url, str(exc), False, key)
+                        log(db, job, observed, url, str(exc), False, key, claim=claim, finished=finished)
                         results[key] = str(exc)
                         continue
                 else:
@@ -1283,7 +1347,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                                    fields_carried=sorted(set(missing).intersection(previous)))
                 if missing:
                     claim.event["result"] = "partial"
-                log(db, job, observed, url, issue_id=key)
+                log(db, job, observed, url, issue_id=key, claim=claim, finished=finished)
             results[key] = "ok"
         except ClaimLost:
             claim.conclude_lost(instant or calendar.now(), url, deadline)
@@ -1295,7 +1359,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                     claim.finish(finished, "retry" if isinstance(exc, FetchError) and getattr(exc, "retryable", True) else "terminal", deadline, reason="source_or_receipt_failure")
                     message = (str(exc) if isinstance(exc, ObservationFetchError) or not transport
                                else "invalid_detail_or_obsolete_receipt")
-                    log(db, job, finished, url, message, False, key)
+                    log(db, job, finished, url, message, False, key, claim=claim)
                 results[key] = message
             except ClaimLost:
                 claim.conclude_lost(instant or calendar.now(), url, deadline)

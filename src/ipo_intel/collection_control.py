@@ -116,6 +116,7 @@ class Reservation:
         self.db = db
         self.key = job, issue_id
         self.window = utc(window)
+        self.context = context
         self.token = uuid4().hex
         self.attempt = 1
         self.reason, retry_at = reservation_status(
@@ -178,7 +179,7 @@ class Reservation:
                 (state, *self.key, self.token),
             ).rowcount
             if changed:
-                log(self.db, self.key[0], at, source, "attempt_timed_out", False, self.key[1])
+                log(self.db, self.key[0], at, source, "attempt_timed_out", False, self.key[1], claim=self)
         self.event.update(result=state, reason="attempt_timed_out", **common)
 
     def finish(self, at, state, deadline=None, *, reason=None):

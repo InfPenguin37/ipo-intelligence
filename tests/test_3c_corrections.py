@@ -490,3 +490,98 @@ def test_provider_pause_applies_across_windows(db):
     assert subscription_status(db, AT + timedelta(minutes=30)) == "skipped"
     assert ops.refresh_details(db, True, Feed(), AT + timedelta(minutes=30)) == {}
     assert subscription_status(db, AT + timedelta(minutes=35)) == "due"
+
+
+def test_p9_late_failure_does_not_consume_new_slot(db, monkeypatch):
+    class Feed:
+        calls = 0
+
+        def fetch(self, *args):
+            self.calls += 1
+            if self.calls == 1:
+                clock[0] += timedelta(seconds=2)
+            return {"sub_retail": 0}
+
+    clock = [AT + timedelta(minutes=29, seconds=59)]
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    feed = Feed()
+    assert ops.refresh_details(db, True, feed)[KEY] != "ok"
+    job = next(row for row in plan_jobs(db, clock[0]) if row["job"] == "subscriptions")
+    assert job["status"] == "due"
+    assert ops.refresh_details(db, True, feed)[KEY] == "ok"
+    assert feed.calls == 2
+
+
+def test_p10_force_reuses_current_financial_revision(monkeypatch):
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+
+    class Feed:
+        def fetch_active_ipo_schedule(self):
+            return [ROW]
+
+        def fetch(self, *args):
+            return dict.fromkeys(ops.CORE_FINANCIALS, 10)
+
+    with Store().con as con:
+        feed = Feed()
+        ops.refresh_calendar(con, fetcher=feed, instant=AT)
+        assert ops.refresh_details(con, fetcher=feed, instant=AT + timedelta(seconds=1))[KEY] == "ok"
+        assert ops.refresh_details(con, fetcher=feed, instant=AT + timedelta(minutes=1)) == {}
+        assert ops.refresh_details(con, fetcher=feed, instant=AT + timedelta(minutes=2), force=True)[KEY] == "ok"
+
+
+@pytest.mark.parametrize(("delta", "state"), [(0, None), (1, "suspended"), (1, "withdrawn"), (6, None)])
+def test_detail_eligibility_matches_plan_and_dispatch(db, delta, state):
+    at = AT + timedelta(days=delta)
+    if state:
+        with db:
+            db.execute("UPDATE ipos SET data=? WHERE id=?",
+                       (json.dumps(dict(ROW, source_status=state, closing_date="2026-12-28")), KEY))
+
+    class Counting(Feed):
+        calls = 0
+
+        def fetch(self, *args):
+            self.calls += 1
+            return super().fetch(*args)
+
+    feed = Counting()
+    planned = {row["job"] for row in plan_jobs(db, at) if row["issue_id"] == KEY and row["status"] == "due"}
+    for job in ("financials", "subscriptions"):
+        prior = feed.calls
+        result = ops.refresh_details(db, job == "subscriptions", feed, at)
+        assert bool(result) == (feed.calls == prior + 1) == (job in planned)
+    assert planned == ({"subscriptions", "financials"} if delta == 0 else set())
+
+
+def test_financial_plan_and_dispatch_follow_material_revision(db):
+    class Source:
+        def __init__(self, **kwargs):
+            self.terms = ROW | kwargs
+
+        def fetch_active_ipo_schedule(self):
+            return [self.terms]
+
+        def fetch_financials(self, *args):
+            return dict.fromkeys(ops.CORE_FINANCIALS, 10)
+
+    def status(at):
+        return next(row["status"] for row in plan_jobs(db, at) if row["job"] == "financials")
+
+    initial = AT + timedelta(minutes=10)
+    discovery = Source(price_band_high=100)
+    ops.refresh_calendar(db, True, discovery, initial)
+    assert status(initial) == "due"
+    assert ops.refresh_details(db, fetcher=discovery, instant=initial) == {KEY: "ok"}
+    assert status(initial) == "skipped"
+    cosmetic_time = initial + timedelta(minutes=10)
+    cosmetic = Source(name="Renamed", price_band_high=100)
+    ops.refresh_calendar(db, True, cosmetic, cosmetic_time)
+    assert status(cosmetic_time) == "skipped"
+    assert not ops.refresh_details(db, fetcher=cosmetic, instant=cosmetic_time)
+    revised_time = cosmetic_time + timedelta(minutes=10)
+    revised = Source(price_band_high=101)
+    ops.refresh_calendar(db, True, revised, revised_time)
+    assert status(revised_time) == "due"
+    assert ops.refresh_details(db, fetcher=revised, instant=revised_time) == {KEY: "ok"}
+    assert status(revised_time) == "skipped"

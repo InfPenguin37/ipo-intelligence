@@ -8,7 +8,7 @@ from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpo
 from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, collection_state, detail_window, financial_fields, calendar_refresh_deadline, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, issue_aliases, refresh_calendar,
+from .operations import (CORE_FINANCIALS, collection_decision, financial_fields, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, issue_aliases, refresh_calendar,
                          refresh_details, review_job, settlement_at, stamp, subscription_readings, tracked_issues, live_subscription_fields)
 
 
@@ -47,7 +47,6 @@ def subscription_windows(schedule):
 def plan_jobs(db, at):
     local = at.astimezone(calendar.IST)
     day = local.date().isoformat()
-    calendar_window = calendar_refresh_deadline(at)
     slot = slot_floor(local)
     out = []
 
@@ -73,10 +72,8 @@ def plan_jobs(db, at):
                         next_due_at=retry or (stamp(end) if end and end > at else None),
                         last_attempt_at=attempt[0] if attempt else None, last_success_at=success))
 
-    state, reason, retry = collection_state(db, "calendar", "", at, calendar_window,
-                                             [(calendar_window, calendar_window + DAY)],
-                                             config.URLS["ipo_schedule"])
-    add("calendar", "", state, reason, calendar_window, retry=retry)
+    decision = collection_decision(db, at)
+    add("calendar", "", decision.state, decision.reason, decision.window, retry=decision.retry)
     add("market", "", "skipped", "No approved timestamped market source configured")
     for item in tracked_issues(db, at):
         key = item["issue_id"]
@@ -97,21 +94,20 @@ def plan_jobs(db, at):
                 subscriptions = job == "subscriptions"
                 if subscriptions and not (schedule or status in ("open", "closing today")):
                     continue
-                timing = detail_window(db, item, at, subscriptions, False)
-                if timing is None:
+                collection = collection_decision(db, at, item=item, job=job)
+                if collection is None:
                     state = "skipped" if config.scrapers_enabled() else "disabled"
                     reason = ("Outside evidenced session or monitoring hours" if subscriptions
                               else "Complete financials without a material revision")
                     add(job, key, state, reason, slot if subscriptions else None)
                     continue
-                start, allowed = timing
-                state, reason, retry = collection_state(db, job, key, at, start, allowed, item["detail_url"])
+                reason = collection.reason
                 if subscriptions and (not schedule or not any(
                     row[1] <= at < row[2] and row[3] for row in subscription_windows(schedule)
                 )):
                     reason += ". Session timing unverified. Raw observations only"
-                add(job, key, state, reason, start, end=max(row[1] for row in allowed) if subscriptions else None,
-                    retry=retry)
+                add(job, key, collection.state, reason, collection.window,
+                    end=collection.deadline if subscriptions else None, retry=collection.retry)
         for checkpoint in CHECKPOINTS:
             decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
             if state != "Outside checkpoint window":
@@ -581,14 +577,12 @@ def observe_once(db, at=None, fetcher=None):
             at = at if injected_clock else calendar.now()
             scheduled = plan_jobs(db, at)
         for job in ("financials", "subscriptions"):
+            if not injected_clock:
+                at = calendar.now()
+                scheduled = plan_jobs(db, at)
             keys = {row["issue_id"] for row in scheduled
                     if row["job"] == job and row["status"] in ("due", "overdue")}
             if keys:
-                if not injected_clock:
-                    at = calendar.now()
-                    scheduled = plan_jobs(db, at)
-                    keys &= {row["issue_id"] for row in scheduled
-                             if row["job"] == job and row["status"] in ("due", "overdue")}
                 results[job] = refresh_details(db, job == "subscriptions", fetcher,
                                                at if injected_clock else None, issue_ids=keys, events=events)
         if isinstance(fetcher, ChittorgarhFetcher):
