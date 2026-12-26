@@ -1,6 +1,7 @@
 """Regressions from the independent Phase 3C review."""
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -142,6 +143,7 @@ def test_processes_share_collection_reservation(db, tmp_path, job):
 import json, sys, time
 from datetime import datetime
 from pathlib import Path
+from pathlib import Path
 from ipo_intel import operations as ops
 from ipo_intel.store import Store
 
@@ -246,3 +248,52 @@ def test_http_switch_checked_after_robots(monkeypatch):
     monkeypatch.setattr(http.s, "get", lambda *args, **kw: pytest.fail("Outbound request"))
     with pytest.raises(FetchError, match="disabled"):
         http.get("https://www.chittorgarh.com/")
+
+
+def test_concurrent_upgrade_of_wal_backup(tmp_path):
+    import os
+    import sqlite3
+    import subprocess
+    import sys
+
+    original = tmp_path / "older.db"
+    restored = tmp_path / "restored.db"
+    migrated = tmp_path / "migrated.db"
+    with sqlite3.connect(original) as source:
+        source.execute("PRAGMA journal_mode=WAL")
+        schema = Path(__file__).with_name("fixtures") / "observation_schemas" / "4bf30b2.sql"
+        source.executescript(schema.read_text())
+        source.execute("INSERT INTO ipos VALUES (?,?,?,1)", (KEY, json.dumps(ROW), ops.stamp(AT)))
+        source.commit()
+        expected = source.execute("SELECT * FROM ipos").fetchall()
+        for path in (restored, migrated):
+            with sqlite3.connect(path) as target:
+                source.backup(target)
+
+    child = """
+import sys
+from ipo_intel.store import Store
+assert sys.stdin.readline() == 'start\\n'
+db = Store(sys.argv[1]).con
+assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+assert db.execute('PRAGMA foreign_key_check').fetchall() == []
+"""
+    root = tmp_path / "child"
+    env = dict(os.environ, IPO_HOME=str(root))
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        workers = [stack.enter_context(subprocess.Popen(
+            [sys.executable, "-c", child, str(migrated)], env=env, stdin=subprocess.PIPE, text=True
+        )) for _ in range(2)]
+        for worker in workers:
+            worker.stdin.write("start\n")
+            worker.stdin.close()
+        for worker in workers:
+            assert worker.wait(timeout=12) == 0
+    for _ in range(2):
+        opened = Store(migrated).con
+        assert opened.execute("SELECT * FROM ipos").fetchall() == expected
+        opened.close()
+    with sqlite3.connect(restored) as prior:
+        assert prior.execute("SELECT * FROM ipos").fetchall() == expected
+        assert not prior.execute("SELECT 1 FROM sqlite_master WHERE name='collection_contexts'").fetchall()

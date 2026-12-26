@@ -158,3 +158,7 @@ The diagnostic command now gates before constructing a client. Both HTTP paths c
 ### D1 · Evaluation cache
 
 The existing recorded-forecast fixture now alternates stores, checkpoint, artifact, tier, date ranges and explicit cutoffs using one cache, comparing each result to fresh evaluation. The clock crossing into an effective result without a write also passed. The equivalent-refresh scoring and correction case is still covered. Two targeted tests passed. Concurrent mutation during a cached read and the remaining independent dependency cases stay open. Next is D2.
+
+### D2 · Concurrent upgrade and restore
+
+Two independent processes opened and initialized the same disposable WAL backup of the 4bf30b2 schema. Both integrity checks passed, the IPO rows survived repeated reopen and a separately restored copy retained the original layout. The focused concurrent-upgrade test and previous rehearsal suite passed 27 tests. A restore using an earlier executable and all legacy variants under contention remain open. Next is E1.
