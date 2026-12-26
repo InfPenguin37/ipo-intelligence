@@ -44,7 +44,7 @@ def subscription_windows(schedule):
             slot += HALF_HOUR
 
 
-def plan_jobs(db, at):
+def plan_jobs(db, at, *, historical=True):
     local = at.astimezone(calendar.IST)
     day = local.date().isoformat()
     slot = slot_floor(local)
@@ -72,7 +72,7 @@ def plan_jobs(db, at):
                         next_due_at=retry or (stamp(end) if end and end > at else None),
                         last_attempt_at=attempt[0] if attempt else None, last_success_at=success))
 
-    decision = collection_decision(db, at)
+    decision = collection_decision(db, at, historical=historical)
     add("calendar", "", decision.state, decision.reason, decision.window, retry=decision.retry)
     add("market", "", "skipped", "No approved timestamped market source configured")
     for item in tracked_issues(db, at):
@@ -94,7 +94,7 @@ def plan_jobs(db, at):
                 subscriptions = job == "subscriptions"
                 if subscriptions and not (schedule or status in ("open", "closing today")):
                     continue
-                collection = collection_decision(db, at, item=item, job=job)
+                collection = collection_decision(db, at, item=item, job=job, historical=historical)
                 if collection is None:
                     state = "skipped" if config.scrapers_enabled() else "disabled"
                     reason = ("Outside evidenced session or monitoring hours" if subscriptions
@@ -586,7 +586,7 @@ def observe_once(db, at=None, fetcher=None):
     from .collection_control import write_transaction
     injected_clock = at is not None
     at = at or calendar.now()
-    scheduled = plan_jobs(db, at)
+    scheduled = plan_jobs(db, at, historical=False)
     results = {}
     events = []
     if config.scrapers_enabled():
@@ -596,11 +596,11 @@ def observe_once(db, at=None, fetcher=None):
         if scheduled[0]["status"] in ("due", "overdue"):
             results["calendar"] = refresh_calendar(db, fetcher=fetcher, instant=at if injected_clock else None, events=events)
             at = at if injected_clock else calendar.now()
-            scheduled = plan_jobs(db, at)
+            scheduled = plan_jobs(db, at, historical=False)
         for job in ("financials", "subscriptions"):
             if not injected_clock:
                 at = calendar.now()
-                scheduled = plan_jobs(db, at)
+                scheduled = plan_jobs(db, at, historical=False)
             keys = {row["issue_id"] for row in scheduled
                     if row["job"] == job and row["status"] in ("due", "overdue")}
             if keys:
@@ -617,6 +617,6 @@ def observe_once(db, at=None, fetcher=None):
                         freeze_decision(db, decision)
     with write_transaction(db):
         reconcile_expectations(db, at)
-    final = plan_jobs(db, at)
+    final = plan_jobs(db, at, historical=False)
     return dict(plan=final, results=results, quality=quality_report(db, final, at), coverage=coverage_report(db, at),
                 summary=observation_summary(events, disabled=not config.scrapers_enabled()))

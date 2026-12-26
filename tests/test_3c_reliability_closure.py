@@ -134,3 +134,46 @@ def test_undecodable_robots_blocks_data_dispatch(db, monkeypatch):
     with pytest.raises(ObservationFetchError, match="invalid_response_encoding"):
         session.get(ROW["detail_url"])
     assert len(calls) == 1 and calls[0].endswith("/robots.txt")
+
+
+@pytest.mark.parametrize("job", ["calendar", "financials", "subscriptions"])
+@pytest.mark.parametrize("offset", [-30_000_000, -1_000_000, -1000, -1, 0, 1, 119_999_999, 120_000_000, 120_000_001])
+@pytest.mark.parametrize("force", [False, True])
+def test_live_claim_owns_work_until_expiry(db, job, offset, force):
+    key = "" if job == "calendar" else KEY
+    with write_transaction(db):
+        owner = Reservation(db, job, key, AT, AT)
+    with Store().con as other:
+        with write_transaction(other):
+            contender = Reservation(other, job, key, AT, AT + timedelta(microseconds=offset), force=force)
+    if offset < 120_000_000:
+        assert contender.reason == "busy"
+        assert contender.event["requests"] == 0
+        assert db.execute("SELECT token,attempts,expires_at FROM collection_jobs").fetchone() == (
+            owner.token, 1, ops.stamp(owner.expires))
+    else:
+        assert contender.reason is None
+        assert db.execute("SELECT token,attempts FROM collection_jobs").fetchone() == (contender.token, 2)
+
+
+def test_historical_preview_and_live_ownership_use_distinct_clocks(db):
+    from ipo_intel.collection_control import reservation_status
+
+    window = ops.calendar_refresh_deadline(AT)
+    with write_transaction(db):
+        Reservation(db, "calendar", "", window, AT)
+    before = AT - timedelta(milliseconds=1)
+    assert reservation_status(db, "calendar", "", window, before, historical=True) == (None, None)
+    assert reservation_status(db, "calendar", "", window, before)[0] == "busy"
+
+
+def test_guarded_claim_write_does_not_depend_on_advisory_read(db, monkeypatch):
+    from ipo_intel import collection_control
+
+    with write_transaction(db):
+        owner = Reservation(db, "subscriptions", KEY, AT, AT)
+    monkeypatch.setattr(collection_control, "reservation_status", lambda *args, **kwargs: (None, None))
+    with write_transaction(db):
+        contender = Reservation(db, "subscriptions", KEY, AT, AT)
+    assert contender.reason == "busy"
+    assert db.execute("SELECT token,attempts FROM collection_jobs").fetchone() == (owner.token, 1)

@@ -243,3 +243,7 @@ Plan commit `0d82b85`. Conda pytest passed 449 tests in 42.53 seconds before the
 ### F1 · Decode managed responses
 
 `pytest -q --tb=short tests/test_3c_reliability_closure.py -k 'p16 or decoding or robots'` passed ten cases. Unsupported metadata, non-text codecs and invalid bytes are terminal. Supported explicit encodings and UTF BOMs decode successfully. Real CLI emits terminal job JSON. Mixed independent work is exercised in F5. Next protect claims with the P17 matrix.
+
+### F2 · Protect ownership
+
+The `p17 or live_claim or historical_preview or guarded_claim or compete or processes_share or expired_worker or p12` selection across the closure and earlier correction tests passed 65 cases. Real CLI/AppTest and separate process races retained. The guarded upsert preserves the active token even with a stale advisory result. No schema change. Next exercise calendar failure classification in F3.

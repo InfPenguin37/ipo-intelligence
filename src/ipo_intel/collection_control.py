@@ -6,6 +6,8 @@ from uuid import uuid4
 from time import monotonic
 from urllib.parse import urlsplit
 
+LEASE_DURATION = timedelta(seconds=120)
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS collection_source_limits (
     host TEXT PRIMARY KEY, next_at TEXT NOT NULL, blocked_until TEXT
@@ -36,32 +38,41 @@ def provider_retry_at(db, source, at):
     return row[0] if row and row[0] and row[0] > utc(at) else None
 
 
-def reservation_status(db, job, issue_id, window, at, *, force=False, source=None, context=None):
+def reservation_status(db, job, issue_id, window, at, *, force=False, source=None, context=None,
+                       historical=False):
+    from .checkpoints import instant
+    from .operations import canonical_issue
+
+    now = utc(at)
     row = db.execute(
         "SELECT window,state,expires_at,attempts,retry_at FROM collection_jobs WHERE job=? AND issue_id=?",
         (job, issue_id),
     ).fetchone()
+    if row and historical and instant(row[2]) - LEASE_DURATION > at:
+        row = None
+    if row and row[1] == "running" and row[2] > now:
+        return "busy", row[2]
+    if issue_id:
+        # Ownership is compared using the latest installed mapping for live
+        # work, even if a contender's business clock precedes that mapping.
+        mapping_at = at if historical else None
+        equivalent = canonical_issue(db, issue_id, mapping_at)
+        for alias, expiry in db.execute(
+            "SELECT issue_id,expires_at FROM collection_jobs WHERE job=? AND issue_id<>? "
+            "AND state='running' AND expires_at>?", (job, issue_id, now)
+        ):
+            if historical and instant(expiry) - LEASE_DURATION > at:
+                continue
+            if canonical_issue(db, alias, mapping_at) == equivalent:
+                return "busy", expiry
+
     blocked = provider_retry_at(db, source, at)
     if blocked:
         local = row[4] if row and row[0] == utc(window) and not context_changed(db, job, issue_id, context) else None
         return "source_cooldown", max(blocked, local or blocked)
-    if issue_id:
-        from .operations import canonical_issue
-        for alias, expiry in db.execute(
-            "SELECT issue_id,expires_at FROM collection_jobs WHERE job=? AND issue_id<>? "
-            "AND state='running' AND expires_at>?", (job, issue_id, utc(at))
-        ):
-            if canonical_issue(db, alias, at) == issue_id:
-                return "busy", expiry
     if not row:
         return None, None
-    prior, state, expiry, attempts, retry = row
-    now = utc(at)
-    from .checkpoints import instant
-    if instant(expiry) - timedelta(seconds=120) > at:
-        return None, None
-    if state == "running" and expiry > now:
-        return "busy", expiry
+    prior, state, _, attempts, retry = row
     if prior > utc(window):
         return "obsolete_window", None
     if prior != utc(window) or context_changed(db, job, issue_id, context):
@@ -135,7 +146,7 @@ class Reservation:
         self.reason, retry_at = reservation_status(
             db, job, issue_id, window, at, force=force, source=source, context=context)
         self.started = monotonic()
-        self.expires = at + timedelta(seconds=120)
+        self.expires = at + LEASE_DURATION
         self.transport = None
         row = db.execute(
             "SELECT window,attempts,state FROM collection_jobs WHERE job=? AND issue_id=?", self.key
@@ -155,12 +166,18 @@ class Reservation:
             events.append(self.event)
         if self.reason:
             return
-        db.execute(
+        acquired = db.execute(
             """INSERT INTO collection_jobs VALUES (?,?,?,?,?,?,'running',NULL)
             ON CONFLICT(job,issue_id) DO UPDATE SET window=excluded.window,token=excluded.token,
-            expires_at=excluded.expires_at,attempts=excluded.attempts,state='running',retry_at=NULL""",
-            (*self.key, self.window, self.token, utc(self.expires), self.attempt),
+            expires_at=excluded.expires_at,attempts=excluded.attempts,state='running',retry_at=NULL
+            WHERE collection_jobs.state <> 'running' OR collection_jobs.expires_at <= ?""",
+            (*self.key, self.window, self.token, utc(self.expires), self.attempt, utc(at)),
         )
+
+        if not acquired.rowcount:
+            self.reason = "busy"
+            self.event.update(result="deferred", reason="busy", started_at=None, attempt=None, requests=0)
+            return
 
         if context is not None:
             db.execute("INSERT INTO collection_contexts VALUES (?,?,?) "

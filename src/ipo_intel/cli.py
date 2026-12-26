@@ -157,7 +157,7 @@ def _cmd_local(a):
                 )
                 result = {"confirmed": sum(row["accepted"] for row in results), "rows": results}
             else:
-                jobs = plan_jobs(db, calendar.now())
+                jobs = plan_jobs(db, calendar.now(), historical=False)
                 keys = {row["issue_id"] for row in jobs
                         if row["job"] == "subscriptions" and row["status"] in ("due", "overdue")}
                 result = refresh_details(db, subscriptions=True, issue_ids=keys)

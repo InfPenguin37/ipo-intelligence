@@ -828,7 +828,7 @@ def collection_context(job, source, intervals):
     return hashlib.sha256(json.dumps([source, bounds]).encode()).hexdigest()
 
 
-def collection_state(db, job, key, at, window, intervals, source, *, force=False):
+def collection_state(db, job, key, at, window, intervals, source, *, force=False, historical=False):
     """Determine due work using the same receipt and reservation rules for every caller."""
     if not config.scrapers_enabled():
         return "disabled", "Live collection disabled", None
@@ -837,7 +837,7 @@ def collection_state(db, job, key, at, window, intervals, source, *, force=False
     if not force and any(row[1] and (job != "calendar" or not row[2]) for row in applicable):
         return "done", "Already refreshed in this window", None
     reason, retry_at = reservation_status(db, job, key, window, at, force=force, source=source,
-                                          context=context)
+                                          context=context, historical=historical)
     if applicable:
         latest = applicable[-1]
         if latest[2] != "attempt_timed_out" and (not latest[1] or latest[2] or (force and job == "calendar")):
@@ -1288,7 +1288,7 @@ class CollectionDecision:
         return max(right for _, right in self.intervals)
 
 
-def collection_decision(db, at, *, item=None, job="calendar", force=False):
+def collection_decision(db, at, *, item=None, job="calendar", force=False, historical=False):
     """Resolve the current route and window for both planning and collection."""
     if job == "calendar":
         key, source = "", config.URLS["ipo_schedule"]
@@ -1300,7 +1300,7 @@ def collection_decision(db, at, *, item=None, job="calendar", force=False):
             return None
         key, source = item["issue_id"], item["detail_url"]
         window, intervals = timing
-    state, reason, retry = collection_state(db, job, key, at, window, intervals, source, force=force)
+    state, reason, retry = collection_state(db, job, key, at, window, intervals, source, force=force, historical=historical)
     return CollectionDecision(job, key, source, window, tuple(intervals), state, reason, retry)
 
 
