@@ -78,3 +78,7 @@ Shared operations claim by job and canonical issue, with one active lease across
 ## 3C.3 · Managed HTTP
 
 Managed observations use zero adapter retries, bounded streaming, host slots and persisted Retry-After. Calendar and cached detail receipts carry retrieval times. Managed traffic avoids the raw writer. Parser/tracking/reliability suite passed 218 tests before the added HTTP test. tests/test_collection_reliability.py verifies a 429 defers a second job after database reopen without a second HTTP request. Connect and idle-read timeouts are enforced by requests. DNS and a blocking read already in progress cannot be reliably cancelled at the application deadline. Next: structured job results.
+
+## 3C.4 · Structured results
+
+Observe retains its previous result fields and adds a versioned summary with job timestamps, real attempts, reason and retry metadata. Provider failures continue through the batch. SQLite errors abort with a sanitized JSON reason. The focused CLI, owner collection, rehearsal and reliability suite passed 70 tests in 8.12 seconds before the separate CLI exit-code cases. Those cases verify 0/1/2 through cli.main. The full per-field reporting and redaction matrix still needs execution. Next: evaluation caching.

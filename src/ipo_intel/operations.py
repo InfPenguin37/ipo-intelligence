@@ -757,11 +757,12 @@ def prepare_transport(fetcher, db, claim, clock, deadline):
         http = fetcher.http = ObservationSession(db)
     if isinstance(http, ObservationSession):
         http.start(claim, clock, deadline)
+        claim.transport = http
         return http
     return None
 
 
-def refresh_calendar(db, force=False, fetcher=None, instant=None):
+def refresh_calendar(db, force=False, fetcher=None, instant=None, *, events=None):
     fixed_time = instant is not None
     instant = instant or calendar.now()
     due = calendar_refresh_deadline(instant)
@@ -783,7 +784,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
         with write_transaction(db):
             last, state, error, retry = status()
             if retry and (force or not last or parse_time(last[0]) < due):
-                claim = Reservation(db, "calendar", "", due, instant, force=force)
+                claim = Reservation(db, "calendar", "", due, instant, force=force, events=events)
     else:
         last, _, error, _ = status()
         state = "disabled"
@@ -802,6 +803,8 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                              due + timedelta(days=1))
                 if calendar_refresh_deadline(instant) != due:
                     raise ClaimLost
+                if warning and any(entry[2] == "failed" for entry in getattr(fetcher, "calendar_sources", ())):
+                    claim.event["reason"] = "source_component_failed"
                 _record_calendar_sources(db, fetcher, instant, (
                     source, instant, "partial" if warning else "complete", warning or "", rows))
                 before_visibility = {key: (observed, active) for key, observed, active in db.execute(
@@ -841,6 +844,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
                 last = (stamp(instant), source)
             state, error = ("partial" if warning else "live"), warning or ""
         except ClaimLost:
+            claim.event.update(result="deferred", reason="ownership_lost")
             last, state, error, _ = status()
         except FetchError as exc:
             if not fixed_time:
@@ -848,7 +852,7 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
             try:
                 with write_transaction(db):
                     claim.finish(instant, "retry" if getattr(exc, "retryable", True) else "terminal",
-                                 due + timedelta(days=1))
+                                 due + timedelta(days=1), reason="source_failure")
                     _record_calendar_sources(db, fetcher, instant, ("Chittorgarh", instant, "failed", str(exc), []))
                     log(db, "calendar", instant, "Chittorgarh", str(exc), False)
                 state, error = ("stale" if last else "unavailable"), str(exc)
@@ -1103,7 +1107,7 @@ def detail_window(db, item, at, subscriptions, force):
     return since, [(since, since + timedelta(minutes=30))]
 
 
-def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None, force=False):
+def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None, force=False, *, events=None):
     """Collect once per eligible window without holding a database lock during I/O."""
     if not config.scrapers_enabled():
         raise ValueError("Live collection disabled")
@@ -1130,7 +1134,7 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                 left <= parse_time(when) < right for left, right in allowed
             ) for when, success, _, source in attempts):
                 continue
-            claim = Reservation(db, job, key, since or at, at, force=force)
+            claim = Reservation(db, job, key, since or at, at, force=force, events=events, source=url)
             if claim.reason:
                 continue
         deadline = max(right for _, right in allowed) if subscriptions else None
@@ -1159,22 +1163,31 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
                         save_subscription(db, current, data, observed, url)
                     except ValueError as exc:
                         # Retain the eligible raw invalid-field evidence for quality reporting.
-                        claim.finish(finished, "terminal", deadline)
+                        claim.finish(finished, "terminal", deadline, reason="invalid_fields")
                         log(db, job, observed, url, str(exc), False, key)
                         results[key] = str(exc)
                         continue
                 else:
                     save_financials(db, key, data, observed, url)
+                required = set(SUB_COLS) if subscriptions else CORE_FINANCIALS
+                supplied = sorted(required.intersection(present_fields(data)))
+                previous = live_subscription_fields(db, key, finished) if subscriptions else financial_fields(db, key, finished)
+                missing = sorted(required.difference(supplied))
                 claim.finish(finished, "complete", deadline)
+                claim.event.update(fields_received=supplied, fields_missing=missing,
+                                   fields_carried=sorted(set(missing).intersection(previous)))
+                if missing:
+                    claim.event["result"] = "partial"
                 log(db, job, observed, url, issue_id=key)
             results[key] = "ok"
         except ClaimLost:
+            claim.event.update(result="deferred", reason="ownership_lost")
             continue
         except (FetchError, ValueError) as exc:
             finished = instant or calendar.now()
             try:
                 with write_transaction(db):
-                    claim.finish(finished, "retry" if isinstance(exc, FetchError) and getattr(exc, "retryable", True) else "terminal", deadline)
+                    claim.finish(finished, "retry" if isinstance(exc, FetchError) and getattr(exc, "retryable", True) else "terminal", deadline, reason="source_or_receipt_failure")
                     log(db, job, finished, url, str(exc), False, key)
                 results[key] = str(exc)
             except ClaimLost:

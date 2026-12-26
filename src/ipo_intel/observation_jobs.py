@@ -574,17 +574,29 @@ def quality_report(db, jobs, at):
     return dict(date_ist=day.isoformat(), **daily_source_quality(db, day, day, at=at))
 
 
+def observation_summary(events, *, disabled=False):
+    from uuid import uuid4
+
+    usable = sum(event["result"] in ("complete", "partial") for event in events)
+    failures = sum(event["result"] in ("retry", "terminal") or event["reason"] == "source_component_failed"
+                   for event in events)
+    return dict(version=1, run_id=uuid4().hex, jobs=events, usable=usable, failures=failures,
+                disabled=disabled, exit_code=(2 if usable else 1) if failures else 0)
+
+
 def observe_once(db, at=None, fetcher=None):
+    from .collection_control import write_transaction
     injected_clock = at is not None
     at = at or calendar.now()
     scheduled = plan_jobs(db, at)
     results = {}
+    events = []
     if config.scrapers_enabled():
         fetcher = fetcher or ChittorgarhFetcher()
         if isinstance(fetcher, ChittorgarhFetcher):
             fetcher.clear_detail_cache()
         if scheduled[0]["status"] in ("due", "overdue"):
-            results["calendar"] = refresh_calendar(db, fetcher=fetcher, instant=at if injected_clock else None)
+            results["calendar"] = refresh_calendar(db, fetcher=fetcher, instant=at if injected_clock else None, events=events)
             at = at if injected_clock else calendar.now()
             scheduled = plan_jobs(db, at)
         for job in ("financials", "subscriptions"):
@@ -597,17 +609,18 @@ def observe_once(db, at=None, fetcher=None):
                     keys &= {row["issue_id"] for row in scheduled
                              if row["job"] == job and row["status"] in ("due", "overdue")}
                 results[job] = refresh_details(db, job == "subscriptions", fetcher,
-                                               at if injected_clock else None, issue_ids=keys)
+                                               at if injected_clock else None, issue_ids=keys, events=events)
         if isinstance(fetcher, ChittorgarhFetcher):
             fetcher.clear_detail_cache()
         at = at if injected_clock else calendar.now()
-        with db:
+        with write_transaction(db):
             for item in tracked_issues(db, at):
                 for checkpoint in CHECKPOINTS:
                     decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
                     if state == "ready":
                         freeze_decision(db, decision)
-    with db:
+    with write_transaction(db):
         reconcile_expectations(db, at)
     final = plan_jobs(db, at)
-    return dict(plan=final, results=results, quality=quality_report(db, final, at), coverage=coverage_report(db, at))
+    return dict(plan=final, results=results, quality=quality_report(db, final, at), coverage=coverage_report(db, at),
+                summary=observation_summary(events, disabled=not config.scrapers_enabled()))

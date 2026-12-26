@@ -2,6 +2,8 @@
 from contextlib import contextmanager
 from datetime import timedelta
 from uuid import uuid4
+from time import monotonic
+from urllib.parse import urlsplit
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS collection_source_limits (
@@ -35,13 +37,15 @@ class ClaimLost(Exception):
 
 
 class Reservation:
-    def __init__(self, db, job, issue_id, window, at, *, force=False):
+    def __init__(self, db, job, issue_id, window, at, *, force=False, events=None, source=None):
         self.db = db
         self.key = job, issue_id
         self.window = utc(window)
         self.token = uuid4().hex
         self.attempt = 1
         self.reason = None
+        self.started = monotonic()
+        self.transport = None
         row = db.execute(
             "SELECT window,expires_at,attempts,state,retry_at FROM collection_jobs "
             "WHERE job=? AND issue_id=?", self.key,
@@ -58,6 +62,14 @@ class Reservation:
                 self.attempt = attempts + 1
             elif previous_window > self.window:
                 self.reason = "expired"
+        self.event = dict(job=job, issue_id=issue_id or None, window_start=self.window,
+                          job_id=f"{job}/{issue_id}/{self.window}", started_at=None if self.reason else utc(at),
+                          finished_at=None, attempt=None if self.reason else self.attempt,
+                          result="deferred" if self.reason else "running", reason=self.reason,
+                          source=urlsplit(source).hostname if source else "Chittorgarh",
+                          elapsed_ms=None, requests=0 if self.reason else None, next_retry=None)
+        if events is not None:
+            events.append(self.event)
         if self.reason:
             return
         db.execute(
@@ -74,7 +86,7 @@ class Reservation:
         ).fetchone():
             raise ClaimLost
 
-    def finish(self, at, state, deadline=None):
+    def finish(self, at, state, deadline=None, *, reason=None):
         self.verify(at)
         retry = None
         if state in ("retry", "partial") and self.attempt < 3:
@@ -85,4 +97,7 @@ class Reservation:
             "UPDATE collection_jobs SET state=?,retry_at=? WHERE job=? AND issue_id=? AND token=?",
             (state, retry, *self.key, self.token),
         )
+        self.event.update(result=state, reason=reason, finished_at=utc(at), next_retry=retry,
+                          elapsed_ms=round((monotonic() - self.started) * 1000),
+                          requests=self.transport.requests if self.transport else None)
         return retry

@@ -84,3 +84,18 @@ def test_rate_limit_persists_across_jobs(tmp_path, monkeypatch):
     assert db.execute("SELECT blocked_until FROM collection_source_limits").fetchone() == (
         operations.stamp(AT + timedelta(minutes=10)),
     )
+
+
+@pytest.mark.parametrize(("states", "code"), [
+    (["complete", "deferred"], 0), (["retry", "deferred"], 1),
+    (["complete", "retry"], 2), (["partial"], 0),
+])
+def test_observe_cli_exit_codes(monkeypatch, capsys, states, code):
+    import json
+    from ipo_intel import cli
+    from ipo_intel.observation_jobs import observation_summary
+
+    events = [{"result": state, "reason": None} for state in states]
+    monkeypatch.setattr(cli, "observe_once", lambda db: {"summary": observation_summary(events)})
+    assert cli.main(["observe"]) == code
+    assert json.loads(capsys.readouterr().out)["summary"]["exit_code"] == code

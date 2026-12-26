@@ -134,9 +134,10 @@ def _cmd_app(a) -> int:
 
 
 def _cmd_local(a):
-    store = Store()
-    db = store.con
+    db = None
     try:
+        store = Store()
+        db = store.con
         if a.cmd == "refresh-calendar":
             result = refresh_calendar(db, force=a.force)
             if result["state"] in ("live", "cached", "partial") and not a.skip_details:
@@ -173,15 +174,19 @@ def _cmd_local(a):
         elif a.cmd == "migrate-ledger":
             result = {"imported": tracking.migrate_ledger(db, a.path or config.FORECAST_LEDGER_PATH)}
         print(json.dumps(result, indent=2, default=str))
-        return 0
+        return result["summary"]["exit_code"] if a.cmd == "observe" else 0
     except EvidenceBatchError as exc:
         print(json.dumps(exc.report(), indent=2))
         return 1
     except (OSError, ValueError, KeyError, FetchError, sqlite3.Error) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        if a.cmd == "observe":
+            print(json.dumps({"summary": {"version": 1, "exit_code": 1, "reason": "observation_run_failed"}}))
+        else:
+            print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
-        db.close()
+        if db is not None:
+            db.close()
 
 
 def _cmd_observation_read(a):
