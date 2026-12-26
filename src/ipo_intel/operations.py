@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS financial_snapshots (
     issue_id TEXT REFERENCES ipos(id), observed_at TEXT, source TEXT, data TEXT,
     PRIMARY KEY(issue_id, observed_at)
 );
+-- Legacy financial_snapshots has a single slot per IPO and instant.
+CREATE TABLE IF NOT EXISTS financial_snapshot_variants (
+    receipt_id INTEGER PRIMARY KEY REFERENCES detail_receipts(id), data TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS subscription_snapshots (
     issue_id TEXT REFERENCES ipos(id), window TEXT, observed_at TEXT, source TEXT,
     data TEXT, confirmation TEXT, PRIMARY KEY(issue_id, window)
@@ -828,8 +832,12 @@ def refresh_calendar(db, force=False, fetcher=None, instant=None):
             "as_of": last[0] if last else None, "items": calendar.active(issues(db, instant), instant)}
 
 
-def record_detail_receipt(db, key, job, source, observed, ingested, values):
-    digest = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+def _content_digest(values):
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+
+
+def record_detail_receipt(db, key, job, source, observed, ingested, values, *, metadata=None):
+    digest = _content_digest(values if metadata is None else {"statement": {**values, **metadata}})
     inserted = db.execute("""INSERT OR IGNORE INTO detail_receipts
         (issue_id,job,source,observed_at,ingested_at,fields,content_digest) VALUES (?,?,?,?,?,?,?)""",
         (key, job, source, stamp(observed), stamp(ingested), json.dumps(sorted(values)), digest))
@@ -923,63 +931,81 @@ def financial_revision_at(db, issue_id, at):
     return revision
 
 
-def financial_snapshot_at(db, key, at):
-    candidates = db.execute("SELECT data,observed_at FROM financial_snapshots WHERE issue_id=?", (key,))
-    return max((row for row in candidates if (when := parse_time(row[1])) and when <= at),
-               key=lambda row: parse_time(row[1]), default=None)
-
-
 def save_financials(db, key, data, observed, source):
     values = {field: value for field, value in present_fields(data).items()
               if field in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS}
     metadata = {field: data[field] for field in (
         "financial_period", "financial_basis", "financial_units", "financial_periods"
     ) if data.get(field) is not None}
-    record_detail_receipt(db, key, "financials", source, observed, observed, values)
+    receipt_id = record_detail_receipt(db, key, "financials", source, observed, observed,
+                                       values, metadata=metadata)
+    if not receipt_id or not values:
+        return
     encoded = json.dumps({**values, **metadata}, sort_keys=True)
-    previous = db.execute("""SELECT data FROM financial_snapshots
-        WHERE issue_id=? AND source=? AND observed_at<=? ORDER BY observed_at DESC LIMIT 1""",
-        (key, source, stamp(observed))).fetchone()
-    if values and (not previous or previous[0] != encoded):
-        db.execute("INSERT OR IGNORE INTO financial_snapshots VALUES (?,?,?,?)",
-                   (key, stamp(observed), source, encoded))
+    previous = db.execute("""SELECT 1 FROM financial_snapshots
+        WHERE issue_id=? AND source=? AND observed_at<=? AND data=? LIMIT 1""",
+        (key, source, stamp(observed), encoded)).fetchone()
+    if previous:
+        return
+    inserted = db.execute("INSERT INTO financial_snapshots VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+                          (key, stamp(observed), source, encoded))
+    if not inserted.rowcount:
+        db.execute("INSERT INTO financial_snapshot_variants VALUES (?,?)", (receipt_id, encoded))
+
+
+def _financial_history(db, key, at):
+    """Resolve receipts to their payload before ordering across sources and aliases."""
+    events = []
+    for alias in issue_aliases(db, key, at):
+        for raw, source, payload in db.execute(
+                "SELECT observed_at,source,data FROM financial_snapshots WHERE issue_id=?", (alias,)):
+            when = parse_time(raw)
+            if when and when <= at:
+                events.append((when, 0, alias, source, json.loads(payload), None))
+        for seq, raw, ingested, source, digest, payload in db.execute("""
+                SELECT r.id,r.observed_at,r.ingested_at,r.source,r.content_digest,v.data
+                FROM detail_receipts r LEFT JOIN financial_snapshot_variants v ON v.receipt_id=r.id
+                WHERE r.issue_id=? AND r.job='financials'""", (alias,)):
+            when = parse_time(raw)
+            if when and when <= at and parse_time(ingested) <= at:
+                events.append((when, seq, alias, source, json.loads(payload) if payload else None, digest))
+
+    payloads = {}
+    history = []
+    for when, seq, alias, source, values, digest in sorted(events, key=lambda event: event[:2]):
+        if values is not None:
+            payloads[alias, source, _content_digest({"statement": values})] = values
+            # Older receipts hashed only the supplied figures, excluding statement metadata.
+            figures = {k: v for k, v in values.items() if k in FUNDAMENTAL_KEYS + FUNDAMENTAL_CONTEXT_KEYS}
+            payloads[alias, source, _content_digest(figures)] = values
+        else:
+            values = payloads.get((alias, source, digest))
+        if values:
+            history.append((when, source, values))
+    return history
 
 
 def financial_fields(db, key, at):
     """Latest reported figures with their original statement and receipt details."""
-    rows = []
-    for alias in issue_aliases(db, key, at):
-        rows.extend((parse_time(raw), source, json.loads(payload)) for raw, source, payload in db.execute(
-            "SELECT observed_at,source,data FROM financial_snapshots WHERE issue_id=?", (alias,))
-            if parse_time(raw) and parse_time(raw) <= at)
     result = {}
-    for when, source, values in sorted(rows, key=lambda row: row[0]):
+    for when, source, values in _financial_history(db, key, at):
         for field in values.keys() & CORE_FINANCIALS:
             if supplied_number(values[field]) is not None:
                 result[field] = dict(value=values[field], source=source, observed_at=stamp(when),
                                      period=values.get("financial_periods", {}).get(field)
                                      or values.get("financial_period"),
                                      basis=values.get("financial_basis"), units=values.get("financial_units"))
-    for alias in issue_aliases(db, key, at):
-        for raw, source, fields in db.execute("""SELECT observed_at,source,fields FROM detail_receipts
-                WHERE issue_id=? AND job='financials' AND ingested_at<=? AND observed_at<=?
-                ORDER BY observed_at,id""", (alias, stamp(at), stamp(at))):
-            for field in json.loads(fields):
-                if field in result and result[field]["source"] == source and raw > result[field]["observed_at"]:
-                    result[field]["observed_at"] = raw
     return result
 
 
 def financial_statement_complete(db, key, at):
-    rows = []
-    for alias in issue_aliases(db, key, at):
-        rows.extend((parse_time(observed), json.loads(raw)) for observed, raw in db.execute(
-            "SELECT observed_at,data FROM financial_snapshots WHERE issue_id=?", (alias,))
-            if parse_time(observed) and parse_time(observed) <= at)
-    if not rows:
+    return _statement_complete(_financial_history(db, key, at))
+
+
+def _statement_complete(history):
+    if not history:
         return False
-    relevant = sorted(rows, key=lambda row: row[0])
-    latest = relevant[-1][1]
+    latest = history[-1][2]
 
     def statement(payload, field):
         return (payload.get("financial_periods", {}).get(field) or payload.get("financial_period"),
@@ -994,17 +1020,17 @@ def financial_statement_complete(db, key, at):
         return False
     scope = known[0]
     return all(any(statement(values, field) == scope and supplied_number(values.get(field)) is not None
-                   for _, values in relevant) for field in CORE_FINANCIALS)
+                   for _, _, values in history) for field in CORE_FINANCIALS)
 
 
 def financial_refresh_window(db, item, at):
-    latest = financial_snapshot_at(db, item["issue_id"], at)
+    history = _financial_history(db, item["issue_id"], at)
     revision = financial_revision_at(db, item["issue_id"], at)
     local = at.astimezone(IST)
     day_start = local.replace(hour=0, minute=0, second=0, microsecond=0)
-    if not latest or not financial_statement_complete(db, item["issue_id"], at):
+    if not _statement_complete(history):
         return max(day_start, revision) if revision else day_start
-    return revision if revision and revision > datetime.fromisoformat(latest[1]) else None
+    return revision if revision and revision > history[-1][0] else None
 
 
 def review_job(item):

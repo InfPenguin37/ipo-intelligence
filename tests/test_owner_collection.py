@@ -318,3 +318,52 @@ def test_outcome_repeated_amendments_retain_legacy_issue_price():
         result = tracking.record_outcome(db, dict(issue_id=KEY, listing_date=IPO["listing_date"],
             outcome_source="Updated", nse_open=120 + minute), day + timedelta(minutes=minute))
         assert result["listing_open_gain_rupees"] == 22 + minute
+
+
+def test_financial_receipts_restore_repeated_source_values_and_periods():
+    db = Store().con
+    seed(db)
+    first = dict(latest_total_income_cr=500, financial_period="FY2025",
+                 financial_basis="standalone", financial_units="INR crore")
+    second = dict(first, latest_total_income_cr=600, latest_annual_pat_cr=60)
+    middle = AT + timedelta(minutes=1)
+    latest = AT + timedelta(minutes=2)
+    operations.save_financials(db, KEY, first, AT, "A")
+    operations.save_financials(db, KEY, second, middle, "B")
+    operations.save_financials(db, KEY, first, latest, "A")
+    db.commit()
+    db.close()
+    db = Store().con
+    assert db.execute("SELECT COUNT(*) FROM financial_snapshots").fetchone() == (2,)
+    assert operations.financial_fields(db, KEY, middle)["latest_total_income_cr"]["value"] == 600
+    fields = operations.financial_fields(db, KEY, latest)
+    assert fields["latest_total_income_cr"] == dict(value=500, source="A", period="FY2025",
+        observed_at=operations.stamp(latest), basis="standalone", units="INR crore")
+    assert fields["latest_annual_pat_cr"]["observed_at"] == operations.stamp(middle)
+    operations.save_financials(db, KEY, dict(first, financial_period="FY2026"), latest, "C")
+    operations.save_financials(db, KEY, first, latest, "A")  # Exact retry
+    final = operations.financial_fields(db, KEY, latest)["latest_total_income_cr"]
+    assert (final["source"], final["period"]) == ("C", "FY2026")
+
+
+def test_financial_same_time_receipts_preserve_each_field_and_latest_statement():
+    db = Store().con
+    seed(db)
+    first = dict(latest_total_income_cr=500, latest_annual_pat_cr=30, latest_net_worth_cr=40,
+                 financial_period="FY2025", financial_basis="standalone", financial_units="INR crore")
+    operations.save_financials(db, KEY, first, AT, "A")
+    operations.save_financials(db, KEY, {"latest_total_income_cr": 700, "financial_period": "FY2026"}, AT, "B")
+    fields = operations.financial_fields(db, KEY, AT)
+    assert fields["latest_total_income_cr"]["value"] == 700
+    assert fields["latest_annual_pat_cr"]["period"] == "FY2025"
+    assert not operations.financial_statement_complete(db, KEY, AT)
+
+
+def test_financial_undated_repeat_does_not_inherit_a_period():
+    db = Store().con
+    seed(db)
+    income = {"latest_total_income_cr": 500}
+    for minute, response in enumerate([income, dict(income, financial_period="FY2025"), income]):
+        operations.save_financials(db, KEY, response, AT + timedelta(minutes=minute), "A")
+    current = operations.financial_fields(db, KEY, AT + timedelta(minutes=2))
+    assert current["latest_total_income_cr"]["period"] is None
