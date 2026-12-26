@@ -122,3 +122,7 @@ Added concurrent detail claims for financials and subscriptions, a 07:00 IST key
 - Recovery and simulation evidence is entirely local. Live provider behavior remains unverified. The client’s 90-second budget is cooperative between requests and while streaming. DNS and a read already in progress can outlast the remaining budget. An expired lease still fences database writes.
 - Review remaining register rows in order. Some have partial coverage only, including cross-process overlap on every refresh path, structured report and redaction parity through every failure, evaluation time and filter combinations, and concurrent migration of older databases. All collector financials and subscriptions use the shared claim path. The per-host limit and leases coordinate users of the same SQLite store.
 - Use the [operator runbook](03C-operations.md) for backup, disable and recovery. Review against `git diff 203afe6...8644e05`. No schedule was installed and no external services or production data participated. Owner acceptance, activation and 3D remain separately gated.
+
+### A0 · Corrective baseline
+
+Joy authorized A0 through E2 on the current local branch. Planning commit 0678c6a. The Conda baseline passed 352 tests in 25.78s. The seven permanent probes in tests/test_3c_corrections.py all failed on the original implementation as expected. Next is A1. Run individual probe nodes while developing until the owning sections are complete.
