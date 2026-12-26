@@ -203,3 +203,7 @@ Implementation `45a0d3d`. At baseline all five P8/P13 inputs failed. Afterward t
 ### S5 · Calendar membership and history
 
 Implementation `dda743f`. P12 still failed in daily quality after the S1 planner correction. With committed ingestion filtering it now passes across visibility, plan and quality. The January/December matrix exercises a valid empty first scope, each secondary failure and complete recovery. The focused calendar, owner and migration rehearsal run passed 117 cases. Calendar visibility events retain same-time ordering without overwriting legacy rows. A deliberate refresh after success starts a fresh retry budget. Continue with S6 and P15.
+
+### S6 · Committed results
+
+Implementation `c715531`. P15 reproduced before the fix and passed afterward. The targeted CLI tests passed for busy/pending, new error capture and equal-time attempts, alongside JSON/CSV receipt parity. An intermediate 118-case run found an import regression in grouping per-field receipts. The fix preserves grouped manual-import receipts and uses separately committed field names for managed attempts. R20/R21/R22 gained evidence. Broader UI and export redaction remains for final audit. Continue with S7 and P14.

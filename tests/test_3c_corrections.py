@@ -953,3 +953,63 @@ def test_cli_busy_and_pending_are_not_failed_attempts(db, monkeypatch, capsys):
     assert output["summary"]["failures"] == 0
     assert any(job["status"] == "pending" for job in output["plan"])
     assert sum("busy" in job["reason"] for job in output["plan"]) == 2
+
+
+@pytest.mark.parametrize("status", [302, 503])
+def test_p14_ordinary_client_rechecks_live_switch_per_dispatch(monkeypatch, status):
+    import requests
+
+    from ipo_intel.fetchers import FetchError
+    from ipo_intel.fetchers.http import PoliteSession
+
+    http = PoliteSession(min_delay=0, keep_raw=False)
+    calls = []
+
+    def send(request, **kwargs):
+        calls.append(request.url)
+        response = requests.Response()
+        response.request = request
+        response.url = request.url
+        response._content_consumed = True
+        response._content = b"User-agent: *\nAllow: /"
+        response.status_code = 200
+        if not request.url.endswith("/robots.txt"):
+            response.status_code = status
+            response.headers["Location"] = "/next/"
+            monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")
+        return response
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+    monkeypatch.setattr(http.s.get_adapter("https://"), "send", send)
+    if status == 503:
+        with pytest.raises(FetchError):
+            http.get(ROW["detail_url"])
+    else:
+        with pytest.raises(FetchError, match="disabled"):
+            http.get(ROW["detail_url"])
+    assert calls == ["https://www.chittorgarh.com/robots.txt", ROW["detail_url"]]
+
+
+def test_disabled_watch_and_streamlit_never_dispatch(db, monkeypatch, capsys):
+    import requests
+    from streamlit.testing.v1 import AppTest
+
+    from ipo_intel import config
+
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "0")
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Outbound HTTP started with collection disabled")
+
+    def stop(_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", unexpected)
+    with monkeypatch.context() as context:
+        context.setattr(cli.time, "sleep", stop)
+        assert cli.main(["watch", "Example"]) == 0
+    assert "Refreshing" in capsys.readouterr().out
+    app = AppTest.from_file(str(Path(ops.__file__).with_name("app.py")), default_timeout=15).run()
+    assert not app.exception
+    assert not any(button.label == "Refresh calendar" for button in app.button)
+    assert not any(config.RAW_DIR.glob("**/*"))

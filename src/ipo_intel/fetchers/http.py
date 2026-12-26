@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import hashlib
 import time
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 import requests
 from requests.adapters import HTTPAdapter
+from urllib3.exceptions import InvalidHeader
 from urllib3.util.retry import Retry
 
 from .. import config
@@ -21,11 +22,49 @@ class PoliteSession:
         self.keep_raw = keep_raw
         self.s = requests.Session()
         self.s.headers.update({"User-Agent": config.USER_AGENT, "Accept-Language": "en-IN,en;q=0.9"})
-        retry = Retry(total=3, backoff_factor=1.5, status_forcelist=[429, 500, 502, 503, 504])
-        self.s.mount("https://", HTTPAdapter(max_retries=retry))
-        self.s.mount("http://", HTTPAdapter(max_retries=retry))
+        self.s.mount("https://", HTTPAdapter(max_retries=0))
+        self.s.mount("http://", HTTPAdapter(max_retries=0))
         self._last = 0.0
         self._robots: dict[str, RobotFileParser | None] = {}
+
+    def _request(self, url, timeout, *, for_robots=False):
+        """Keep redirects and legacy transient retries behind the live gate."""
+        retries = 0
+        redirects = 0
+        while True:
+            if not config.scrapers_enabled():
+                raise FetchError("Live collection disabled")
+            try:
+                response = self.s.get(url, timeout=timeout, allow_redirects=False)
+            except (requests.ConnectionError, requests.Timeout):
+                if retries >= 3 or not config.scrapers_enabled():
+                    raise
+                retries += 1
+                if retries > 1:
+                    time.sleep(1.5 * 2 ** (retries - 1))
+                continue
+            if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("Location"):
+                url = urljoin(url, response.headers["Location"])
+                response.close()
+                redirects += 1
+                if redirects > 30:
+                    raise FetchError("Redirect limit reached")
+                if not config.scrapers_enabled():
+                    raise FetchError("Live collection disabled")
+                if not for_robots and not self.allowed(url):
+                    raise FetchError("Redirect destination denied by robots.txt")
+                continue
+            if (response.status_code not in (429, 500, 502, 503, 504)
+                    or retries >= 3 or not config.scrapers_enabled()):
+                return response
+            retries += 1
+            try:
+                delay = Retry().get_retry_after(response)
+            except InvalidHeader:
+                delay = None
+            response.close()
+            if delay or retries > 1:
+                time.sleep(delay or 1.5 * 2 ** (retries - 1))
 
     def allowed(self, url: str) -> bool:
         if not config.scrapers_enabled():
@@ -37,7 +76,7 @@ class PoliteSession:
         if base not in self._robots:
             rp = RobotFileParser()
             try:
-                r = self.s.get(f"{base}/robots.txt", timeout=15)
+                r = self._request(f"{base}/robots.txt", timeout=15, for_robots=True)
                 rp.parse(r.text.splitlines() if r.status_code == 200 else [])
                 self._robots[base] = rp
             except requests.RequestException:
@@ -56,7 +95,7 @@ class PoliteSession:
         if not config.scrapers_enabled():
             raise FetchError("Live collection disabled")
         try:
-            r = self.s.get(url, timeout=25)
+            r = self._request(url, timeout=25)
         except requests.RequestException as e:
             raise FetchError(f"{url}: {e}") from e
         finally:
@@ -83,7 +122,6 @@ class ObservationSession(PoliteSession):
     """Managed HTTP for the local observation jobs."""
     def __init__(self, db):
         super().__init__(keep_raw=False)
-        self.s.mount("https://", HTTPAdapter(max_retries=0))
         self.db = db
 
     def start(self, claim, clock, end):
