@@ -467,7 +467,7 @@ class ChittorgarhFetcher(Fetcher):
         return names
 
     def fetch_active_ipo_schedule(self) -> list[dict]:
-        from ..calendar import IST, active, now, parse_feed
+        from ..calendar import IST, active, complete_feed, now, parse_feed
 
         instant = now()
         today = instant.astimezone(IST).date()
@@ -494,7 +494,7 @@ class ChittorgarhFetcher(Fetcher):
                 self.calendar_sources.append((str(year), now(), "failed", str(error), []))
                 self.calendar_retryable &= getattr(error, "retryable", True)
                 if isinstance(error, ObservationFetchError) and str(error) in CALENDAR_NO_FALLBACK:
-                    if any(part[2] == "complete" for part in self.calendar_sources):
+                    if any(part[2] != "failed" for part in self.calendar_sources):
                         self.calendar_rows = issues
                         self.calendar_warning = str(error)
                         return active(issues, instant)
@@ -515,7 +515,12 @@ class ChittorgarhFetcher(Fetcher):
                     raise calendar_fallback_failure(error, fallback_error) from None
                 self.calendar_sources.append(("html", getattr(self.http, "received_at", None) or now(), "partial", str(error), self.calendar_rows))
                 return self.calendar_rows
-            self.calendar_sources.append((str(year), getattr(self.http, "received_at", None) or now(), "complete", "", rows))
+            complete = complete_feed(payload)
+            warning = "" if complete else "calendar_component_incomplete"
+            if warning:
+                self.calendar_warning = warning
+            self.calendar_sources.append((str(year), getattr(self.http, "received_at", None) or now(),
+                                          "complete" if complete else "partial", warning, rows))
             for row in rows:
                 if row not in issues:
                     issues.append(row)

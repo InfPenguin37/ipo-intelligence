@@ -475,3 +475,34 @@ def test_calendar_recovers_after_terminal_window_or_intentional_refresh(db, monk
         assert http.requests == 2
     finally:
         reopened.close()
+
+
+@pytest.mark.parametrize("metadata", [{"totalRecords": 2}, {"totalRecords": "2"},
+                                      {"totalRecords": "?"}, {"error": "partial"}])
+def test_p20_incomplete_scope_preserves_unseen_membership(db, monkeypatch, metadata):
+    now = AT + timedelta(minutes=10)
+    monkeypatch.setattr(calendar, "now", lambda: now)
+    row = {"~IPO": "Other Ltd", "Opening Date": "24 Dec 2026", "Closing Date": "25 Dec 2026"}
+
+    def get(self, url, **kwargs):
+        if url.endswith("/robots.txt"):
+            return response(ROBOTS)
+        payload = ({"reportTableData": [row], **metadata} if "/2026/" in url
+                   else {"reportTableData": [], "totalRecords": 0})
+        return response(json.dumps(payload).encode())
+
+    monkeypatch.setattr(requests.Session, "get", get)
+    events = []
+    result = ops.refresh_calendar(db, force=True, events=events)
+    assert result["state"] == "partial"
+    assert events[0]["components"][0]["result"] == "partial"
+    assert {item["name"] for item in result["items"]} == {"Synthetic IPO", "Other Ltd"}
+    assert any(job["issue_id"] == KEY and job["job"] == "subscriptions"
+               for job in plan_jobs(db, now))
+    assert result["as_of"] == ops.stamp(AT)
+    now += timedelta(minutes=6)
+    metadata.clear()
+    metadata["totalRecords"] = "1"
+    result = ops.refresh_calendar(db, force=True)
+    assert result["state"] == "live"
+    assert [item["name"] for item in result["items"]] == ["Other Ltd"]

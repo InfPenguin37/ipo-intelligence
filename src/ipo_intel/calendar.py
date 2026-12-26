@@ -44,11 +44,24 @@ def detail_url(href):
     return None
 
 
+def complete_feed(payload):
+    """Compare the envelope to raw rows before filtering or deduplicating."""
+    if payload.get("error"):
+        return False
+    total = payload.get("totalRecords")
+    if total is None:
+        return True
+    if isinstance(total, str):
+        total = total.strip()
+        if not total.isascii() or not total.isdecimal():
+            return False
+        return (total.lstrip("0") or "0") == str(len(payload["reportTableData"]))
+    return type(total) is int and total == len(payload["reportTableData"])
+
+
 def parse_feed(payload):
     rows = payload.get("reportTableData") if isinstance(payload, dict) else None
-    if not isinstance(rows, list) or (not rows and (
-        payload.get("totalRecords") not in (None, 0, "0") or payload.get("error")
-    )):
+    if not isinstance(rows, list) or (not rows and not complete_feed(payload)):
         raise FetchError("Invalid mainboard schedule response")
     issues = []
     for row in rows:
