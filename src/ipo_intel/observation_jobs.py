@@ -536,18 +536,31 @@ def daily_source_quality(db, start=None, end=None, *, at):
             row["failures"] += 1
             row["last_error"] = message
 
+    # JSON can store one receipt per field for a single observation.
+    latest_receipts = {}
     for job, key, raw, source, fields, ingested in db.execute("""
             SELECT job,issue_id,observed_at,source,fields,ingested_at
             FROM detail_receipts ORDER BY observed_at,id"""):
         if not included(raw) or instant(ingested) > at:
             continue
         row = bucket(job, key, source)
-        values = json.loads(fields)
-        row["fields_received"] = values
+        group = (job, row["issue_id"], source)
+        when = instant(raw)
+        if group not in latest_receipts or when > latest_receipts[group][0]:
+            latest_receipts[group] = (when, set())
+        latest, received = latest_receipts[group]
+        if when == latest:
+            received.update(json.loads(fields))
+
+    for group, (when, values) in latest_receipts.items():
+        row = groups[group]
+        job = row["job"]
+        raw = stamp(when)
+        row["fields_received"] = sorted(values)
         row["last_success"] = raw
         required = set(SUB_COLS) if job == "subscriptions" else CORE_FINANCIALS
-        row["fields_omitted"] = sorted(required - set(values))
-        if not row["last_attempt"] or raw >= row["last_attempt"]:
+        row["fields_omitted"] = sorted(required - values)
+        if not row["last_attempt"] or when >= instant(row["last_attempt"]):
             row["result"] = "partial" if row["fields_omitted"] else "success"
         fields_now = (live_subscription_fields(db, row["issue_id"], at) if job == "subscriptions"
                       else financial_fields(db, row["issue_id"], at))

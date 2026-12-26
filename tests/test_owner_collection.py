@@ -367,3 +367,35 @@ def test_financial_undated_repeat_does_not_inherit_a_period():
         operations.save_financials(db, KEY, response, AT + timedelta(minutes=minute), "A")
     current = operations.financial_fields(db, KEY, AT + timedelta(minutes=2))
     assert current["latest_total_income_cr"]["period"] is None
+
+
+def test_json_subscription_quality_unites_same_receipt_only():
+    import sqlite3
+
+    db = Store().con
+    seed(db)
+    base = dict(issue_id=KEY, source="Exchange", revision="base", observed_at=AT.isoformat(),
+                published_at=AT.isoformat())
+    schedule = dict(base, bid_open=(AT - timedelta(hours=1)).isoformat(), session_closes=[AT.isoformat()],
+                    listing_date=IPO["listing_date"])
+    import_evidence(db, dict(schema_version=1, schedules=[schedule]), AT)
+    csv = sqlite3.connect(":memory:")
+    db.backup(csv)
+    meta = dict(base, checkpoint="final_subscription", session_close=AT.isoformat())
+    values = dict(sub_retail=0, sub_nii=2, sub_overall=3, sub_qib=4)
+    tracking.confirm_subscription(csv, dict(meta, **values), AT)
+    observations = [dict(meta, feature=k, value=v, basis="confirmed_subscription") for k, v in values.items()]
+    import_evidence(db, dict(schema_version=1, observations=observations), AT)
+    report = daily_source_quality(db, at=AT)
+    assert report == daily_source_quality(csv, at=AT)
+    row, = report["sources"]
+    assert row["fields_received"] == sorted(values)
+    assert row["result"] == "success" and not row["fields_omitted"]
+    later = AT + timedelta(minutes=5)
+    tracking.confirm_subscription(db, dict(meta, observed_at=later.isoformat(), sub_nii=8), later)
+    row, = daily_source_quality(db, at=later)["sources"]
+    assert row["fields_received"] == ["sub_nii"]
+    assert row["result"] == "partial"
+    assert set(row["carried_fields"]) == set(values) - {"sub_nii"}
+    assert daily_source_quality(db, at=AT) == report
+    csv.close()
