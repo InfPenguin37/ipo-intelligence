@@ -585,3 +585,89 @@ def test_financial_plan_and_dispatch_follow_material_revision(db):
     assert status(revised_time) == "due"
     assert ops.refresh_details(db, fetcher=revised, instant=revised_time) == {KEY: "ok"}
     assert status(revised_time) == "skipped"
+
+
+@pytest.mark.parametrize("first", ["cli", "app"])
+def test_streamlit_and_cli_compete_for_calendar(db, monkeypatch, capsys, first):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from streamlit.testing.v1 import AppTest
+
+    clock = [AT]
+    entered, release = Event(), Event()
+    calls = []
+
+    class Calendar(Feed):
+        def fetch_active_ipo_schedule(self):
+            calls.append(clock[0])
+            assert len(calls) == 1 or release.is_set()
+            entered.set()
+            assert release.wait(12)
+            return [ROW]
+
+    monkeypatch.setattr(ops, "ChittorgarhFetcher", Calendar)
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    app = AppTest.from_file(str(Path(ops.__file__).with_name("app.py")), default_timeout=15).run()
+    assert not app.exception
+    button = next(button for button in app.button if button.label == "Refresh calendar")
+    clock[0] += timedelta(minutes=6)
+
+    def command():
+        return cli.main(["refresh-calendar", "--force", "--skip-details"])
+
+    def page():
+        return button.click().run()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        winner = pool.submit(command if first == "cli" else page)
+        try:
+            assert entered.wait(12)
+            if first == "cli":
+                assert any("already in progress" in entry.value for entry in page().info)
+            else:
+                assert command() == 0
+                assert json.loads(capsys.readouterr().out)["deferred"] == "busy"
+        finally:
+            release.set()
+        winner.result(timeout=15)
+    assert len(calls) == 1
+    assert db.execute("SELECT COUNT(*) FROM refresh_log WHERE job='calendar'").fetchone() == (2,)
+    clock[0] += timedelta(minutes=6)
+    assert command() == 0
+    assert len(calls) == 2
+
+
+def test_distinct_issue_progresses_while_owner_waits(db):
+    second = ROW | dict(source_id="2", detail_url="https://www.chittorgarh.com/ipo/test/2/")
+    key = calendar.identity(second)
+    with db:
+        db.execute("INSERT INTO ipos VALUES (?,?,?,1)", (key, json.dumps(second), ops.stamp(AT)))
+
+    class Concurrent(Feed):
+        def fetch(self, *args):
+            path = db.execute("PRAGMA database_list").fetchone()[2]
+            other = Store(path).con
+            try:
+                assert ops.refresh_details(other, True, Feed(), AT, {key}) == {key: "ok"}
+            finally:
+                other.close()
+            return super().fetch(*args)
+
+    assert ops.refresh_details(db, True, Concurrent(), AT, {KEY}) == {KEY: "ok"}
+
+
+def test_forced_alias_worker_cannot_take_canonical_lease(db):
+    alias = "chittorgarh:alias"
+    with db:
+        db.execute("INSERT INTO reviewed_source_aliases VALUES (?,?,?,?,?)",
+                   (alias, KEY, ops.stamp(AT), "fixture", "same offer"))
+    events = []
+
+    class Winner(Feed):
+        def fetch(self, *args):
+            assert not ops.refresh_details(db, True, Feed(), AT, {alias}, True, events=events)
+            return super().fetch(*args)
+
+    assert ops.refresh_details(db, True, Winner(), AT, {KEY}) == {KEY: "ok"}
+    assert [(event["issue_id"], event["reason"]) for event in events] == [(KEY, "busy")]

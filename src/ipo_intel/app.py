@@ -175,6 +175,8 @@ if live_fetch_enabled:
     refresh = st.button("Refresh calendar", help="At most once every five minutes.")
     schedule = refresh_calendar(db, force=refresh)
     items = schedule["items"]
+    if schedule.get("deferred") == "busy":
+        st.info("Another refresh is already in progress.")
     if schedule["state"] == "unavailable":
         st.error("Mainboard calendar unavailable. Enter an IPO name manually.")
     elif schedule["state"] == "stale":
