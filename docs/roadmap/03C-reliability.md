@@ -1,6 +1,6 @@
 # Phase 3C · Reliable local observation collection
 
-**Planning only. Await Joy’s authorization to implement 3C.** The approved baseline is [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3), merge `203afe6`. The goal is one safe local observation cycle even when a user refreshes the app, a source fails or a process exits. Keep recurring cost at ₹0.
+**Joy authorized 3C. The local implementation is awaiting independent review.** The approved baseline is [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3), merge `203afe6`. The goal is one safe local observation cycle even when a user refreshes the app, a source fails or a process exits. Keep recurring cost at ₹0.
 
 ## Authority and boundaries
 

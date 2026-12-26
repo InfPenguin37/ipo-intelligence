@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-**Joy authorized 3C implementation.** Active branch: phase-3c-reliability. Do not resume an old 3B correction checklist.
+**Phase 3C handoff for Astra’s independent review.** Branch `phase-3c-reliability`. Tested code at `8644e05`. Joy authorized implementation through 3C.7 and asked Sol to stop here for Astra. The [acceptance register](03C-acceptance.md) still has open cases. Approval is pending. Do not resume an old 3B correction checklist.
 
 - Approved baseline is [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3), merged at `203afe6`. The previous independent result was 321 passing tests at `b80aa2e`. That is historical 3B evidence. Establish a fresh baseline before changes.
 - Planning checkout was `review/phase-2-handoff` at `94409ef`. It had the same tracked tree as local `origin/main` at `203afe6` before planning. Local `main` was behind. Recheck all references. Preserve local planning files and unrelated edits.
@@ -47,13 +47,13 @@ python -m ipo_intel.cli observe --dry-run
 
 | Section | Register | State | Evidence or next action |
 |---|---|---|---|
-| 3C.1 Contracts | R01–R04 | Awaiting authorization | Baseline, call graph, eligibility cases |
-| 3C.2 Reservations | R05–R11 | Pending | Concurrent claims, atomic writes and crash tests |
-| 3C.3 Transport | R12–R18 | Pending | Request budget, cooldowns and timestamp tests |
-| 3C.4 Results | R19–R23 | Pending | CLI reports, isolation and redaction |
-| 3C.5 Evaluation | R24–R27 | Pending | Revision dependency and cache parity tests |
-| 3C.6 Controls | R28–R31 | Pending | Disable, dry run and schedule example |
-| 3C.7 Handoff | R32–R36 | Pending | Restore, simulation, full suite, evidence and review |
+| 3C.1 Contracts | R01–R04 | Baseline recorded | `82f365f`, 321 passing tests |
+| 3C.2 Reservations | R05–R11 | Implemented, evidence partial | `a91e85f`, `721925c` |
+| 3C.3 Transport | R12–R18 | Implemented, evidence partial | `4297e2a`, `8644e05` |
+| 3C.4 Results | R19–R23 | Implemented, evidence partial | `c6c8727`, `721925c` |
+| 3C.5 Evaluation | R24–R27 | Implemented, evidence partial | `aaf69d9` |
+| 3C.6 Controls | R28–R31 | Implemented, evidence partial | `0cd40c8` |
+| 3C.7 Handoff | R32–R36 | Handoff | `721925c`, `8644e05` |
 
 ## Entry template
 
@@ -98,3 +98,11 @@ Added process-exit tests around the write commit, an external SQLite lock test, 
 ## 3C.7 · Follow-up cases
 
 Added concurrent detail claims for financials and subscriptions, a 07:00 IST key test, a fatal CLI error test, a calendar retry budget across reopen, all three Retry-After formats, and robots denial before a data request. The 31-test reliability file passed in 4.35 seconds. Fixed financial receipt visibility during the gap between fetching and ingestion by storing the statement payload against its receipt when the times differ. The historical 3B lifecycle also verifies unchanged frozen decisions and zero new predictions after outcome correction.
+
+## Final local verification · 26 December 2026
+
+- Code revision `8644e05`, against merged base `203afe6`.
+- Full existing Conda suite `PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 /Users/joy/miniconda3/envs/ipo-intel/bin/python -m pytest -q --tb=short` passed **352 tests in 20.87 seconds**. The focused reliability file passed 31 tests in 4.35 seconds.
+- Recovery and simulation evidence is entirely local. Live provider behavior remains unverified. The client’s 90-second budget is cooperative between requests and while streaming. DNS and a read already in progress can outlast the remaining budget. An expired lease still fences database writes.
+- Review remaining register rows in order. Some have partial coverage only, including cross-process overlap on every refresh path, structured report and redaction parity through every failure, evaluation time and filter combinations, and concurrent migration of older databases. All collector financials and subscriptions use the shared claim path. The per-host limit and leases coordinate users of the same SQLite store.
+- Use the [operator runbook](03C-operations.md) for backup, disable and recovery. Review against `git diff 203afe6...8644e05`. No schedule was installed and no external services or production data participated. Owner acceptance, activation and 3D remain separately gated.

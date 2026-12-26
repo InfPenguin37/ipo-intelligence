@@ -88,6 +88,17 @@ Run the [shared verification steps](README.md#working-agreement) and the checks 
 
 Stop here for the owner's review. A passing test suite alone does not authorize the next phase.
 
+### 3C local implementation review · 26 December 2026
+
+| Review item | Recorded result |
+|---|---|
+| Status | Partial acceptance evidence, ready for independent review of the implementation |
+| Delivered | Local commits through `8644e05` on `phase-3c-reliability`, based on `203afe6` |
+| Evidence | 352 Conda tests passed. See the [continuity log](03C-continuity.md) for the commands and simulated measurements |
+| Operations | Additive SQLite coordination tables, WAL backup and reopening exercised locally. ₹0 recurring cost |
+| Decisions | Scheduled execution defaults off. Cache scoped to one Streamlit session. HTTP deadline is cooperative and writes are fenced after lease expiry |
+| Remaining work | Review [open acceptance cases](03C-acceptance.md) and close remaining evidence before sign-off. Live lifecycle remains a separate milestone |
+
 ## Continuation prompt
 
 > Use the [master order](README.md#schedule-and-review-points). For 3C follow [the reliability plan](03C-reliability.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
