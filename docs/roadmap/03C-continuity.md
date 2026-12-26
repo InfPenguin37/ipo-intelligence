@@ -1,0 +1,68 @@
+# Phase 3C · Continuity and resume instructions
+
+## Current checkpoint
+
+**Awaiting Joy’s authorization to implement.** Planning only. No 3C code or test results yet. First task after approval is **3C.1, R01**. Do not resume an old 3B correction checklist.
+
+- Approved baseline is [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3), merged at `203afe6`. The previous independent result was 321 passing tests at `b80aa2e`. That is historical 3B evidence. Establish a fresh baseline before changes.
+- Planning checkout was `review/phase-2-handoff` at `94409ef`. It had the same tracked tree as local `origin/main` at `203afe6` before planning. Local `main` was behind. Recheck all references. Preserve local planning files and unrelated edits.
+- Read [master](README.md), [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [plan](03C-reliability.md) and [register](03C-acceptance.md). The register supplies expected results. This log supplies actual results. Keep the accepted 3B record intact.
+
+## Safe start after authorization
+
+1. Record Joy’s instruction, scope, target date if supplied and current branch. Use `git status --short --branch`, `git log -1 --oneline`, `git log -1 --oneline origin/main` and `git merge-base --is-ancestor 203afe6 origin/main`. No network is needed if the verified base is already local. Do not reset, clean, delete, stash or overwrite user work.
+2. On the first implementation session create a fresh local feature branch from the approved base, for example `git switch -c phase-3c-reliability origin/main`, only if changes carry safely. If the plan has since been committed, use a descendant containing the plan and merged baseline. If already on a 3C branch, resume it. Verify all three 3C files and links survived. Where authorized, save the planning changes separately before application edits. Stage named files only.
+3. Use the existing Conda environment. Run from the repository root in a clean shell. Verify tests use temporary storage and mocked transports. Do not point experiments at user data. Record the baseline commands and actual output.
+
+```bash
+conda activate ipo-intel
+export PYTHONPATH="$PWD/src"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m pytest -q --tb=short
+python scripts/check_3b_acceptance.py --require-closure
+git diff --check
+```
+
+If Conda shell activation is unavailable, use the existing `/Users/joy/miniconda3/envs/ipo-intel/bin/python` in place of `python` with the same exports. Never install dependencies. The 3B checker guards the previous register only.
+
+4. Focused regression command, supplemented with the new reliability test paths and targeted node IDs as they are created.
+
+```bash
+python -m pytest -q --tb=short tests/test_calendar.py tests/test_parsers.py tests/test_owner_collection.py tests/test_observation_rehearsal.py tests/test_tracking.py tests/test_pipeline_cli_app.py tests/test_outcomes.py
+```
+
+5. For isolated CLI checks use a separate shell with the same Conda and Python exports. Keep live access off. Use injected mock transport in tests for enabled paths. Do not run a live probe or install a scheduler.
+
+```bash
+export IPO_HOME="$(mktemp -d)"
+export IPO_FORECAST_LEDGER_PATH="$IPO_HOME/research/forecast_ledger.csv"
+export IPO_ENABLE_SCRAPERS=0
+cp -R seed "$IPO_HOME/"
+python -m ipo_intel.cli observe --dry-run
+```
+
+6. After each section record its implementation/test commit, mark only evidenced rows in the register and save continuity before moving on. If interrupted mid-section, update the active checkpoint with unfinished files, last failure and next exact command. Resume by inspecting status and diffs, rerunning that case and verifying earlier evidence. Never assume an unchecked section is complete.
+
+## Execution queue
+
+| Section | Register | State | Evidence or next action |
+|---|---|---|---|
+| 3C.1 Contracts | R01–R04 | Awaiting authorization | Baseline, call graph, eligibility cases |
+| 3C.2 Reservations | R05–R11 | Pending | Concurrent claims, atomic writes and crash tests |
+| 3C.3 Transport | R12–R18 | Pending | Request budget, cooldowns and timestamp tests |
+| 3C.4 Results | R19–R23 | Pending | CLI reports, isolation and redaction |
+| 3C.5 Evaluation | R24–R27 | Pending | Revision dependency and cache parity tests |
+| 3C.6 Controls | R28–R31 | Pending | Disable, dry run and schedule example |
+| 3C.7 Handoff | R32–R36 | Pending | Restore, simulation, full suite, evidence and review |
+
+## Entry template
+
+Copy for each section or interruption. Keep prior results dated. Use a follow-up documentation commit to reference an implementation SHA without amending it.
+
+- Date, owner authorization, active section, branch and tested SHA
+- Changed files and completed register IDs
+- Reproduction command, expected versus actual result, failures and skips
+- Network calls simulated, database fixture, time and storage measurements if relevant
+- Outstanding risk or blocker, uncommitted work and next exact command
+
+At handoff rerun the full suite, previous guard, `git diff --check`, `git diff --cached --check` and `git diff --check 203afe6...HEAD`. Inspect untracked files separately. Complete the [review template](03-automation.md#close-the-milestone). Stop for independent review. No new activation, ML, push, merge or 3D authorization follows from completing this document.

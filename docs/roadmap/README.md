@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Read the [final collection decisions](03B-owner-decisions.md) first.** Phase 3B passed review and received merge authorization. Phase 3C requires separate approval after merge. See the [continuity checkpoint](03-continuity.md#active-checkpoint--structural-closure).
+**Next milestone is [3C · Observation reliability](03C-reliability.md), awaiting Joy’s authorization.** PR #3 merged at `203afe6`. Read the [final collection decisions](03B-owner-decisions.md), [3C continuity](03C-continuity.md) and [acceptance register](03C-acceptance.md) before starting. Earlier 3B checklists are historical.
 
 **[Phase 3B structural closure](03B-closure.md) is approved.** See the [acceptance register](03B-acceptance.md) and [continuity](03-continuity.md).
 
@@ -21,8 +21,8 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 | [3B corrections, pass 2](03B-corrections-2.md) | First pass reviewed | Independent review requested changes | Reviewed locally | [Acceptance record](03B-review-2.md) |
 | [3B corrections, pass 3](03B-corrections-3.md) | Pass 2 review requested changes | Independent review of fixes and open criteria | Local review handoff | [Review evidence](03B-review-3.md) |
 | [3B structural closure](03B-closure.md) | Pass 3 review requested changes | Verify mandatory acceptance criteria | Verified | [Register](03B-acceptance.md) |
-| 3B acceptance | Closure evidence ready | Independent review, then owner approval to merge PR #3 | Approved 2026-12-26 | Stop before 3C |
-| [3C · Observation reliability](03-automation.md#3c--make-retries-safe) | Corrected 3B accepted and merged, approval to start | Accept retries, recovery and controls | Pending | No activation implied |
+| 3B acceptance | Closure evidence ready | Independent review, then owner approval to merge PR #3 | Merged 2026-12-26 | [PR #3](https://github.com/InfPenguin37/ipo-intelligence/pull/3) |
+| [3C · Observation reliability](03C-reliability.md) | PR #3 merged, explicit approval to start | Accept [reliability evidence](03C-acceptance.md) | Pending | No activation implied |
 | [3D · Operational rehearsal](03-automation.md#3d--acceptance-rehearsal) | 3C accepted and approval to start | Accept live lifecycle and simulated evidence separately | Pending | Forecast rehearsal deferred |
 | [4 · Hosting](04-hosting.md) | 3D accepted and approval to start | Approve architecture, cost and recovery | TBD / — | Pending |
 | [5A · Prototypes](05-website.md) | 4 approved | Approve mobile and desktop designs | TBD / — | Pending |
@@ -34,7 +34,7 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 
 ## Prompt for the next agent
 
-> Execute only the milestone Joy names. For 3B verify PR #3, use [structural closure](03B-closure.md) and update [continuity](03-continuity.md). Read the working agreement, use the existing Conda environment and follow the checklist in order. Record separate logical commits, testing evidence and remaining blockers. Stop for independent review. ML stays deferred.
+> Execute only the milestone Joy names. For authorized 3C work use the [implementation order](03C-reliability.md), [register](03C-acceptance.md) and [resume instructions](03C-continuity.md). Read the working agreement, use the existing Conda environment and record separate logical commits, testing evidence and remaining blockers. Stop for independent review. ML stays deferred.
 
 ## Keeping progress across sessions
 

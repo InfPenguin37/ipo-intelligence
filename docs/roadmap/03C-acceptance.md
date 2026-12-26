@@ -1,0 +1,49 @@
+# Phase 3C · Acceptance register
+
+[Execution order](03C-reliability.md) · [Resume here](03C-continuity.md) · [Owner rules](03B-owner-decisions.md)
+
+All rows start **OPEN**. For each row replace OPEN with PASS, FAIL or BLOCKED and link to a test name, command or dated evidence entry containing observed results and the tested commit. A test count alone cannot close a row. Record any exception and who authorized it. Keep the 3B register intact. Complete R01–R36 before recommending sign-off. Independent approval and Joy’s decision are separate from these implementation checks.
+
+| ID | Exercise | Required evidence | Status |
+|---|---|---|---|
+| R01 | Inspect branch, baseline and isolated environment | Base contains 203afe6, clean baseline test result recorded, disposable data root and no external calls | OPEN |
+| R02 | Trace observe, Streamlit, manual refresh, force, imports and dry run | Document each entry point and common gate. Local imports stay independent | OPEN |
+| R03 | Plan at 06:59, 07:00, a half-hour edge, session amendment, suspension and post-listing | Expected IST keys and eligibility. No duplicate prior-day work or cross-session carry | OPEN |
+| R04 | Plan an incomplete statement, completed statement and material revision | One eligible discovery or revision, no unchanged completed financial pull, no new post-listing job | OPEN |
+| R05 | Release two processes at the same calendar claim, then repeat for both detail jobs | One request path, one accepted effect, loser reports contention. Distinct IPOs progress | OPEN |
+| R06 | Overlap Streamlit refresh, CLI, force and alias paths | Same logical reservation, force cannot bypass ownership or cooldown, manual re-fetch later remains possible | OPEN |
+| R07 | Pause worker during HTTP and attempt an unrelated write. Hold an external database lock separately | Unrelated write succeeds while network waits. Lock contention bounded, no leaked transaction or damaged data | OPEN |
+| R08 | Kill process after claim and again after fetch before commit | No false success or partial business writes. Recovery after expiry only while eligible | OPEN |
+| R09 | Kill immediately after commit, reopen and re-run | No duplicate effect, refresh log, milestone or decision. Completion survives missing CLI output | OPEN |
+| R10 | Expire A, let B replace and complete, then release A with success and error in separate trials | A cannot alter B’s reservation, operation log or business state. Legitimate late independent receipts retain 3B ordering | OPEN |
+| R11 | Change URL, identity mapping, status or eligible interval mid-request. Run two reconciliations | Obsolete response cannot overwrite current issue. Replan eligible work safely. Frozen decisions stay unique | OPEN |
+| R12 | Simulate timeout, transient 5xx and prolonged response. Restart between retries | Count physical calls and logical attempts, enforce elapsed budget and 5/10 minute delays. No nested hidden retries | OPEN |
+| R13 | Share one host across workers and return 429 with seconds, HTTP date and malformed delay | Respect valid lower bounds through restart, fallback for malformed delay, other hosts proceed | OPEN |
+| R14 | Simulate robots denial, 403, challenge and unreadable schema | No forbidden fetch, bypass or automatic retry loop. Previous good data remains available | OPEN |
+| R15 | Return full empty calendar, partial calendar, invalid calendar and valid sparse details | Only full empty clears membership. Supplied fields applied, omitted fields retain provenance. No unnecessary sparse-detail retries | OPEN |
+| R16 | Fetch inline page at 10:29 and reuse at 10:31. Repeat within one interval and with a linked subscription page | Cross-window inline cache cannot count as new. Same-window reuse preserves time. Linked response gets its own timestamp | OPEN |
+| R17 | Inject equal timestamps, delayed parsing, unchanged new fetch, negative, zero and omitted fields | Stable persisted ties, real receipt time, per-field provenance and correct historical cutoff. No data adjudication | OPEN |
+| R18 | Lose connectivity across three hours and closing time, then restart with an old retry pending | Current eligible work only. No backfill, synthetic close, missed-slot penalties or reliability percentages | OPEN |
+| R19 | Fail one of ten eligible issues, then rerun after cooldown | Nine complete, one failure, exit 2. Retry only unresolved eligible job and preserve prior commits | OPEN |
+| R20 | Run complete, empty, disabled, pending, already busy, all failed, mixed, fatal and partial cases through CLI | Parse stdout JSON and assert exact 0/1/2 contract, including usable partial with and without failed components | OPEN |
+| R21 | Compare run report, actual requests, refresh log and daily quality after cache hit, missing field, stale fallback and contention | Accurate attempt and request counts, received/carried/missing names, true last success, no duplicate activity | OPEN |
+| R22 | Inject URL tokens, private paths and payload markers into failures. Inspect logs, exports, raw files and new tables | No leaked secrets, bodies or accumulated intraday values. Existing historical records preserved | OPEN |
+| R23 | Interrupt final write and simulate inability to record failure | Rollback consistent, nonzero result, earlier issues preserved and expired work recoverable | OPEN |
+| R24 | Instrument evaluation calls across repeat renders, failed attempts, unrelated details and calendar refresh with equivalent inputs | No extra evaluation for unchanged effective data. No operational log scan solely for invalidation | OPEN |
+| R25 | Add or correct price, forecast fixture, cohort eligibility and relevant decision evidence | Each effective change invalidates affected view, cached output equals fresh evaluation | OPEN |
+| R26 | Change database, filters, explicit as-of and time-dependent eligibility | No cross-view leakage. Historical result reproducible. New effective evidence appears when eligible | OPEN |
+| R27 | Replay ₹98 final price and ₹120 NSE opening with a differing BSE price, BSE-only, missing NSE and zero denominator | ₹22 gain and about 22.44898% for dual. BSE-only uses BSE. Missing benchmark pending. Undefined percentage for zero issue price. Frozen inputs unchanged | OPEN |
+| R28 | Exercise all live/scheduled flag combinations with manual and scheduled invocations | Scheduled requires both enabled. Manual collection requires live only. Disabled scheduled run makes no writes | OPEN |
+| R29 | Disable live collection across supported entry points including forced refresh and UI | Zero external calls including robots. Existing local reports and manual confirmation still work | OPEN |
+| R30 | Dry run with populated, missing and read-only database | No data, schema, lease, cache or network side effects. Reason for unavailable state explicit | OPEN |
+| R31 | Simulate repeated five-minute invocations, stop and restart | Only eligible fetches, no real installed schedule. Demonstrate disable procedure and safe lease recovery | OPEN |
+| R32 | Back up WAL database, upgrade supported older schemas twice, concurrent open and restore copy | Integrity check passes, prior data equivalent, restored copy readable by baseline, old success prevents duplicate refresh | OPEN |
+| R33 | Simulate a full bidding day with faults, repeated no-ops and restarts | Measured calls, attempts, duration, recovery and storage delta. Separate fake time from wall time | OPEN |
+| R34 | Run collector without a compatible model through settlement correction | Observations and immutable decisions preserved, no training, inference, new predictions or fabricated results | OPEN |
+| R35 | Run focused cases, existing 3B guard, full Conda suite and diff checks | Commands, SHA, counts, failures, skips and recovery instructions recorded. No silent weakening of legacy coverage | OPEN |
+| R36 | Inspect final handoff, boundaries, links and tracked files | Updated continuity, review report, operator runbook, outstanding limits. No runtime files, deployment or activation | OPEN |
+
+## Independent decisions
+
+- Technical review pending. Record reviewer, SHA, evidence, unresolved IDs and recommendation here.
+- Joy’s decision pending. Record the actual decision and date. A merge, scheduler activation and 3D start each require explicit authority.

@@ -4,7 +4,7 @@ Apply the [final collection decisions](03B-owner-decisions.md) throughout. The o
 
 Follow the [master order](README.md#schedule-and-review-points). Complete [structural closure](03B-closure.md) and its [acceptance register](03B-acceptance.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
 
-Use the [continuity log](03-continuity.md) for implementation status, commands and remaining evidence.
+PR #3 merged at `203afe6`. Sections 3A–3B below are historical, including unchecked items and any activation instructions. Use the [3B record](03-continuity.md) for prior evidence and the [3C plan](03C-reliability.md) for the next approved work. No scheduler activation in 3C.
 
 ## 3A · Trace and define the job schedule
 
@@ -56,10 +56,7 @@ Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test
 
 ## 3C · Make retries safe
 
-- [ ] Use a unique issue/job/window key, short transaction or lease, bounded network timeouts, rate limits, retry backoff and recovery after a crashed worker. Avoid transactions held across network calls. Reject stale responses that would overwrite newer data. Keep jobs resumable after partial batch failures.
-- [ ] Distinguish successful empty, partial, source unavailable, rate limited, invalid, stale, pending, disabled and terminal states in structured output. Record job ID, attempt number, source, duration, rows changed and next retry. Redact messages. Make failure visible to the scheduler through exit status.
-- [ ] Compute a revision from all contributing records for each evaluation. Confirm corrected outcomes update scores, while page views and unrelated changes do not rerun evaluation. Preserve prior evidence. Keep model availability separate from actual retrieval history.
-- [ ] Prepare a local schedule example and an explicit disable procedure. Keep actual job activation subject to owner approval. On restart resume current work only. Never create an earlier forecast from later snapshots.
+Follow [3C.1–3C.7](03C-reliability.md) in order after owner authorization. Use the [acceptance register](03C-acceptance.md) and update [continuity](03C-continuity.md) after each section. Prove concurrency, crash recovery, rate limits and timestamp behavior here. Repeat these scenarios in the integrated rehearsal in 3D.
 
 ## Stop after 3C
 
@@ -93,4 +90,4 @@ Stop here for the owner's review. A passing test suite alone does not authorize 
 
 ## Continuation prompt
 
-> Use the [master order](README.md#schedule-and-review-points). For 3B follow [structural closure](03B-closure.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
+> Use the [master order](README.md#schedule-and-review-points). For 3C follow [the reliability plan](03C-reliability.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
