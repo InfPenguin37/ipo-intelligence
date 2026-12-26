@@ -5,6 +5,8 @@ import os
 import subprocess
 import sys
 from collections import Counter
+from contextlib import redirect_stdout
+from io import StringIO
 from datetime import datetime, timedelta
 from pathlib import Path
 from time import monotonic
@@ -76,6 +78,7 @@ def test_full_bidding_day_crash_contention_and_recovery(monkeypatch, capsys):
     clock = [at(6, 55)]
     calls = []
     reports = []
+    contenders = []
     payload = {"reportTableData": [
         {"~IPO": f"Offer {n}", "Company": f'<a href="/ipo/test/{n}/">Offer {n}</a>',
          "Opening Date": "24 Nov 2026", "Closing Date": "24 Nov 2026", "Listing Date": "30 Nov 2026"}
@@ -103,6 +106,15 @@ def test_full_bidding_day_crash_contention_and_recovery(monkeypatch, capsys):
             raise requests.Timeout("synthetic detail timeout")
         if clock[0] == at(10, 30) and parts.path.endswith("/1/"):
             return Response(status=429, headers={"Retry-After": "1860"})
+        if clock[0] == at(12) and parts.path.endswith("/1/"):
+            # A second CLI opens an independent connection while the first is in HTTP.
+            output = StringIO()
+            with redirect_stdout(output):
+                assert cli.main(COMMAND) == 0
+            contender = json.loads(output.getvalue())
+            assert any("busy" in job["reason"] for job in contender["plan"])
+            assert [job["issue_id"] for job in contender["summary"]["jobs"]] == ["chittorgarh:2"]
+            contenders.append(contender)
         return Response(HTML)
 
     monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
@@ -131,7 +143,7 @@ def test_full_bidding_day_crash_contention_and_recovery(monkeypatch, capsys):
         at(7): (2, 4), at(7, 5): (0, 5), opening: (2, 3), at(10, 5): (0, 2),
         at(10, 30): (1, 2), at(11, 5): (0, 3), at(11, 30): (0, 2), at(11, 35): (0, 2),
         **{at(hour, minute): (0, 3) for hour in range(12, 16) for minute in (0, 30)},
-        at(16): (0, 3),
+        at(12): (0, 4), at(16): (0, 3),
     }
     disabled = at(10, 25)
     offline = {at(*divmod(minute, 60)) for minute in range(16 * 60 + 5, 17 * 60 + 1, 5)}
@@ -182,6 +194,8 @@ def test_full_bidding_day_crash_contention_and_recovery(monkeypatch, capsys):
         if now in (opening, at(10, 5), at(11, 35)):
             run(now, (0, 0))
 
+    assert len(contenders) == 1
+    reports.extend(contenders)
     after = storage()
     db.close()
     reopened = Store().con

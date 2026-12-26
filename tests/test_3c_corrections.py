@@ -1318,3 +1318,22 @@ def test_raw_weekend_and_financial_midnight_replan(db):
     assert ops.refresh_details(db, fetcher=Incomplete(), instant=midnight - timedelta(seconds=1)) == {KEY: "ok"}
     assert next(job for job in plan_jobs(db, midnight) if job["job"] == "financials")["status"] == "due"
     assert ops.refresh_details(db, fetcher=Incomplete(), instant=midnight) == {KEY: "ok"}
+
+
+def test_flag_change_while_waiting_for_host_spacing(db, monkeypatch):
+    from ipo_intel.collection_control import Reservation, write_transaction
+    from ipo_intel.fetchers import http
+
+    with write_transaction(db):
+        claim = Reservation(db, "calendar", "", AT, AT)
+        db.execute("INSERT INTO collection_source_limits VALUES (?,?,NULL)",
+                   ("www.chittorgarh.com", ops.stamp(AT + timedelta(seconds=2))))
+    session = http.ObservationSession(db)
+    session.start(claim, lambda: AT, None)
+    session.allowed = lambda *_: True
+    session.s.get = lambda *args, **kwargs: pytest.fail("HTTP started after disabling collection")
+    with monkeypatch.context() as context:
+        context.setattr(http.time, "sleep", lambda _: context.setenv("IPO_ENABLE_SCRAPERS", "0"))
+        with pytest.raises(ObservationFetchError, match="live_collection_disabled"):
+            session.get(ROW["detail_url"])
+    assert session.requests == 0
