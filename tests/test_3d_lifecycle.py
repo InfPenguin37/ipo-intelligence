@@ -288,3 +288,52 @@ def test_operator_guide_examples_match_cli(rehearsal, tmp_path):
     snapshot = tmp_path / "export.json"
     run(at(10, 10), "export-observation-evidence", str(snapshot))
     assert snapshot.exists()
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_outcome_child_crash_and_restart(rehearsal, tmp_path, committed):
+    import os
+    import subprocess
+    import sys
+
+    run, root, _, _, _ = rehearsal
+    run(at(6, 7, 5), "observe")
+    when = at(10, 10)
+    prices = tmp_path / "crash.csv"
+    prices.write_text("issue_id,listing_date,final_issue_price,nse_open,outcome_source,observed_at\n"
+                      f"{KEY},2026-04-10,98,120,Synthetic exchange,{when.isoformat()}\n")
+    program = """
+import os, sys
+from datetime import datetime
+from unittest.mock import patch
+from ipo_intel import calendar, cli, tracking
+real = tracking.record_outcome
+def crash(db, *args, **kwargs):
+    if sys.argv[3] == 'before':
+        db.set_trace_callback(lambda sql: os._exit(23) if sql == 'COMMIT' else None)
+    real(db, *args, **kwargs)
+    os._exit(23)
+def fail(*args, **kwargs):
+    raise AssertionError('Unexpected HTTP or model call')
+with patch.object(calendar, 'now', return_value=datetime.fromisoformat(sys.argv[2])), \
+     patch.object(tracking, 'record_outcome', crash), \
+     patch.object(tracking, 'load_models', fail), \
+     patch('requests.adapters.HTTPAdapter.send', fail):
+    cli.main(['refresh-outcomes', sys.argv[1]])
+"""
+    child = subprocess.run([sys.executable, "-c", program, str(prices), when.isoformat(),
+                            "after" if committed else "before"],
+                           env=dict(os.environ, IPO_HOME=str(root), IPO_ENABLE_AUTOMATION="0",
+                                    IPO_ENABLE_SCRAPERS="0"), capture_output=True, text=True, timeout=20)
+    assert child.returncode == 23 and not child.stdout
+    report = run(when, "observation-lifecycle", "--issue", KEY)
+    assert report["outcome"]["listing_open_gain_rupees"] == (22 if committed else None)
+    with Store().con as db:
+        assert db.execute("SELECT count(*) FROM listing_outcomes").fetchone() == (int(committed),)
+        assert db.execute("SELECT count(*) FROM collection_evidence WHERE kind='outcome_receipt'").fetchone() == (
+            int(committed),)
+    outcome = run(when, "refresh-outcomes", str(prices))[KEY]
+    assert outcome == ("Unchanged" if committed else
+                       dict(exchange="NSE", listing_open_gain_rupees=22, listing_open_gain_pct=22/98*100))
+    with Store().con as db:
+        assert db.execute("SELECT count(*) FROM listing_outcomes").fetchone() == (1,)

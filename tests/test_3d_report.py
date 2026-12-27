@@ -100,3 +100,44 @@ def test_snapshot_remains_consistent_during_wal_correction(monkeypatch, capsys):
         assert cli.main(args) == 0
         second = json.loads(capsys.readouterr().out)["outcome"]
         assert second["listing_open_price"] == 124 and second["listing_open_gain_rupees"] == 26
+
+
+def test_dated_alias_and_hidden_issue_do_not_leak_other_issuer(capsys):
+    from datetime import timedelta
+
+    seed("NSE")
+    alias = "chittorgarh:51"
+    other = "chittorgarh:52"
+    mapped = FIRST + timedelta(minutes=1)
+    with Store().con as db:
+        db.execute("UPDATE ipos SET active=0 WHERE id=?", (KEY,))
+        for key, value in ((alias, 5), (other, 99)):
+            db.execute("INSERT INTO ipos VALUES (?,?,?,0)",
+                       (key, '{"name":"Synthetic"}', operations.stamp(FIRST)))
+            operations.save_subscription(db, {"issue_id": key}, {"sub_qib": value}, FIRST, "Fixture")
+        db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
+                   (alias, KEY, operations.stamp(mapped), "Notice", "Same IPO"))
+    for when, canonical in ((FIRST, alias), (mapped, KEY)):
+        assert cli.main(["observation-lifecycle", "--issue", alias, "--as-of", when.isoformat()]) == 0
+        report = json.loads(capsys.readouterr().out)
+        assert report["issue"]["issue_id"] == canonical and not report["issue"]["visible"]
+        assert report["subscriptions"]["fields"]["sub_qib"]["value"] == 5
+        assert other not in json.dumps(report)
+
+
+def test_old_read_only_store_uses_in_memory_initialization(tmp_path, capsys):
+    import sqlite3
+    from pathlib import Path
+
+    config.DB_PATH.parent.mkdir()
+    fixture = Path(__file__).with_name("fixtures") / "observation_schemas" / "e62e49d.sql"
+    with sqlite3.connect(config.DB_PATH) as db:
+        db.executescript(fixture.read_text())
+        db.execute("INSERT INTO ipos VALUES (?,?,?,0)", (KEY, '{"name":"Legacy"}', operations.stamp(FIRST)))
+    db.close()
+    config.DB_PATH.chmod(0o400)
+    before = config.DB_PATH.read_bytes()
+    assert cli.main(report_args()) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["discovery"]["authority"] == "dated_legacy"
+    assert config.DB_PATH.read_bytes() == before

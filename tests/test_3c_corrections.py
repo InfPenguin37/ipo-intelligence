@@ -405,6 +405,15 @@ def test_year_boundary_cli_recovery_timeline(db, monkeypatch, capsys):
     assert db.execute("SELECT COUNT(*) FROM live_subscriptions").fetchone() == (2,)
     assert db.execute("SELECT COUNT(*) FROM subscription_snapshots").fetchone() == (0,)
     assert db.execute("SELECT COUNT(*) FROM predictions").fetchone() == (0,)
+    for cutoff, expected_success in ((seven - timedelta(microseconds=1), None),
+                                     (open_at + timedelta(minutes=5), ops.stamp(open_at + timedelta(minutes=5)))):
+        prior_calls = len(calls)
+        assert cli.main(["observation-lifecycle", "--issue", "chittorgarh:1",
+                         "--as-of", cutoff.isoformat()]) == 0
+        issue = json.loads(capsys.readouterr().out)
+        successes = [r["last_success"] for r in issue["activity"] if r["job"] == "subscriptions"]
+        assert max((v for v in successes if v), default=None) == expected_success
+        assert len(calls) == prior_calls
     pages = db.execute("PRAGMA page_count").fetchone()[0] - page_count
     print(f"10 scheduled checks, {len(calls)} HTTP calls, {pages} extra pages, {time.monotonic()-elapsed:.3f}s")
 
