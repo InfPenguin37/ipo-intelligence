@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-27 December 2026 · Planning only. Joy chose an offline implementation, local single-issue CLI report, deterministic tests, tested guide and review document. Keep the current UI. Offline acceptance can unlock separately approved local 4 and 5 in their existing order. [Live validation](03D-live.md) remains pending and blocks public launch.
+Phase 3D.1 is submitted for Astra’s independent review. The [review packet](03D-review.md) and [register](03D-acceptance.md) record the implemented behavior and remaining limitations. Original planning decisions follow. Joy chose an offline implementation, local single-issue CLI report, deterministic tests, tested guide and review document. Keep the current UI. Offline acceptance can unlock separately approved local 4 and 5 in their existing order. [Live validation](03D-live.md) remains pending and blocks public launch.
 
 [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. Its tree matches `0595d19`. Last tested code `e600241` had 568 passing tests. The implementing agent reviewed those last fixes. Preserve [the record](03C-acceptance.md#review-corrections-p20p23). The number 568 is historical, not a result from the new milestone.
 
@@ -29,19 +29,19 @@ git diff --stat
 git diff --cached --stat
 ```
 
-Next command on a fresh authorized start is the D0 ancestry check in [the plan](03D-offline.md). Check off work in [the register](03D-acceptance.md). Keep the plan as the specification. Use this file for dated progress, including unexpected findings and explicit scope decisions.
+Next action is independent review at the tested revision named in [the review packet](03D-review.md). Check off work in [the register](03D-acceptance.md). Keep the plan as the specification. Use this file for dated progress, including unexpected findings and explicit scope decisions.
 
 | Step | Required outcome | State |
 |---|---|---|
-| D0 | Branch, planning commit, baseline and isolation | Pending assignment |
-| D1 | Independently specified failing examples and control cases | Pending |
-| D2 | Settlement state and corrected outcomes agree across readers | Pending |
-| D3 | Activity and receipt chronology agree at historical cutoffs | Pending |
-| D4 | Read-only single-issue command and contract tests | Pending |
-| D5 | Multi-day simulated lifecycle through real entry points | Pending |
-| D6 | Combined failure, restart, restore and resource evidence | Pending |
-| D7 | Tested operator instructions and future live handoff | Pending |
-| D8 | Full verification, review packet and stop | Pending |
+| D0 | Branch, planning commit, baseline and isolation | Evidence recorded |
+| D1 | Independently specified failing examples and control cases | Evidence recorded |
+| D2 | Settlement state and corrected outcomes agree across readers | Evidence recorded |
+| D3 | Activity and receipt chronology agree at historical cutoffs | Evidence recorded |
+| D4 | Read-only single-issue command and contract tests | Evidence recorded |
+| D5 | Multi-day simulated lifecycle through real entry points | Evidence recorded |
+| D6 | Combined failure, restart, restore and resource evidence | Evidence recorded |
+| D7 | Tested operator instructions and future live handoff | Evidence recorded |
+| D8 | Full verification, review packet and stop | Evidence recorded |
 
 ### Progress entry template
 
@@ -70,3 +70,7 @@ D7 operator guide examples are executable through `test_operator_guide_examples_
 Additional D6 proof uses a real outcome writer subprocess exiting immediately before or after transaction commit and checks read-only state plus replay. The year-boundary fixture now invokes the lifecycle CLI at two cutoffs without changing its network counts. D4 also covers old read-only files, dated aliases and hidden same-name issues. D7 fresh-shell quick start ran all documented read commands and verified ₹22. Final verification follows.
 D5 variant verifies suspension, resumption, rename, delayed listing and withdrawal through actual CLI/managed HTTP. D6 now prints job counts, page size, main and WAL bytes, per-table deltas and restore duration for the multi-day case. The final settlement/lifecycle focus passed 15 tests. Full verification follows.
 D8 additional adversarial checks verify split prices in both orders, equal-time capture order, equivalent-offset replay and a genuinely later same-value receipt. The ordinary-day and combined rehearsals now inspect the lifecycle CLI at historical boundaries and report backup, storage and logical job metrics alongside physical request counts. The child-only import issue from instrumentation was fixed and the ordinary run returned to 53 requests.
+
+## D8 handoff
+
+Submitted for independent review on `phase-3d-offline`. Code and tests at `7788735` passed 599 Conda tests in 47.19s, the strict 3B guard and committed diff checks. Measured integration passed 12 cases, and repeated contention passed 69 in each of three runs on `884acba`. The [review packet](03D-review.md) lists exact commands, measured results, earlier failures and reviewer probes. Check `git diff 7788735 HEAD -- src tests scripts` before reviewing. No work on 3D.2 or Phase 4 is authorized by this handoff.
