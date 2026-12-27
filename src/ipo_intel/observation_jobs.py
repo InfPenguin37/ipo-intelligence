@@ -351,32 +351,62 @@ def reconcile_expectations(db, at):
         db.execute("RELEASE reconcile_observations")
 
 
+def activity_cutoff(at, start, end):
+    if start and end and start > end:
+        raise ValueError("--start must be on or before --end")
+    if end and end < at.astimezone(calendar.IST).date():
+        return datetime.combine(end + DAY, time.min, calendar.IST) - timedelta(microseconds=1)
+    return at
+
+
+def calendar_activity(db):
+    """Use modern receipts and suppress their mirrored legacy events."""
+    mirrored = set()
+    for key, when, source, data, known in db.execute("""
+            SELECT r.issue_id,r.observed_at,r.source,r.data,i.ingested_at
+            FROM calendar_receipt_order r LEFT JOIN calendar_receipt_ingestion i ON i.receipt_id=r.id
+            ORDER BY r.id"""):
+        mirrored.add((key, instant(when), source, data))
+        yield key, when, source, known
+    for key, when, source, data in db.execute(
+            "SELECT issue_id,observed_at,source,data FROM calendar_observations"):
+        if (key, instant(when), source, data) not in mirrored:
+            yield key, when, source, None
+
+
 def activity_report(db, at, start=None, end=None):
+    from .collection_control import diagnostic_source
+
+    at = activity_cutoff(at, start, end)
     events = []
     sources = (
-        ("calendar_observation", "SELECT issue_id,observed_at,source FROM calendar_observations"),
-        ("detail_receipt", "SELECT issue_id,observed_at,source FROM detail_receipts"),
-
-        ("forecast", "SELECT issue_id,forecasted_at,artifact_id FROM predictions WHERE origin='scheduled'"),
-        ("identity_resolution", "SELECT alias,recorded_at,source FROM identity_resolutions"),
-        ("outcome_verification", "SELECT issue_id,verified_at,source FROM listing_outcomes"),
-        ("decision", """SELECT issue_id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.cutoff_at') END,checkpoint FROM collection_decisions
-            UNION SELECT issue_id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.cutoff_at') END,checkpoint FROM checkpoint_decision_revisions"""),
-        ("evidence", "SELECT issue_id,ingested_at,kind FROM collection_evidence"),
+        ("detail_receipt", "SELECT issue_id,observed_at,source,ingested_at FROM detail_receipts"),
+        ("forecast", "SELECT issue_id,forecasted_at,artifact_id,NULL FROM predictions WHERE origin='scheduled'"),
+        ("identity_resolution", "SELECT alias,recorded_at,source,NULL FROM identity_resolutions"),
+        ("outcome_verification", "SELECT issue_id,verified_at,source,NULL FROM listing_outcomes"),
+        ("decision", """SELECT issue_id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.cutoff_at') END,checkpoint,NULL FROM collection_decisions
+            UNION SELECT issue_id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.cutoff_at') END,checkpoint,NULL FROM checkpoint_decision_revisions"""),
+        ("evidence", "SELECT issue_id,ingested_at,kind,NULL FROM collection_evidence"),
     )
     streams = [(job, db.execute(query)) for job, query in sources]
-    streams.append(("subscriptions", ((key, when, source)
+    streams.append(("calendar_observation", calendar_activity(db)))
+    streams.append(("subscriptions", ((key, when, source, None)
                                       for key, _, when, source, _, _ in subscription_readings(db))))
     for job, rows in streams:
-        for key, when, source in rows:
+        for key, when, source, known in rows:
             event = instant(when)
-            if not event or event > at:
+            arrival = instant(known) if known is not None else event
+            if not event or not arrival or max(event, arrival) > at:
                 continue
             day = event.astimezone(calendar.IST).date()
             if (start and day < start) or (end and day > end):
                 continue
+            safe = diagnostic_source(source)
+            if safe and "://" in safe:
+                from urllib.parse import urlsplit
+                safe = urlsplit(safe).hostname
             events.append(dict(issue_id=canonical_issue(db, key, at), job=job, date_ist=day.isoformat(),
-                               activity_at=stamp(event), source=source))
+                               activity_at=stamp(event), source=safe))
     return sorted(events, key=lambda row: (row["activity_at"], row["issue_id"], row["job"], row["source"] or ""))
 
 
@@ -386,6 +416,8 @@ def outcome_as_of(db, key, at):
 
 
 def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
+    if date_basis == "activity":
+        return dict(as_of=stamp(at), date_basis=date_basis, activity=activity_report(db, at, start, end))
     values = []
     counts = defaultdict(Counter)
     items = {item["issue_id"]: item for item in tracked_issues(db, at)}
@@ -472,8 +504,6 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
     evaluation_total = len(applicable_forecasts)
     evaluation_verified = sum(outcome_as_of(db, row["issue_id"], at) is not None
                               for row in applicable_forecasts)
-    if date_basis == "activity":
-        return dict(as_of=stamp(at), date_basis=date_basis, activity=activity_report(db, at, start, end))
     return dict(as_of=stamp(at), date_basis=date_basis, discovery_coverage=None, opportunity_counts=summary, opportunities=values, unresolved=unresolved,
                 outcome_counts=dict(due=len(outcomes), verified=verified,
                                     coverage=verified / len(outcomes) if outcomes else None),
@@ -486,9 +516,7 @@ def daily_source_quality(db, start=None, end=None, *, at):
     """Describe retrievals that actually happened within the selected dates."""
     from .collection_control import diagnostic_code, diagnostic_source
 
-    if end is not None and end < at.astimezone(calendar.IST).date():
-        end_exclusive = datetime.combine(end + DAY, time.min, calendar.IST)
-        at = end_exclusive - timedelta(microseconds=1)
+    at = activity_cutoff(at, start, end)
 
     def included(raw):
         when = instant(raw)
