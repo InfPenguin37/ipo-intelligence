@@ -342,6 +342,9 @@ def test_calendar_malformed_date_shape_is_structural(db, monkeypatch):
 
 
 def test_combined_clock_skew_decoding_isolation_and_historical_quality(db, monkeypatch, capsys):
+    from collections import Counter
+    from rehearsal_metrics import backup_metrics, report_metrics, storage_metrics
+
     now = AT + timedelta(minutes=1)
     clock = [now]
     calls = []
@@ -357,6 +360,7 @@ def test_combined_clock_skew_decoding_isolation_and_historical_quality(db, monke
                 wal.stat().st_size if wal.exists() else 0)
 
     before = storage()
+    measured_before = storage_metrics(db, config.DB_PATH)
     started = monotonic()
     with db:
         for n in range(1, 6):
@@ -408,11 +412,11 @@ with patch.object(requests.Session,'get',side_effect=AssertionError('contender d
 
     clock[0] += timedelta(minutes=6)
     assert cli.main(["observe"]) == 0
-    capsys.readouterr()
+    idle = json.loads(capsys.readouterr().out)
     assert len(calls) == 6
     clock[0] = AT + timedelta(minutes=30)
     assert cli.main(["observe"]) == 0
-    capsys.readouterr()
+    recovered = json.loads(capsys.readouterr().out)
     assert len(calls) == 12
 
     historical = daily_source_quality(db, at=now)
@@ -421,6 +425,15 @@ with patch.object(requests.Session,'get',side_effect=AssertionError('contender d
     assert previous["last_success"] == ops.stamp(AT)
     assert previous["fields_received"] == ["sub_qib"]
     assert "sub_retail" not in previous["carried_fields"]
+    for cutoff, has_retail in ((now, False), (clock[0], True)):
+        assert cli.main(["observation-lifecycle", "--issue", KEY, "--as-of", cutoff.isoformat()]) == 0
+        report = json.loads(capsys.readouterr().out)
+        assert ("sub_retail" in report["subscriptions"]["fields"]) == has_retail
+    assert len(calls) == 12
+    print(dict(before=measured_before, after=storage_metrics(db, config.DB_PATH),
+               recovery=backup_metrics(db, config.DB_PATH),
+               requests=dict(Counter("robots" if url.endswith("/robots.txt") else "details" for url in calls)),
+               **report_metrics([mixed, idle, recovered])))
     print(f"Combined rehearsal: 29 simulated minutes, 3 CLI invocations plus 1 contender, "
           f"{len(calls)} HTTP calls, exit codes 2/0/0, storage (pages, DB bytes, WAL bytes) "
           f"{before} to {storage()}, {monotonic() - started:.3f}s elapsed")

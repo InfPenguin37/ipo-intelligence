@@ -110,3 +110,25 @@ def test_later_calendar_venue_amendment_disqualifies_old_bse(monkeypatch):
         result = tracking.record_outcome(db, receipt(nse_open=90), later)
         assert result["listing_open_gain_rupees"] == -10
         assert operations.settlement_at(db, KEY, later)[0][3:6] == ("NSE", 100, 90)
+
+
+@pytest.mark.parametrize("opening_first", [False, True])
+def test_split_prices_capture_order_and_explicit_replay(opening_first):
+    from datetime import timezone
+
+    seed("NSE,BSE")
+    first, second = (dict(nse_open=120), dict(final_issue_price=98)) if opening_first else (
+        dict(final_issue_price=98), dict(nse_open=120))
+    later = FIRST + timedelta(minutes=1)
+    with Store().con as db:
+        assert tracking.record_outcome(db, receipt(**first), FIRST).startswith("Pending")
+        assert tracking.record_outcome(db, receipt(**second), later)["listing_open_gain_rupees"] == 22
+        assert tracking.record_outcome(db, receipt(nse_open=121), later)["listing_open_gain_rupees"] == 23
+        replay = receipt(nse_open=121, observed_at=later.astimezone(timezone.utc).isoformat())
+        assert tracking.record_outcome(db, replay, later + timedelta(minutes=1)) == "Unchanged"
+        assert tracking.record_outcome(db, receipt(nse_open=121),
+                                       later + timedelta(minutes=2))["listing_open_gain_rupees"] == 23
+        assert operations.settlement_state(db, KEY, later)[0]["nse_open"]["observed_at"] == operations.stamp(later)
+        at = later + timedelta(minutes=2)
+        assert operations.settlement_state(db, KEY, at)[0]["nse_open"]["observed_at"] == operations.stamp(at)
+        assert db.execute("SELECT count(*) FROM listing_outcomes").fetchone() == (3,)
