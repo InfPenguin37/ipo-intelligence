@@ -13,7 +13,7 @@ from ipo_intel import calendar, cli, config, operations as ops
 from ipo_intel.collection_control import Reservation, write_transaction
 from ipo_intel.fetchers.chittorgarh import ChittorgarhFetcher
 from ipo_intel.fetchers.http import ObservationFetchError, ObservationSession
-from ipo_intel.observation_jobs import daily_source_quality, plan_jobs
+from ipo_intel.observation_jobs import source_label, daily_source_quality, plan_jobs
 from ipo_intel.store import Store
 
 AT = datetime(2026, 12, 24, 5, tzinfo=timezone.utc)
@@ -93,7 +93,7 @@ def test_p19_historical_quality_excludes_later_carried_fields(db):
         ops.save_subscription(db, {"issue_id": KEY}, {"sub_qib": 4}, AT, "A")
         ops.save_subscription(db, {"issue_id": KEY}, {"sub_retail": 5}, AT + timedelta(days=1), "B")
     report = daily_source_quality(db, start=AT.date(), end=AT.date(), at=AT + timedelta(days=2))
-    source = next(row for row in report["sources"] if row["source"] == "A")
+    source = next(row for row in report["sources"] if row["source"] == source_label("A"))
     assert "sub_retail" not in source["carried_fields"]
 
 
@@ -276,13 +276,13 @@ def test_carry_uses_receipt_time_ingestion_and_capture_order(db, job, variant):
             save(carried, 9, AT, "B", now + timedelta(minutes=1))
 
     source = next(row for row in daily_source_quality(db, at=now + timedelta(hours=1))["sources"]
-                  if row["source"] == "A")
+                  if row["source"] == source_label("A"))
     assert source["fields_received"] == [primary]
     assert carried in source["fields_omitted"]
     expect_carry = variant in {"earlier", "tie_before"} or (job == "financials" and variant == "overwritten")
     if expect_carry:
         assert source["carried_fields"][carried]["value"] == 0
-        assert source["carried_fields"][carried]["source"] == "B"
+        assert source["carried_fields"][carried]["source"] == source_label("B")
     else:
         assert carried not in source["carried_fields"]
 
@@ -295,7 +295,7 @@ def test_quality_end_date_caps_ingestion_at_ist_midnight(db, capsys):
             ops.save_subscription(db, {"issue_id": KEY}, {"sub_qib": 4},
                                   midnight + timedelta(microseconds=delta), key, ingested=ingested)
     result = daily_source_quality(db, end=AT.date(), at=midnight + timedelta(days=1))
-    assert {r["source"] for r in result["sources"]} == {"before", "fixture"}
+    assert {r["source"] for r in result["sources"]} == {source_label("before"), source_label("fixture")}
     assert cli.main(["observation-quality", "--end", str(AT.date()), "--as-of",
                      (midnight + timedelta(days=1)).isoformat()]) == 0
     assert json.loads(capsys.readouterr().out)["quality"] == result
@@ -342,6 +342,10 @@ def test_calendar_malformed_date_shape_is_structural(db, monkeypatch):
 
 
 def test_combined_clock_skew_decoding_isolation_and_historical_quality(db, monkeypatch, capsys):
+    from collections import Counter
+    from urllib.parse import urlsplit
+    from rehearsal_metrics import backup_metrics, report_metrics, storage_metrics
+
     now = AT + timedelta(minutes=1)
     clock = [now]
     calls = []
@@ -357,6 +361,7 @@ def test_combined_clock_skew_decoding_isolation_and_historical_quality(db, monke
                 wal.stat().st_size if wal.exists() else 0)
 
     before = storage()
+    measured_before = storage_metrics(db, config.DB_PATH)
     started = monotonic()
     with db:
         for n in range(1, 6):
@@ -408,11 +413,11 @@ with patch.object(requests.Session,'get',side_effect=AssertionError('contender d
 
     clock[0] += timedelta(minutes=6)
     assert cli.main(["observe"]) == 0
-    capsys.readouterr()
+    idle = json.loads(capsys.readouterr().out)
     assert len(calls) == 6
     clock[0] = AT + timedelta(minutes=30)
     assert cli.main(["observe"]) == 0
-    capsys.readouterr()
+    recovered = json.loads(capsys.readouterr().out)
     assert len(calls) == 12
 
     historical = daily_source_quality(db, at=now)
@@ -421,6 +426,16 @@ with patch.object(requests.Session,'get',side_effect=AssertionError('contender d
     assert previous["last_success"] == ops.stamp(AT)
     assert previous["fields_received"] == ["sub_qib"]
     assert "sub_retail" not in previous["carried_fields"]
+    for cutoff, has_retail in ((now, False), (clock[0], True)):
+        assert cli.main(["observation-lifecycle", "--issue", KEY, "--as-of", cutoff.isoformat()]) == 0
+        report = json.loads(capsys.readouterr().out)
+        assert ("sub_retail" in report["subscriptions"]["fields"]) == has_retail
+    assert len(calls) == 12
+    print(dict(before=measured_before, after=storage_metrics(db, config.DB_PATH),
+               recovery=backup_metrics(db, config.DB_PATH),
+               requests=dict(Counter((urlsplit(url).hostname, "robots" if url.endswith("/robots.txt") else "details")
+                                     for url in calls)),
+               **report_metrics([mixed, idle, recovered])))
     print(f"Combined rehearsal: 29 simulated minutes, 3 CLI invocations plus 1 contender, "
           f"{len(calls)} HTTP calls, exit codes 2/0/0, storage (pages, DB bytes, WAL bytes) "
           f"{before} to {storage()}, {monotonic() - started:.3f}s elapsed")
@@ -610,7 +625,7 @@ def test_p23_overwrite_cannot_resurrect_superseded_snapshot(db, variant):
 
     def carried(conn):
         return next(r["carried_fields"] for r in daily_source_quality(conn, at=cut)["sources"]
-                    if r["source"] == "A")
+                    if r["source"] == source_label("A"))
 
     applicable = variant in ("normal", "equal")
     assert carried(db)["sub_qib"]["value"] == (9 if applicable else 4)

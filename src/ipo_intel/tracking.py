@@ -15,8 +15,8 @@ from .collection_evidence import (artifact_inventory, supports_decision, accept_
                                   evidence_batch, forecast_exclusion, freeze_decision)
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
-from .operations import present_fields, canonical_issue, issue_aliases, log, preserve_calendar_baseline, review_job, settlement_at, settlement_candidates, stamp, supplied_number, tracked_issue, tracked_issues
-from .outcomes import benchmark, price
+from .operations import present_fields, canonical_issue, issue_aliases, log, preserve_calendar_baseline, review_job, settlement_state, settlement_at, settlement_candidates, stamp, supplied_number, tracked_issue, tracked_issues
+from .outcomes import price
 
 def migrate_ledger(db, path, origin="legacy"):
     """Preserve original CSV evidence. Imports cannot become official forecasts."""
@@ -37,41 +37,6 @@ def archive(db, records, origin="manual"):
                 (forecast_id,origin,forecasted_at,tier,payload) VALUES(?,?,?,?,?)""",
                 (key, origin, row.get("forecasted_at_utc"), row.get("ml_tier"), json.dumps(row))).rowcount
     return count
-
-
-def _outcome_fields(db, key, cutoff, prior):
-    """Combine independently dated exchange fields, including pre-upgrade settlements."""
-    rows = []
-    for entry in prior:
-        raw = decode_payload(entry[6])
-        if "field_receipts" in raw:
-            # Retain fields inherited from a pre-upgrade settlement across later updates.
-            for field, fact in raw["field_receipts"].items():
-                if field in ("final_issue_price", "nse_open", "bse_open", "exchanges"):
-                    rows.append((parse_instant(fact["observed_at"]), 0, entry[2], fact["source"],
-                                 entry[1], None, {field: fact["value"]}))
-            continue
-        if entry[3] not in ("NSE", "BSE"):
-            continue
-        when = parse_instant(raw.get("observed_at")) or parse_instant(entry[0])
-        rows.append((when, 0, entry[2], entry[7], entry[1], raw.get("exchanges"),
-                     {"final_issue_price": entry[4], entry[3].lower() + "_open": entry[5]}))
-    for alias in issue_aliases(db, key, cutoff):
-        for seq, known, payload in db.execute("""SELECT id,ingested_at,payload FROM collection_evidence
-                WHERE issue_id=? AND kind='outcome_receipt'""", (alias,)):
-            if parse_instant(known) <= cutoff:
-                receipt = json.loads(payload)
-                rows.append((parse_instant(receipt["observed_at"]), 1, seq, receipt["source"],
-                             receipt["listing_date"], receipt["exchanges"], receipt["prices"]))
-    facts = {}
-    for when, _, _, source, day, exchanges, prices in sorted(rows, key=lambda row: row[:3]):
-        if when > cutoff:
-            continue
-        if facts and facts["listing_date"]["value"] != day:
-            facts.clear()
-        for field, value in present_fields(dict(prices, listing_date=day, exchanges=exchanges)).items():
-            facts[field] = dict(value=value, observed_at=stamp(when), source=source)
-    return facts
 
 
 def record_outcome(db, row, instant, correct=False):
@@ -105,8 +70,7 @@ def record_outcome(db, row, instant, correct=False):
             return "Unchanged"
         prior = settlement_candidates(db, key, instant)
         latest = max(prior, key=lambda entry: (parse_instant(entry[0]), entry[2]), default=None)
-        facts = _outcome_fields(db, key, instant, prior)
-        venue = benchmark(facts.get("exchanges", {}).get("value")) or benchmark(item.get("exchanges"))
+        facts, venue = settlement_state(db, key, instant, prior=prior)
         if not venue:
             return "Exchange eligibility unconfirmed"
         field = venue.lower() + "_open"
@@ -119,8 +83,10 @@ def record_outcome(db, row, instant, correct=False):
         opening = facts[field]["value"]
         gain = opening - issue
         pct = gain / issue * 100 if issue else None
+        stored_facts = {name: {k: fact[k] for k in ("value", "observed_at", "source")}
+                        for name, fact in facts.items()}
         evidence = json.dumps({**{name: fact["value"] for name, fact in facts.items()},
-                               "field_receipts": facts}, sort_keys=True)
+                               "field_receipts": stored_facts}, sort_keys=True)
         if latest and latest[6] == evidence:
             return "Unchanged"
         source = facts[field]["source"]

@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 import json
+from urllib.parse import urlsplit
 
 from . import calendar, config
 from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, instant
@@ -351,32 +352,68 @@ def reconcile_expectations(db, at):
         db.execute("RELEASE reconcile_observations")
 
 
+def source_label(source):
+    if isinstance(source, str) and "://" in source:
+        try:
+            host = urlsplit(source).hostname
+        except ValueError:
+            host = None
+        if host in {"chittorgarh.com", "www.chittorgarh.com", "webnodejs.chittorgarh.com",
+                    "www.nseindia.com", "www.bseindia.com", "www.sebi.gov.in"}:
+            return host
+    return "source_" + decision_digest({"source": source})[:16] if source else None
+
+
+def activity_cutoff(at, start, end):
+    if start and end and start > end:
+        raise ValueError("--start must be on or before --end")
+    if end and end < at.astimezone(calendar.IST).date():
+        return datetime.combine(end + DAY, time.min, calendar.IST) - timedelta(microseconds=1)
+    return at
+
+
+def calendar_activity(db):
+    """Use modern receipts and suppress their mirrored legacy events."""
+    mirrored = set()
+    for key, when, source, data, known in db.execute("""
+            SELECT r.issue_id,r.observed_at,r.source,r.data,i.ingested_at
+            FROM calendar_receipt_order r LEFT JOIN calendar_receipt_ingestion i ON i.receipt_id=r.id
+            ORDER BY r.id"""):
+        mirrored.add((key, instant(when), source, data))
+        yield key, when, source, known
+    for key, when, source, data in db.execute(
+            "SELECT issue_id,observed_at,source,data FROM calendar_observations"):
+        if source != "Stored calendar" and (key, instant(when), source, data) not in mirrored:
+            yield key, when, source, None
+
+
 def activity_report(db, at, start=None, end=None):
+    at = activity_cutoff(at, start, end)
     events = []
     sources = (
-        ("calendar_observation", "SELECT issue_id,observed_at,source FROM calendar_observations"),
-        ("detail_receipt", "SELECT issue_id,observed_at,source FROM detail_receipts"),
-
-        ("forecast", "SELECT issue_id,forecasted_at,artifact_id FROM predictions WHERE origin='scheduled'"),
-        ("identity_resolution", "SELECT alias,recorded_at,source FROM identity_resolutions"),
-        ("outcome_verification", "SELECT issue_id,verified_at,source FROM listing_outcomes"),
-        ("decision", """SELECT issue_id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.cutoff_at') END,checkpoint FROM collection_decisions
-            UNION SELECT issue_id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.cutoff_at') END,checkpoint FROM checkpoint_decision_revisions"""),
-        ("evidence", "SELECT issue_id,ingested_at,kind FROM collection_evidence"),
+        ("detail_receipt", "SELECT issue_id,observed_at,source,ingested_at FROM detail_receipts"),
+        ("forecast", "SELECT issue_id,forecasted_at,artifact_id,NULL FROM predictions WHERE origin='scheduled'"),
+        ("identity_resolution", "SELECT alias,recorded_at,source,NULL FROM identity_resolutions"),
+        ("outcome_verification", "SELECT issue_id,verified_at,source,NULL FROM listing_outcomes"),
+        ("decision", """SELECT issue_id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.cutoff_at') END,checkpoint,NULL FROM collection_decisions
+            UNION SELECT issue_id,CASE WHEN json_valid(payload) THEN json_extract(payload,'$.cutoff_at') END,checkpoint,NULL FROM checkpoint_decision_revisions"""),
+        ("evidence", "SELECT issue_id,ingested_at,kind,NULL FROM collection_evidence"),
     )
     streams = [(job, db.execute(query)) for job, query in sources]
-    streams.append(("subscriptions", ((key, when, source)
+    streams.append(("calendar_observation", calendar_activity(db)))
+    streams.append(("subscriptions", ((key, when, source, None)
                                       for key, _, when, source, _, _ in subscription_readings(db))))
     for job, rows in streams:
-        for key, when, source in rows:
+        for key, when, source, known in rows:
             event = instant(when)
-            if not event or event > at:
+            arrival = instant(known) if known is not None else event
+            if not event or not arrival or max(event, arrival) > at:
                 continue
             day = event.astimezone(calendar.IST).date()
             if (start and day < start) or (end and day > end):
                 continue
             events.append(dict(issue_id=canonical_issue(db, key, at), job=job, date_ist=day.isoformat(),
-                               activity_at=stamp(event), source=source))
+                               activity_at=stamp(event), source=source_label(source)))
     return sorted(events, key=lambda row: (row["activity_at"], row["issue_id"], row["job"], row["source"] or ""))
 
 
@@ -385,7 +422,25 @@ def outcome_as_of(db, key, at):
     return row[:3] if row else None
 
 
+def opportunity_id(key, job, event):
+    return decision_digest(dict(issue_id=key, job=job, event=stamp(event)))
+
+
+def checkpoint_reason(basis, decision, end, at, *, forecast=False):
+    if basis == "disputed":
+        return "retrospective_dispute"
+    if basis == "unverified_legacy":
+        return basis
+    if forecast:
+        return "forecast_recorded"
+    if decision:
+        return "model_withheld"
+    return "missing_timely_evidence" if end <= at else "pending"
+
+
 def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
+    if date_basis == "activity":
+        return dict(as_of=stamp(at), date_basis=date_basis, activity=activity_report(db, at, start, end))
     values = []
     counts = defaultdict(Counter)
     items = {item["issue_id"]: item for item in tracked_issues(db, at)}
@@ -416,23 +471,21 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                                               inventory=inventory, portions=parts)
                 ), None)
             forecast = forecast_at is not None
-            reason = ("unverified_legacy" if basis == "unverified_legacy" else
-                      "forecast_recorded" if forecast else "model_withheld" if frozen else
-                      "missing_timely_evidence" if last <= at else "pending")
+            reason = checkpoint_reason(basis, frozen, last, at, forecast=forecast)
             counts[job]["ready"] += bool(frozen)
             counts[job]["forecasts"] += bool(forecast)
         if basis == "verified":
             counts[job]["eligible"] += 1
         if basis == "disputed":
-            reason = "retrospective_dispute"
             counts[job]["disputed"] += 1
         values.append(dict(issue_id=key, job=job, window_start=begin, window_end=stop,
                            date_ist=day.isoformat(), opportunity_date_ist=day.isoformat(), basis=basis, reason=reason,
                            decision_at=frozen["cutoff_at"] if frozen else None, forecasted_at=forecast_at,
                            completed=last <= at,
-                           opportunity_id=decision_digest(dict(issue_id=key, job=job, event=stamp(event))),
+                           opportunity_id=opportunity_id(key, job, event),
                            eligible_portions=[dict(start=stamp(left), end=stamp(right), basis=trust,
-                                                   source=row["source"], revision=row["revision"])
+                                                   source=source_label(row["source"]),
+                                                   revision=decision_digest({"revision": row["revision"]}))
                                               for left, right, trust, row in parts],
                            opportunity_revision_id=revision))
     summary = {}
@@ -472,8 +525,6 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
     evaluation_total = len(applicable_forecasts)
     evaluation_verified = sum(outcome_as_of(db, row["issue_id"], at) is not None
                               for row in applicable_forecasts)
-    if date_basis == "activity":
-        return dict(as_of=stamp(at), date_basis=date_basis, activity=activity_report(db, at, start, end))
     return dict(as_of=stamp(at), date_basis=date_basis, discovery_coverage=None, opportunity_counts=summary, opportunities=values, unresolved=unresolved,
                 outcome_counts=dict(due=len(outcomes), verified=verified,
                                     coverage=verified / len(outcomes) if outcomes else None),
@@ -484,11 +535,9 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
 
 def daily_source_quality(db, start=None, end=None, *, at):
     """Describe retrievals that actually happened within the selected dates."""
-    from .collection_control import diagnostic_code, diagnostic_source
+    from .collection_control import diagnostic_code
 
-    if end is not None and end < at.astimezone(calendar.IST).date():
-        end_exclusive = datetime.combine(end + DAY, time.min, calendar.IST)
-        at = end_exclusive - timedelta(microseconds=1)
+    at = activity_cutoff(at, start, end)
 
     def included(raw):
         when = instant(raw)
@@ -500,7 +549,7 @@ def daily_source_quality(db, start=None, end=None, *, at):
     groups = {}
     def bucket(job, key, source):
         group = (job, canonical_issue(db, key, at), source)
-        return groups.setdefault(group, dict(job=job, issue_id=group[1], source=diagnostic_source(source),
+        return groups.setdefault(group, dict(job=job, issue_id=group[1], source=source_label(source),
                                              last_attempt=None, last_success=None, attempts=0,
                                              failures=0, last_error=None, fields_received=[]))
 
@@ -567,7 +616,7 @@ def daily_source_quality(db, start=None, end=None, *, at):
             row["result"] = "partial" if row["fields_omitted"] else "success"
         fields_at_receipt = live_subscription_fields if job == "subscriptions" else financial_fields
         fields_now = fields_at_receipt(db, original, arrival, receipt=(when, sequence))
-        row["carried_fields"] = {field: dict(info, source=diagnostic_source(info["source"]))
+        row["carried_fields"] = {field: dict(info, source=source_label(info["source"]))
                                  for field, info in fields_now.items()
                                  if field not in values}
     return dict(sources=[groups[key] for key in sorted(groups)])

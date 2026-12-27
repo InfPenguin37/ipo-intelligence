@@ -206,6 +206,40 @@ def _cmd_observe(a):
         config.SCHEDULED_COLLECTION.reset(context)
 
 
+def _cmd_lifecycle(a):
+    from .lifecycle import LifecycleError, lifecycle_report
+
+    try:
+        if not a.issue.strip():
+            raise LifecycleError("invalid_issue")
+        try:
+            at = instant(a.as_of) if a.as_of is not None else calendar.now()
+            if at is None:
+                raise LifecycleError("invalid_as_of")
+            at.astimezone(calendar.IST)
+        except OverflowError:
+            raise LifecycleError("invalid_as_of") from None
+        if not config.DB_PATH.exists():
+            raise LifecycleError("store_missing")
+        db = Store.read_snapshot(config.DB_PATH).con
+        try:
+            result = lifecycle_report(db, a.issue, at)
+            encoded = json.dumps(result, indent=2, sort_keys=True, allow_nan=False)
+        finally:
+            db.close()
+    except LifecycleError as exc:
+        code = str(exc)
+    except (OSError, sqlite3.Error):
+        code = "store_unavailable"
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        code = "unreadable_evidence"
+    else:
+        print(encoded)
+        return 0
+    print(json.dumps(dict(schema_version=1, error=dict(code=code))))
+    return 1
+
+
 def _cmd_observation_read(a):
     db = None
     try:
@@ -311,6 +345,10 @@ def main(argv=None) -> int:
     observations.add_argument("--dry-run", action="store_true", help="show due work without writes or network")
     observations.add_argument("--scheduled", action="store_true", help="require IPO_ENABLE_AUTOMATION=1")
     observations.set_defaults(fn=_cmd_observe)
+    lifecycle = sub.add_parser("observation-lifecycle", help="inspect one retained IPO lifecycle without writes")
+    lifecycle.add_argument("--issue", required=True, help="stable issue ID")
+    lifecycle.add_argument("--as-of", help="offset-aware ISO cutoff")
+    lifecycle.set_defaults(fn=_cmd_lifecycle)
     identity_cases = sub.add_parser("identity-review")
     identity_cases.add_argument("--as-of")
     identity_cases.add_argument("--status", choices=["pending", "resolved"])

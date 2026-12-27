@@ -1,8 +1,8 @@
 # IPO Intelligence roadmap
 
-**Phase 3C review corrections P20–P23 are implemented.** See the [verification record](03C-acceptance.md#review-corrections-p20p23) for the seven reopened criteria at `e600241`. Joy authorized a PR and merge after review. Phase 3D requires separate approval.
+**[3D.1 offline rehearsal](03D-review.md) has completed local verification.** [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. Use the [Sol handoff](03D-continuity.md) and [acceptance register](03D-acceptance.md). The 3B and 3C handoffs below are historical.
 
-
+**Owner decision · 27 December 2026.** Separate the offline rehearsal from [3D.2 live validation](03D-live.md). After independent review and Joy’s acceptance of 3D.1, local Phase 4 and then local Phase 5 may advance with their own approvals while 3D.2 is pending. Real lifecycle evidence remains mandatory for public launch. Live access, unattended operation, external hosting and publication each require separate authority.
 
 **[Phase 3B structural closure](03B-closure.md) is approved.** See the [acceptance register](03B-acceptance.md) and [continuity](03-continuity.md).
 
@@ -12,7 +12,7 @@
 
 The schedule uses milestones. No calendar deadlines or team capacity were supplied. Set the target date when starting each phase. Record actual dates and any change to the next milestone at review. A blocked live experiment can take weeks of new listings even after its code is ready.
 
-Read this table from top to bottom. Each row has its own approval. A later section in the same file may depend on another file. An accepted milestone permits planning the next one. Record the owner's instruction to begin before executing it.
+Follow the entry requirements in the table. After 3D.1 there are two parallel paths. Track the real lifecycle separately from local product development. Record the owner's instruction to begin each milestone before executing it.
 
 | Milestone | Entry requirement | Required owner decision | Target / actual | Decision and evidence |
 | --- | --- | --- | --- | --- |
@@ -28,23 +28,24 @@ Read this table from top to bottom. Each row has its own approval. A later secti
 | [3C corrections · A0 through E2](03C-corrections.md) | Joy authorizes the corrective pass | Astra rechecks all 36 criteria, then Joy decides acceptance | Changes requested | P1–P7 pass. Astra reproduced P8–P15 at `eb8f7e2`. |
 | [3C final corrections · S0–S11](03C-final-corrections.md) | Joy authorized Sol | Astra rechecks all 36 criteria, then Joy decides acceptance | Changes requested at `fc8b8e7` | P16–P19 reproduced independently despite 449 passing tests. See [continuity](03C-continuity.md). |
 | [3C reliability closure · F0–F7](03C-reliability-closure.md) | Joy authorized Sol | Astra review, then Joy decides acceptance | Changes requested at `b863336` | 549 Conda tests and 36 criteria with local evidence. [Handoff](03C-reliability-closure-review.md) |
-| 3C review corrections · P20–P23 | Joy authorized Astra | Review before merge | 568 tests passed | [Review evidence](03C-acceptance.md#review-corrections-p20p23) |
-| [3D · Operational rehearsal](03-automation.md#3d--acceptance-rehearsal) | 3C accepted and approval to start | Accept live lifecycle and simulated evidence separately | Pending | Forecast rehearsal deferred |
-| [4 · Hosting](04-hosting.md) | 3D accepted and approval to start | Approve architecture, cost and recovery | TBD / — | Pending |
-| [5A · Prototypes](05-website.md) | 4 approved | Approve mobile and desktop designs | TBD / — | Pending |
+| 3C review corrections · P20–P23 | Joy authorized Astra | Implementer reviewed before merge | Merged at `db5b5ca` | [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) · [568 tests](03C-acceptance.md#review-corrections-p20p23) |
+| [3D.1 · Offline lifecycle](03D-offline.md) | PR #4 merged and Joy assigns 3D.1 | Independent review, then Joy accepts offline work | Reviewed with corrections, merge authorized | [Register](03D-acceptance.md) · CLI, tests and runbook only, including shared correctness fixes |
+| [3D.2 · Real lifecycle](03D-live.md) | 3D.1 accepted and separate live authorization | Joy accepts one prospective mainboard cycle and recorded interventions | Pending | May run alongside approved local 4 and 5. Required before launch |
+| [4 · Local hosting design and rehearsal](04-hosting.md) | 3D.1 accepted and separate approval | Approve architecture, cost and local recovery | TBD / — | Simulate external dependencies locally until authorized |
+| [5A · Local prototypes](05-website.md) | Local 4 accepted and separate approval | Approve mobile and desktop designs | TBD / — | Pending |
 | [5B–5C · Website](05-website.md) | 5A approved | Accept functional preview | TBD / — | Pending |
-| [6 · Release](06-release.md) | 5B–5C approved | Research-only readiness, separate go/no-go and launch authorization | TBD / — | Pending |
+| [6 · Release](06-release.md) | 5B–5C approved and separate readiness authorization | Research-only readiness, separate go/no-go and launch authorization | TBD / — | Block public launch until accepted 3D.2, target hosting and release evidence |
 | [7 · Extensions](07-extensions.md) | 6 reviewed | Approve a single experiment | Unscheduled | Parked |
 
 [2C–2E](02-ml-deferred.md) is a separate deferred workstream. Observation-only work can proceed through its own approval gates. Serving forecasts still requires joint review, per-output 2E approval, forecast-specific rehearsal and explicit publication approval.
 
 ## Prompt for the next agent
 
-> Check the Phase 3C PR and [acceptance register](03C-acceptance.md). Confirm the merge and obtain explicit approval before starting Phase 3D. Keep automation inactive and ML deferred.
+> Read [3D continuity](03D-continuity.md) and the [review follow-up](03D-acceptance.md#review-follow-up-at-8244dc8). The original 3D.1 assignment is historical. Confirm offline acceptance and the specific next assignment with Joy before starting 3D.2 or local Phase 4.
 
 ## Keeping progress across sessions
 
-- Start with the first unchecked item inside the authorized milestone. Validate earlier evidence against the checkout. For Phase 1 the unchecked items are repeatable regression checks.
+- Start with the first unfinished step in the authorized plan. Historical checklists and earlier continuation prompts do not reopen merged phases. Validate earlier evidence against the checkout.
 - Treat checklists as required unless marked optional or conditional. Record the reason for any skipped test or unavailable source. Separate simulated results from live evidence.
 - After each section update progress with the completed work, commit ID, last passing command and first remaining task. For interrupted work include the branch, blocker and recovery command. Keep sensitive inputs local.
 - Copy the review template for each milestone into a dated entry or PR. Preserve earlier entries. At review, update the corresponding row above with dates, decision (accepted, revise or deferred), evidence link and any prerequisites. Record the owner's actual decision separately from the agent's recommendation.
@@ -92,3 +93,5 @@ Use these defaults to plan reversible work. Record any changes here and in the a
 - A milestone can be reviewed with documented limitations. Record the owner's decision as accepted, revise, or deferred, with a date and any prerequisites for resuming.
 
 The [operating guide](../FORECAST_HISTORY.md), [ML evidence](../ML_TECHNIQUES.md), [experiment outline](../ML_PLAN.md) and [deployment notes](../DEPLOYMENT.md) describe the starting system. Resolve discrepancies against current code and test evidence.
+
+The [3D operator guide](03D-operations.md) describes the local lifecycle command and offline rehearsal.

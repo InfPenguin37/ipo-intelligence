@@ -70,6 +70,8 @@ def crash_after_subscription_write():
 
 
 def test_full_bidding_day_crash_contention_and_recovery(monkeypatch, capsys):
+    from rehearsal_metrics import backup_metrics, report_metrics, storage_metrics
+
     def at(hour, minute=0):
         return datetime(2026, 11, 24, hour, minute, tzinfo=calendar.IST)
 
@@ -135,6 +137,7 @@ def test_full_bidding_day_crash_contention_and_recovery(monkeypatch, capsys):
                 wal.stat().st_size if wal.exists() else 0)
 
     before = storage()
+    measured_before = storage_metrics(db, config.DB_PATH)
     start = monotonic()
     # Calendar at 07:00 and 07:05, current-slot retries at 10:05,
     # host cooldown to 11:01, lease recovery at 11:35 and usual half hours.
@@ -197,6 +200,8 @@ def test_full_bidding_day_crash_contention_and_recovery(monkeypatch, capsys):
     assert len(contenders) == 1
     reports.extend(contenders)
     after = storage()
+    measured_after = storage_metrics(db, config.DB_PATH)
+    recovery = backup_metrics(db, config.DB_PATH)
     db.close()
     reopened = Store().con
     try:
@@ -219,8 +224,17 @@ def test_full_bidding_day_crash_contention_and_recovery(monkeypatch, capsys):
         assert reopened.execute("SELECT * FROM collection_decisions ORDER BY issue_id,checkpoint").fetchall() == frozen
     finally:
         reopened.close()
+    for cutoff in (at(7, 5), at(17, 5)):
+        assert cli.main(["observation-lifecycle", "--issue", "chittorgarh:1",
+                         "--as-of", cutoff.isoformat()]) == 0
+        inspected = json.loads(capsys.readouterr().out)
+        assert inspected["discovery"]["observed_at"] == operations.stamp(at(7, 5))
+        assert inspected["milestones"] == []
+        assert ("sub_retail" in inspected["subscriptions"]["fields"]) == (cutoff == at(17, 5))
+    assert len(calls) == 51
     purposes = Counter((host, purpose) for _, host, purpose in calls)
     outcomes = Counter(report["summary"]["exit_code"] for report in reports)
+    print(dict(before=measured_before, after=measured_after, recovery=recovery, **report_metrics(reports)))
     print(f"{len(reports)} completed invocations, exit codes {dict(outcomes)}, "
           f"{len(calls)} HTTP calls plus 2 from crashed worker, calls {dict(purposes)}, "
           f"storage (pages, DB bytes, WAL bytes) {before} to {after}, "

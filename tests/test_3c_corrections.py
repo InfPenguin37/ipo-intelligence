@@ -306,6 +306,8 @@ assert db.execute('PRAGMA foreign_key_check').fetchall() == []
 
 
 def test_year_boundary_cli_recovery_timeline(db, monkeypatch, capsys):
+    from collections import Counter
+    from rehearsal_metrics import backup_metrics, report_metrics, storage_metrics
     import time
     from urllib.parse import urlsplit
     import requests
@@ -380,6 +382,8 @@ def test_year_boundary_cli_recovery_timeline(db, monkeypatch, capsys):
     monkeypatch.setenv("IPO_ENABLE_AUTOMATION", "1")
     page_count = db.execute("PRAGMA page_count").fetchone()[0]
     elapsed = time.monotonic()
+    measured_before = storage_metrics(db, config.DB_PATH)
+    reports = []
     # Expected sequence: prior complete day, partial day, blocked, recovered,
     # mixed open, retry, no-op, disabled, next-slot recovery, offline through close.
     timeline = [
@@ -400,12 +404,26 @@ def test_year_boundary_cli_recovery_timeline(db, monkeypatch, capsys):
         previous = len(calls)
         assert cli.main(["observe", "--scheduled"]) == code
         result = json.loads(capsys.readouterr().out)
+        reports.append(result)
         assert result["summary"]["exit_code"] == code
         assert len(calls) - previous == expected_calls, (now, calls[previous:])
     assert db.execute("SELECT COUNT(*) FROM live_subscriptions").fetchone() == (2,)
     assert db.execute("SELECT COUNT(*) FROM subscription_snapshots").fetchone() == (0,)
     assert db.execute("SELECT COUNT(*) FROM predictions").fetchone() == (0,)
+    for cutoff, expected_success in ((seven - timedelta(microseconds=1), None),
+                                     (open_at + timedelta(minutes=5), ops.stamp(open_at + timedelta(minutes=5)))):
+        prior_calls = len(calls)
+        assert cli.main(["observation-lifecycle", "--issue", "chittorgarh:1",
+                         "--as-of", cutoff.isoformat()]) == 0
+        issue = json.loads(capsys.readouterr().out)
+        successes = [r["last_success"] for r in issue["activity"] if r["job"] == "subscriptions"]
+        assert max((v for v in successes if v), default=None) == expected_success
+        assert len(calls) == prior_calls
     pages = db.execute("PRAGMA page_count").fetchone()[0] - page_count
+    print(dict(simulated=str(timeline[-1][0] - timeline[0][0]), before=measured_before,
+               after=storage_metrics(db, config.DB_PATH), recovery=backup_metrics(db, config.DB_PATH),
+               requests=dict(Counter((purpose, route) for _, purpose, route in calls)),
+               **report_metrics(reports)))
     print(f"10 scheduled checks, {len(calls)} HTTP calls, {pages} extra pages, {time.monotonic()-elapsed:.3f}s")
 
 

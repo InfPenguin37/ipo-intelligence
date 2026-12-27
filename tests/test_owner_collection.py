@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from ipo_intel import operations, tracking
 from ipo_intel.collection_evidence import import_evidence
-from ipo_intel.observation_jobs import daily_source_quality, observe_once
+from ipo_intel.observation_jobs import daily_source_quality, observe_once, source_label
 from ipo_intel.store import Store
 
 AT = datetime(2026, 12, 24, 6, tzinfo=timezone.utc)
@@ -69,7 +69,7 @@ def test_latest_subscription_state_with_receipts_and_no_intraday_history(monkeyp
     assert report["quality"]["sources"] == []
     assert "subscriptions" not in report["coverage"]["opportunity_counts"]
     summary = daily_source_quality(db, at=later)["sources"]
-    assert summary[-1]["carried_fields"]["sub_retail"] == latest["sub_retail"]
+    assert summary[-1]["carried_fields"]["sub_retail"] == dict(latest["sub_retail"], source=source_label("First"))
 
 
 def test_confirmation_updates_and_offer_term_metadata_isolated():

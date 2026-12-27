@@ -110,3 +110,5 @@ SQLite initialization adds `calendar_receipt_order`, `detail_receipts` and `live
 Financial reporting reuses identical stored statements on repeated retrievals. Each receipt still advances the fields it supplied. SQLite initialization adds `financial_snapshot_variants` for distinct responses that share an IPO and timestamp. Earlier databases retain the original snapshot and receipt rows. A previously discarded value with no matching stored payload cannot be recovered.
 
 Quality reports combine fields received for the same IPO, source, job and observation time. A subsequent partial receipt shows the previously supplied fields as carried forward when still available.
+
+For a read-only trace of one IPO and tested offline commands, see the [3D operator guide](roadmap/03D-operations.md).

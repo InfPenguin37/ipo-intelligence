@@ -1567,3 +1567,34 @@ def test_json_batch_can_confirm_schedule_from_same_bundle(db):
                                      observations=[confirmation, confirmation]), close, report=True)
     assert result["inserted"] == 2
     assert [row["status"] for row in result["rows"]] == ["accepted", "accepted", "unchanged"]
+
+
+def test_partial_actual_date_correction_invalidates_cached_settlement(db, monkeypatch):
+    from ipo_intel.history_view import operational_rows
+    from ipo_intel.observation_jobs import coverage_report
+
+    # This uses the same synthetic forecast stub as the existing cache tests.
+    fixture_model(monkeypatch)
+    decision = confirmed_decision(db)
+    checkpoint = decision["checkpoint"]
+    assert tracking.record_predictions(db, checkpoint, AT)[KEY] == "Recorded"
+    listing = AT + timedelta(days=6)
+    initial = dict(issue_id=KEY, listing_date=ITEM["listing_date"], outcome_source="Fixture",
+                   final_issue_price=100, nse_open=120)
+    tracking.record_outcome(db, initial, listing)
+    cache = {}
+    assert tracking.cached_evaluation(db, cache, as_of=listing)["records"][0]["actual"] == 20
+    corrected_at = listing + timedelta(days=1)
+    corrected_day = "2026-12-31"
+    assert tracking.record_outcome(db, dict(issue_id=KEY, listing_date=corrected_day,
+        outcome_source="Fixture", final_issue_price=100), corrected_at) == "Pending NSE opening price"
+    report = coverage_report(db, corrected_at)
+    assert report["outcomes"][0]["listing_date"] == corrected_day
+    assert report["outcomes"][0]["status"] == "outcome_pending"
+    assert not coverage_report(db, corrected_at, end=listing.date())["outcomes"]
+    assert not operational_rows(db, corrected_at)
+    assert any(row["job"] == "outcome" for row in plan_jobs(db, corrected_at))
+    pending = tracking.cached_evaluation(db, cache, as_of=corrected_at)
+    assert pending == tracking.evaluate(db, as_of=corrected_at)
+    assert all(row["actual"] is None for row in pending["records"])
+    assert tracking.cached_evaluation(db, cache, as_of=listing)["records"][0]["actual"] == 20
