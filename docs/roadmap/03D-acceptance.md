@@ -70,3 +70,5 @@ D0 baseline at ca46e84 passed 568 tests in 44.57s and the strict 3B guard, using
 D3 `python -m pytest -q --tb=short tests/test_3d_activity.py tests/test_tracking.py tests/test_3c_reliability_closure.py` passed 313 tests. Both receipt kinds appear once at ingestion and are absent one microsecond earlier. Activity and quality use the same IST end-date cutoff. D4 adds the read-only CLI.
 
 D4 `python -m pytest -q --tb=short tests/test_3d_report.py` passed seven cases. A real child matched the in-process JSON and left the source DB checksum and file list intact. Controlled errors cover missing, empty, malformed and unavailable stores, blank ID and naive time. D5 will exercise the report through a populated lifecycle.
+
+D5 core multi-day CLI rehearsal passed in 1.86s for `tests/test_3d_lifecycle.py`. It produced four immutable decisions, zero predictions, two completed outcome revisions and ₹22 then ₹23, with ₹25 on the restore only. It exercised holiday, opening vs pre-open, sparse zero and negative captures and CSV/JSON duplicate confirmation. D6 covers failure interactions and additional measured runs. Shorter schedule and amendment variants still need evidence.
