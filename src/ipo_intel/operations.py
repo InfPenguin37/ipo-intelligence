@@ -533,7 +533,8 @@ def outcome_fields(db, key, cutoff, prior):
             for field, fact in raw["field_receipts"].items():
                 if field in ("final_issue_price", "nse_open", "bse_open", "exchanges"):
                     rows.append((parse_time(fact["observed_at"]), 0, entry[2], fact["source"],
-                                 entry[1], None, {field: fact["value"]}, fact.get("ingested_at")))
+                                 None if field == "exchanges" else entry[1], None,
+                                 {field: fact["value"]}, fact.get("ingested_at")))
             continue
         if entry[3] not in ("NSE", "BSE"):
             continue
@@ -553,9 +554,9 @@ def outcome_fields(db, key, cutoff, prior):
     ):
         if when > cutoff or (ingested and (not parse_time(ingested) or parse_time(ingested) > cutoff)):
             continue
-        if facts and facts["listing_date"]["value"] != day:
+        if day and "listing_date" in facts and facts["listing_date"]["value"] != day:
             facts = {field: fact for field, fact in facts.items() if field == "exchanges"}
-        for field, value in present_fields(dict(prices, listing_date=day, exchanges=exchanges)).items():
+        for field, value in present_fields(dict(listing_date=day, exchanges=exchanges) | prices).items():
             if field in {"nse_open", "bse_open"} and when.astimezone(IST).date().isoformat() < day:
                 continue
             facts[field] = dict(value=value, observed_at=stamp(when), source=source)
@@ -582,6 +583,10 @@ def settlement_state(db, key, at, *, prior=None):
         latest = max(prior, key=lambda row: (parse_time(row[0]), row[2]))
         if valid_settlement(db, latest):
             return facts, latest[3]
+    # Persist the same venue evidence that selected the benchmark. A calendar
+    # revision is not a new observation of the actual listing date or prices.
+    if venue:
+        facts["exchanges"] = venue
     return facts, benchmark(venue.get("value"))
 
 
