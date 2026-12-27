@@ -422,6 +422,22 @@ def outcome_as_of(db, key, at):
     return row[:3] if row else None
 
 
+def opportunity_id(key, job, event):
+    return decision_digest(dict(issue_id=key, job=job, event=stamp(event)))
+
+
+def checkpoint_reason(basis, decision, end, at, *, forecast=False):
+    if basis == "disputed":
+        return "retrospective_dispute"
+    if basis == "unverified_legacy":
+        return basis
+    if forecast:
+        return "forecast_recorded"
+    if decision:
+        return "model_withheld"
+    return "missing_timely_evidence" if end <= at else "pending"
+
+
 def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
     if date_basis == "activity":
         return dict(as_of=stamp(at), date_basis=date_basis, activity=activity_report(db, at, start, end))
@@ -455,21 +471,18 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                                               inventory=inventory, portions=parts)
                 ), None)
             forecast = forecast_at is not None
-            reason = ("unverified_legacy" if basis == "unverified_legacy" else
-                      "forecast_recorded" if forecast else "model_withheld" if frozen else
-                      "missing_timely_evidence" if last <= at else "pending")
+            reason = checkpoint_reason(basis, frozen, last, at, forecast=forecast)
             counts[job]["ready"] += bool(frozen)
             counts[job]["forecasts"] += bool(forecast)
         if basis == "verified":
             counts[job]["eligible"] += 1
         if basis == "disputed":
-            reason = "retrospective_dispute"
             counts[job]["disputed"] += 1
         values.append(dict(issue_id=key, job=job, window_start=begin, window_end=stop,
                            date_ist=day.isoformat(), opportunity_date_ist=day.isoformat(), basis=basis, reason=reason,
                            decision_at=frozen["cutoff_at"] if frozen else None, forecasted_at=forecast_at,
                            completed=last <= at,
-                           opportunity_id=decision_digest(dict(issue_id=key, job=job, event=stamp(event))),
+                           opportunity_id=opportunity_id(key, job, event),
                            eligible_portions=[dict(start=stamp(left), end=stamp(right), basis=trust,
                                                    source=source_label(row["source"]),
                                                    revision=decision_digest({"revision": row["revision"]}))

@@ -1,9 +1,13 @@
 """Read-only, single-offer view of retained operational evidence."""
+from datetime import timedelta
+
 from . import operations as ops
 from .calendar import IST, status
 from .checkpoints import available_times, bidding_sessions, decision_digest, instant
-from .collection_evidence import records, schedule_at
-from .observation_jobs import calendar_activity, daily_source_quality, decision_for_opportunity, issue_expectations, source_label
+from .collection_evidence import records, schedule_at, selected_at
+from .feature_availability import CORE
+from .observation_jobs import (calendar_activity, checkpoint_reason, daily_source_quality,
+                               decision_for_opportunity, issue_expectations, opportunity_id, source_label)
 
 
 class LifecycleError(ValueError):
@@ -134,15 +138,21 @@ def lifecycle_report(db, issue_id, at):
             dict(opens_at=ops.stamp(instant(opens[i])) if opens[i] else None, closes_at=ops.stamp(close))
             for i, close in enumerate(session[1])])
     checkpoints = []
+    limitations = set()
     for opportunity in issue_expectations(db, item, at):
         job, event, start, end, basis, revision, _ = opportunity
         if start > at:
             continue
         decision = decision_for_opportunity(db, item, job, at, opportunities=[opportunity])
+        if basis == "verified" and not decision:
+            # Terms arriving after this exclusive window cannot explain the earlier opportunity.
+            cutoff = min(at, end - timedelta(microseconds=1))
+            if not CORE <= selected_at(db, key, job, cutoff, None).keys():
+                limitations.add("missing_terms")
         checkpoints.append(dict(checkpoint=job, event_at=ops.stamp(event), window_start=ops.stamp(start),
             window_end=ops.stamp(end), basis=basis, opportunity_revision_id=revision,
-            opportunity_id=f"{key}/{job}/{ops.stamp(event)}",
-            reason="model_withheld" if decision else ("missing_timely_evidence" if at >= end else "pending"),
+            opportunity_id=opportunity_id(key, job, event),
+            reason=checkpoint_reason(basis, decision, end, at),
             decision_id=decision.get("decision_id") if decision else None,
             decision_digest=decision.get("decision_digest") if decision else None,
             cutoff_at=decision.get("cutoff_at") if decision else None))
@@ -157,7 +167,7 @@ def lifecycle_report(db, issue_id, at):
     financials = dated_fields(ops.financial_fields(db, key, at), "INR crore")
     subscriptions = dated_fields(ops.live_subscription_fields(db, key, at), "multiple")
     outcome = outcome_report(db, key, at, item)
-    limitations = set(outcome["missing"])
+    limitations.update(outcome["missing"])
     if not schedule_view:
         limitations.add("missing_schedule")
     if not discovery or discovery["ingested_at"] is None:
