@@ -1,8 +1,8 @@
 # Phase 4 · Persistent storage and zero-cost hosting
 
-**Observation-only milestone.** Require accepted 3D evidence and separate authorization. Size and test a ₹0 path from authorized sources through a private writer and persistent evidence store to a permitted read-only snapshot. Forecast and accuracy fields must support unavailable states. Treat inference and offline training in later diagrams as future optional components. Do not provision models or run ML jobs. [Restart rules](02-ml-deferred.md)
+**Observation-only milestone.** Require accepted [3D.1 offline evidence](03D-acceptance.md) and separate authorization. [3D.2](03D-live.md) may remain pending during local work. Compare designs, simulate staging locally and rehearse recovery with synthetic data. External resources, credentials, real transfers, scheduled jobs and deployment require separate authorization. Keep remote claims unverified until measured. Forecast and accuracy fields must support unavailable states. Do not provision models or run ML jobs. [Restart rules](02-ml-deferred.md)
 
-Read the [working agreement](README.md#working-agreement), [current deployment notes](../DEPLOYMENT.md) and the accepted 3C–3D review. Bring measured calls, storage and runtime. The goal is a recoverable staging system with a hard ₹0 operating budget. Keep the current local workflow available throughout.
+Read the [working agreement](README.md#working-agreement), [current deployment notes](../DEPLOYMENT.md) and accepted 3C and 3D.1 evidence. Bring measured calls, storage and runtime. Include real observations only if separately authorized and available. The goal is a recoverable local staging simulation with a hard ₹0 operating budget. Keep the current workflow available throughout.
 
 ## 4A · Make the hosting decision
 
@@ -20,7 +20,7 @@ Evaluate Cloudflare Pages or equivalent, D1, Supabase and GitHub Actions only as
 - [ ] Build a monthly cost worksheet using normal and peak bidding months. Calculate collector runs × rounded runtime, retries, requests per issue, rows per window, retained bytes including indexes, build minutes, traffic × payload bytes, API reads, backup size and restore egress. Include dashboard refreshes and bots. Show measured inputs, assumptions and headroom.
 - [ ] Warn at 70% of each free allowance. At 85% disable optional enrichment and excess builds, serve the dated last good snapshot and reserve capacity for required observations and recovery. Enforce a hard stop before a charge, allowing for in-flight work, reporting lag and retries. Only resume after verifying actual headroom. Test the limit locally. Reject any design that can automatically incur paid overages. Document the decision, fallback and trigger for reevaluation. If none qualifies, preserve the local workflow and deliver a staging simulation.
 
-- [ ] Prefer scheduled Python inference and versioned, read-only public snapshots. Evaluate Cloudflare Pages, D1, Supabase, GitHub Actions and the existing Streamlit option using the same dated evidence. Document why a more complex architecture would be needed. Include a data-flow diagram showing collection, persistent storage, offline training, validated prediction, evaluation and public reads.
+- [ ] Start with a private Python observation writer and versioned read-only snapshots as the simplest candidate. Justify added complexity with evidence. Diagram collection, persistent storage, recovery, permitted publication and read-only access. Keep future model work outside the running design.
 
 ## 4B · Define data boundaries
 
@@ -39,7 +39,7 @@ Evaluate Cloudflare Pages or equivalent, D1, Supabase and GitHub Actions only as
 
 Run `python -m pytest -q tests/test_tracking.py tests/test_forecast_ledger.py` plus the shared suite. Include reproducible staging and budget test commands from the chosen implementation. Exercise 69%, 70%, 84%, 85% and projected exhaustion, including a stale meter and a provider outage.
 
-**Review decision** — approve a specific architecture, schema revision, operating limits, staging evidence and recovery procedure before the website depends on it. Keep production launch in Phase 6.
+**Review decision** — approve a specific local architecture, schema revision, operating limits, simulation evidence and recovery procedure before local website work. Record unknown live load, rights and provider behavior explicitly. Recheck against accepted 3D.2 observations and target hosting evidence before release. Keep production launch in Phase 6.
 
 ## Close the milestone
 

@@ -1,0 +1,59 @@
+# Phase 3D · Continuity and Sol handoff
+
+## Current checkpoint
+
+27 December 2026 · Planning only. Joy chose an offline implementation, local single-issue CLI report, deterministic tests, tested guide and review document. Keep the current UI. Offline acceptance can unlock separately approved local 4 and 5 in their existing order. [Live validation](03D-live.md) remains pending and blocks public launch.
+
+[PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. Its tree matches `0595d19`. Last tested code `e600241` had 568 passing tests. The implementing agent reviewed those last fixes. Preserve [the record](03C-acceptance.md#review-corrections-p20p23). The number 568 is historical, not a result from the new milestone.
+
+At planning time the checkout was still on `phase-3c-reliability`, working tree identical to `origin/main` before documentation edits. Local `main` was 133 commits behind. Branch from the verified merge, never from stale local main. Preserve planning changes during the switch. No implementation commits or 3D tests exist yet.
+
+## Copy this prompt to Sol when assigning the work
+
+> Sol, implement **Phase 3D.1 only**, D0–D8, in this local IPO Intelligence workspace. Read docs/roadmap/README.md, 03B-owner-decisions.md, 02-ml-deferred.md, 03D-continuity.md, 03D-offline.md and 03D-acceptance.md end to end. Read 03D-live.md for future evidence needs only. Follow the offline plan and its exact acceptance scenarios. I authorize local implementation and separate logical commits for this assignment. Preserve unrelated edits. Start from the PR #4 merge, preserve and commit the planning documents separately if still uncommitted, then establish the Conda baseline. Never reset, clean or overwrite user work.
+>
+> Reproduce the review findings before changing production code. Fix the common readers and writers, then implement the single-IPO read-only CLI. Run deterministic offline lifecycle and failure rehearsals with real SQLite, entry points, independent processes and mocked transport. Test the operator instructions. Keep 3B/3C regression coverage. Preserve historical evidence, owner decisions, listing-opening benchmark and ₹0 operation. Do not change Streamlit, train, run inference, publish forecasts, install packages, contact providers, touch user data, activate a scheduler, push, open a PR, merge, deploy or proceed to live validation or Phase 4.
+>
+> After each step update continuity and acceptance evidence. Work through D8 without stopping for routine decisions. Fix reproducible failures within scope and rerun the affected matrices. If interrupted, leave the exact state, failing command and next action. If truly blocked, finish independent work and identify the specific blocker. Produce docs/roadmap/03D-review.md with test counts, exact tested SHA, before/after evidence, limitations and a reviewer replay guide. Stop for independent review. Do not mark Joy’s acceptance, reviewer approval or live validation complete.
+
+## Resume protocol
+
+Run these inspection commands first. Do not switch away from an in-progress D branch.
+
+```sh
+git status --short --branch
+git log -1 --oneline --decorate
+git branch -vv
+git log -1 --oneline origin/main
+git diff --stat
+git diff --cached --stat
+```
+
+Next command on a fresh authorized start is the D0 ancestry check in [the plan](03D-offline.md). Check off work in [the register](03D-acceptance.md). Keep the plan as the specification. Use this file for dated progress, including unexpected findings and explicit scope decisions.
+
+| Step | Required outcome | State |
+|---|---|---|
+| D0 | Branch, planning commit, baseline and isolation | Pending assignment |
+| D1 | Independently specified failing examples and control cases | Pending |
+| D2 | Settlement state and corrected outcomes agree across readers | Pending |
+| D3 | Activity and receipt chronology agree at historical cutoffs | Pending |
+| D4 | Read-only single-issue command and contract tests | Pending |
+| D5 | Multi-day simulated lifecycle through real entry points | Pending |
+| D6 | Combined failure, restart, restore and resource evidence | Pending |
+| D7 | Tested operator instructions and future live handoff | Pending |
+| D8 | Full verification, review packet and stop | Pending |
+
+### Progress entry template
+
+- Date, branch, step, acceptance IDs, status and tested commit.
+- Expected behavior and actual evidence, including initial failures, exact commands, counts and elapsed time.
+- New decisions, observed limits or defects. Note whether a database upgrade was needed.
+- Uncommitted paths, remaining work, next exact command and expected result.
+- Record a commit SHA in the following checkpoint or final evidence commit. Never amend history simply to put a commit’s own SHA inside itself.
+
+### Required decisions after the handoff
+
+- Independent reviewer finding and tested revision — pending.
+- Joy’s 3D.1 decision, date and evidence — pending.
+- Live source authorization and any unattended activation — pending separately.
+- Phase 4 local implementation approval — pending separately. Do not infer any of these from a green test suite.

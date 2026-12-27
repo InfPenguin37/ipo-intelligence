@@ -2,9 +2,7 @@
 
 Apply the [final collection decisions](03B-owner-decisions.md) throughout. The original 3A–3B notes are background wherever superseded.
 
-Follow the [master order](README.md#schedule-and-review-points). Complete [structural closure](03B-closure.md) and its [acceptance register](03B-acceptance.md). Obtain independent review, owner acceptance and merge before separately approved 3C. Stop again for approval before 3D. Both milestones are observation-only under the [ML pause](02-ml-deferred.md).
-
-PR #3 merged at `203afe6`. Sections 3A–3B below are historical, including unchecked items and any activation instructions. Use the [3B record](03-continuity.md) for prior evidence and the [3C correction order](03C-corrections.md) for the next approved work. No scheduler activation in 3C.
+Follow the [master order](README.md#schedule-and-review-points). [3B structural closure](03B-closure.md) merged in PR #3 at `203afe6`. [3C reliability](03C-acceptance.md) merged in PR #4 at `db5b5ca`. The earlier checklists, stop points and submission notes below are history. Start only the separately authorized [3D.1 offline plan](03D-offline.md). Keep the [ML pause](02-ml-deferred.md).
 
 ## 3A · Trace and define the job schedule
 
@@ -56,7 +54,7 @@ Run `python -m pytest -q tests/test_calendar.py tests/test_parsers.py tests/test
 
 ## 3C · Make retries safe
 
-Astra reviewed `b623bb7` and `eb8f7e2`. The submitted [final 3C corrections](03C-final-corrections.md) await independent review. Use the [acceptance register](03C-acceptance.md) and update [continuity](03C-continuity.md) after each section. Prove concurrency, crash recovery, rate limits and timestamp behavior here. Repeat these scenarios in the integrated rehearsal in 3D.
+Completed through P23. See the [acceptance register](03C-acceptance.md) and [continuity](03C-continuity.md) for the progression of reviews, evidence and limits. Reuse the concurrency, crash recovery, rate limit and timestamp tests in 3D.
 
 ## Stop after 3C
 
@@ -64,13 +62,12 @@ Demonstrate observation-only defaults, safety during retries, recovery, status o
 
 ## 3D · Acceptance rehearsal
 
-Use a temporary database and deterministic fake clock. Replay discovery → pre-open → two confirmed bidding days → final subscription → listing → correction. Run without inference. Assert one immutable decision per applicable issue and checkpoint, no generated predictions, recomputed actuals and no duplicate side effects. Reserve the model-enabled replay and per-artifact uniqueness rehearsal for the joint workstream after 2E. Show a source outage on one issue leaves other issues processing.
+Joy split this milestone on 27 December 2026. These are the two active specifications.
 
-Keep all forecasts withheld. A forecast-enabled deployment later needs an accepted 2E decision for each output. Test overlapping runners, restart after snapshot write, rate limits, holiday between day one and day two, year boundary, delayed listing, suspended issue, missing venue and true zero returns. Run targeted calendar, parser, tracking and UI tests, then the full suite. For live observations record the time range and gaps. Label a simulated overnight cycle as a simulation.
+1. [3D.1 offline rehearsal](03D-offline.md) covers correction-safe listing outcomes, read-only issue inspection, deterministic CLI lifecycle and failure tests, resource measurements and a rehearsed operator guide. Use the [register](03D-acceptance.md) and [continuity](03D-continuity.md). Stop after local evidence for independent review. No live trial, scheduler, UI development or forecast work.
+2. [3D.2 live validation](03D-live.md) requires separate authorization after offline acceptance. Observe a real mainboard IPO prospectively through verified settlement. Document operator intervention. Leave gaps visible. Simulation and one-off provider probes cannot close this gate.
 
-Require one complete real mainboard lifecycle from discovery before opening through applicable bid-day observations to verified settlement. Include audit timestamps and skipped forecast reasons. Record operator interventions and distinguish assisted settlement from unattended verification. Until a real cycle completes, report live validation as pending. Never use synthetic data to close that item.
-
-Deliver job commands and example outputs, source coverage matrix, measured calls per bidding day, failure/retry log, unresolved manual actions, disable instructions and resource estimates for Phase 4. Identify any withheld outputs eligible for renewed Phase 2 review. Stop for the reliability review before Phase 4.
+After 3D.1 acceptance, separately approved local 4 and then 5 can proceed alongside the live track. Public launch requires accepted 3D.2 evidence. Forecast-specific rehearsal remains deferred until the joint ML workstream permits it.
 
 ## Close the milestone
 
@@ -105,7 +102,7 @@ Sol submitted the local corrective revision `9679da2`. All seven independent pro
 
 ## Continuation prompt
 
-> Use the [master order](README.md#schedule-and-review-points). For 3C follow [the correction plan](03C-corrections.md). For each separately approved observation-only milestone verify the prior decision, update continuity, report live and simulated evidence separately and stop. Do not start ML or serve forecasts.
+> Use the [master order](README.md#schedule-and-review-points) and [current handoff](03D-continuity.md). The 3C handoff entries are preserved as historical submissions.
 
 ### Phase 3C final local review handoff
 

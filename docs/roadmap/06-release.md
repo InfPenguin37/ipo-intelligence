@@ -2,13 +2,13 @@
 
 **Research-only readiness while [ML is deferred](02-ml-deferred.md).** Require accepted 5B–5C and authorization for this review. Test withheld forecast and empty accuracy states. Mark model-only checks inapplicable with reasons, preserve historical evidence privately and record disabled jobs. Reopen model gates before any forecast release. Readiness does not authorize launch. Obtain explicit research-only release approval and launch authorization.
 
-Read the [working agreement](README.md#working-agreement), Phase 4 cost and recovery decisions and approved 5B–5C preview report. Goal: produce a documented go/no-go decision and launch only with explicit owner authorization. Work in staging or an isolated local equivalent first.
+Read the [working agreement](README.md#working-agreement), the accepted Phase 4 cost and recovery decisions and approved 5B–5C preview report. Local readiness checks may proceed with approval. Public launch requires Joy’s acceptance of [3D.2 real lifecycle evidence](03D-live.md), verified target hosting and recovery, resolved publication permissions, a release decision and explicit launch authorization. No simulation or waiver of a forecast requirement closes the real lifecycle gate.
 
 ## 6A · Release checklist
 
 - [ ] Identify the exact candidate commit, model hashes, schema and public snapshot revision. Record configuration names without values. Verify clean build and dependency reproducibility. Check a fresh checkout using documented setup. Keep synthetic fixtures isolated.
 - [ ] Run Python regressions, source parser fixtures, frontend unit and browser tests, schema compatibility checks, scheduler rehearsal and migration/restore tests. Make CI deterministic with recorded fixtures. Keep live checks separate and rate limited. Capture skipped tests and reasons.
-- [ ] Recompute sample displayed results from source evidence including dual-listed profit, BSE-only loss, flat, delayed and corrected results. Trace an immutable forecast from timestamp through outcome and aggregated error. Show model unavailable, stale data, insufficient sample and missing venue states. Verify training data and holdout claims against the model manifest.
+- [ ] Recompute sample displayed results from source evidence including dual-listed profit, BSE-only loss, flat, delayed and corrected results. Check the transition from verified to pending after a partial amendment. Show withheld forecast and empty accuracy states. Defer model manifest, frozen prediction and aggregated error checks to a separately authorized forecast release.
 - [ ] Confirm anonymous access is read-only. Check public payload allowlists, log redaction, safe rendering of issuer names and external links, CSV handling, secret separation and privileged job permissions. Review dependency alerts and resource limits. Exercise authorization tests on controlled local fixtures only.
 - [ ] Check mobile layout, keyboard journey, contrast, meaningful page titles, canonical links, metadata, error pages and search indexing rules. Keep staging private. Validate cache invalidation after a source correction and navigation across a deployment.
 - [ ] Review current source permissions, attribution, data freshness, privacy policy and applicable Indian financial publication requirements with the owner and qualified reviewer as needed. Document permitted fields, audience, retention, corrections contact and approval. Treat unresolved rights or required approvals as blockers for the affected publication.
@@ -21,7 +21,7 @@ Assign an owner, threshold and recovery check to every signal. The following are
 | Signal | Trigger | Immediate action and recovery check |
 | --- | --- | --- |
 | Calendar | Daily deadline plus agreed grace missed | Keep dated cache, investigate source, confirm next valid full refresh |
-| Subscriptions | Two expected windows missed during bidding | Mark stale, check holiday and provider status, resume with current time |
+| Subscriptions | Latest successful observation is stale during an evidenced open session | Show its actual receipt time, check provider status and resume current work only. No missed-slot scoring |
 | Outcome | Opening or final price unresolved by next trading session | Leave pending, review identifiers and evidence |
 | Model | Artifact mismatch, feature shift or unexpected missing predictions | Withhold affected tier and checkpoint, validate approved rollback |
 | Metrics | Counts or revision disagree with ledger | Hide affected aggregate, replay from immutable records |
@@ -39,7 +39,7 @@ Run `python -m pytest -q --tb=short` and repeat the approved Phase 4 recovery an
 | --- | --- |
 | Data and model | All sampled financial calculations reconcile. Public outputs have explicit 2E approval for the displayed tier and checkpoint. |
 | Research-only release | If forecasts are unavailable, obtain explicit owner approval for a research-only release. Hide unapproved estimates and show availability clearly. |
-| Reliability | Real 3D lifecycle evidence, exercised alert and retry paths, and documented operator-assisted steps |
+| Reliability | Accepted real 3D.2 lifecycle evidence, exercised alert and retry paths, and documented operator-assisted steps |
 | Privacy and permissions | Zero private fields in public responses, denied anonymous writes, resolved rights and required publication approvals |
 | Cost and recovery | ₹0 normal and peak estimates, tested 70% warning and 85% degradation, hard spending stop and successful restore and rollback |
 | Website | Passing critical journeys, WCAG 2.2 AA review and documented Phase 5 performance measurements. Track unavailable field data after launch. |

@@ -1,6 +1,6 @@
 # Phase 3C · Continuity and resume instructions
 
-**Phase 3C review corrections P20–P23 are implemented.** See the [verification record](03C-acceptance.md#review-corrections-p20p23) for the seven reopened criteria at `e600241`. Joy authorized a PR and merge after review. Phase 3D requires separate approval.
+**Phase 3C merged in [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) at `db5b5ca`.** See the [verification record](03C-acceptance.md#review-corrections-p20p23) for the seven reopened criteria at `e600241`. Use [3D continuity](03D-continuity.md) for the next assignment. The remainder of this file is historical.
 
 
 ## Current checkpoint

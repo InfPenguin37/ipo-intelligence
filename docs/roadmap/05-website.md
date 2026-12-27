@@ -2,7 +2,7 @@
 
 **Observation-only contract while [ML is deferred](02-ml-deferred.md).** Require Phase 4 acceptance and approval to start 5A, then separate design approval before 5B–5C. Prioritize discovery, dates, evidence, financials, subscription freshness and realized opening gains. For all tasks below, prototype forecast comparisons only with clearly fictional fixtures. In public views withhold forecasts, intervals and accuracy claims. Explain unavailability, show coverage and verified listing results, and leave unavailable metrics empty. Never display zero as a substitute or expose personal research. Revisit forecast-specific checks after 2E.
 
-Read the [working agreement](README.md#working-agreement) and the accepted Phase 4 architecture. Use its public schema and realistic sanitized fixtures. Goal: an anonymous visitor can find an IPO, understand a forecast and later compare it with the opening outcome. Keep the existing Streamlit research workflow usable during the transition.
+Read the [working agreement](README.md#working-agreement) and the accepted local Phase 4 architecture. Use its allowlisted schema and synthetic fixtures for local previews while [3D.2](03D-live.md) is pending. Visitors should find an IPO, inspect dated evidence and understand its realized opening gain or what is still missing. Keep the Streamlit research workflow usable. External previews and deployment need separate approval. All forecast-specific tasks below are deferred, except tests of withholding, empty states and explicitly fictional design examples.
 
 ## 5A · Establish the product contract
 
@@ -10,12 +10,12 @@ Read the [working agreement](README.md#working-agreement) and the accepted Phase
 - [ ] Inventory each field, source, freshness limit, unit, nullable state and navigation action. Make a low-fidelity mobile and desktop flow before implementation. Use the chosen Phase 4 runtime. Keep dependencies and hosting within budget.
 - [ ] Build fixtures for a busy bidding day, no open IPOs, unavailable feed, partial subscriptions, missing model, changed date, verified profit, loss, flat result and pending outcome. Use a deterministic clock and clearly fictional sample data. Keep fixtures out of production.
 
-- [ ] Produce six reviewable views at minimum. Show the homepage, IPO details and accuracy dashboard at both phone and desktop sizes. Include a missing forecast, stale source, uncertainty interval and settled result across the set. Provide a click-through or annotated navigation flow.
-- [ ] Demonstrate five tasks in the prototype. Find an open issue, interpret its forecast, inspect subscription and financial evidence, understand uncertainty and compare a prior prediction with its outcome. Record usability issues, revisions and screenshots. Keep prototypes separate from production routing.
+- [ ] Produce six reviewable views at minimum. Show the homepage, IPO details and listing results at phone and desktop sizes. Include withheld forecasts, stale data, a pending open and a corrected settled result. Provide a click-through or annotated navigation flow. Keep any future accuracy designs clearly fictional and separate.
+- [ ] Demonstrate five tasks. Find an open issue, identify the next bidding date, check subscription and financial freshness, distinguish an unavailable estimate from zero and verify a listing gain against the exchange open. Record usability issues, revisions and screenshots. Keep prototypes separate from production routing.
 
 ## Stop after 5A
 
-Record the prototype location and preview instructions. Check the six views and all five tasks. Obtain explicit approval of visual identity, navigation, homepage, issue detail, prediction presentation, accuracy dashboard and mobile experience. Copy the review template below. Stop before frontend implementation. Preserve the accepted design revision so changes can be compared or rolled back.
+Record the prototype location and preview instructions. Check all six views and five tasks. Obtain explicit approval of visual identity, navigation, homepage, issue detail, withheld state, results and mobile experience. Copy the review template below. Stop before frontend implementation. Preserve the accepted design revision so changes can be compared or rolled back.
 
 ## 5B · Implement in usable slices
 
@@ -28,14 +28,14 @@ Begin 5B only with recorded 5A approval. Show a conditional mean only when indep
 | Upcoming | Chronological dates with unknown, revised and postponed states | Moving an issue updates its state without breaking its URL |
 | IPO detail | Issue facts, timeline, subscriptions by checkpoint, prediction and sources, permitted financial context | Selecting another issuer clears the prior issuer's values |
 | Listed | Actual exchange, issue price, open, ₹ gain per share, gain %, matched forecast and error | Dual listing uses NSE and a pending open stays pending |
-| Accuracy | Tier, horizon, model and date filters with eligible, predicted, verified and pending counts | User can reproduce a displayed error and see the cohort size |
+| Listing results | Realized outcomes, pending counts, benchmark and effective dates. Accuracy withheld | A visitor can identify a flat listing, distinguish a pending result and see why forecast accuracy is unavailable |
 | Methodology | Benchmark formula, cutoff definitions, evidence, limitations, corrections and data age | Reader can distinguish retrospective evidence from live results |
 
 - [ ] Establish stable URLs using canonical IDs. Support direct links, refresh, browser back, filters in URL state, pagination and renamed issuers. Validate an unknown ID and a superseded date. Keep pages navigable with zero data.
 - [ ] Implement a small shared set of controls for status, source timestamps, rupees, crore, multiples, percentages and percentage points. Use consistent Indian formatting and IST dates. Render signed changes, text labels and symbols alongside color.
-- [ ] On detail pages lead with issue status and decision-relevant facts. Show the forecast checkpoint and observed time, predicted median, validated interval and basis. Label post-close forecasts clearly. Display positive-gain probability only when Phase 2 approved calibration. Display any implied opening price with the exact assumption. Avoid treating a band endpoint as the final issue price.
-- [ ] Plot subscription and forecast changes with observed timestamps. Keep gaps visible. Present an accessible data table for each chart. After listing, preserve every earlier forecast and compare like-for-like checkpoints to the latest verified outcome. Show revisions and source attribution.
-- [ ] Derive performance from the published evaluation revision. Include the definition of error, uncertainty, sample counts and honest low-sample states. Exclude personal or experimental forecasts. Never silently combine models, time horizons or test cohorts.
+- [ ] On detail pages lead with issue status, evidence freshness and key dates. Prioritize supported listing gains, source times and revisions. Only after forecast-specific approvals may the interface surface estimates, uncertainty or probability. Never treat a band endpoint as the final issue price.
+- [ ] Show latest subscription values and retained sourced milestones with times, visible gaps and an accessible table. Never build a permanent intraday series. Show revised opening results and source attribution. Forecast comparisons remain deferred.
+- [ ] Derive realized results from one published revision. Keep pending issues separate. Forecast error, interval and cohort reporting remain deferred. Exclude personal or experimental forecasts.
 - [ ] On missing forecasts explain the reason in visitor language and show available facts. Keep operator-only training instructions, personal CSV uploads and database controls out of public views. Handle stale data with actual time and source state. Page loads must avoid triggering upstream scraping.
 
 ## 5C · Verify and hand off
