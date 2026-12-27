@@ -12,9 +12,9 @@ Use with [offline execution](03D-offline.md), [continuity](03D-continuity.md) an
 
 | ID | Step | Acceptance test | Status | Evidence |
 |---|---|---|---|---|
-| D01 | D0 | Verified PR #4 ancestry, intended branch, separate planning commit, no unrelated edits lost. | PENDING | — |
+| D01 | D0 | Verified PR #4 ancestry, intended branch, separate planning commit, no unrelated edits lost. | PASS | ca46e84 and continuity |
 | D02 | D0 | Baseline Conda results, seed isolation, network traps, explicit child environment, no writes outside disposable stores except intended project edits. | PENDING | — |
-| D03 | D1 | Before-fix evidence for S1, S2, S3, T1 and T2. Distinguish an existing failure from a passing control. | PENDING | — |
+| D03 | D1 | Before-fix evidence for S1, S2, S3, T1 and T2. Distinguish an existing failure from a passing control. | PASS | Five expected red cases at ca46e84 |
 | D04 | D2 | S1 BSE-only to dual without NSE goes pending for every reader. Earlier verified state preserved, later NSE recovers. | PENDING | — |
 | D05 | D2 | S2 actual date changes. No earlier opening carried across days. Correct pending date, due work and date-filter behavior before and after recovery. | PENDING | — |
 | D06 | D2 | S3 timing rule exercised around IST midnight. Keep early issue-price evidence, document explicit vs unavailable timing, preserve historical records. | PENDING | — |
@@ -62,3 +62,5 @@ Local development in Phase 4 and then Phase 5 has separate approvals. A private 
 ## Evidence log
 
 Append entries here or reference stable headings in the review packet. Keep the initial failure, fix commit and observed recovery linked together. Record exactly which rows each entry covers.
+
+D01 evidence is planning commit ca46e84 on the PR #4 merge. D03 evidence is five red cases in the two new D1 files against ca46e84. See continuity.

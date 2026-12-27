@@ -57,3 +57,7 @@ Next command on a fresh authorized start is the D0 ancestry check in [the plan](
 - Joy’s 3D.1 decision, date and evidence — pending.
 - Live source authorization and any unattended activation — pending separately.
 - Phase 4 local implementation approval — pending separately. Do not infer any of these from a green test suite.
+
+## D0 and D1 execution
+
+Branch phase-3d-offline from db5b5ca. Planning commit ca46e84. The five D1 cases failed against untouched production code as expected. S1/S2 retained the old settlement, S3 accepted an early opening, and T1/T2 each exposed one future-ingested activity. Reproduce with `python -m pytest -q --tb=short tests/test_3d_settlement.py tests/test_3d_activity.py`. Next resolve settlement in D2.
