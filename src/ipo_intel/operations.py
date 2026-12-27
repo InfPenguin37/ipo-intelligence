@@ -530,8 +530,14 @@ def outcome_fields(db, key, cutoff, prior):
             continue
         if "field_receipts" in raw:
             # Retain fields inherited from a pre-upgrade settlement across later updates.
-            for field, fact in raw["field_receipts"].items():
+            receipts = raw["field_receipts"]
+            if not isinstance(receipts, dict):
+                raise ValueError("Invalid outcome field receipts")
+            for field, fact in receipts.items():
                 if field in ("final_issue_price", "nse_open", "bse_open", "exchanges"):
+                    if (not isinstance(fact, dict) or not parse_time(fact.get("observed_at"))
+                            or not isinstance(fact.get("source"), str) or "value" not in fact):
+                        raise ValueError("Invalid outcome field receipt")
                     rows.append((parse_time(fact["observed_at"]), 0, entry[2], fact["source"],
                                  None if field == "exchanges" else entry[1], None,
                                  {field: fact["value"]}, fact.get("ingested_at")))

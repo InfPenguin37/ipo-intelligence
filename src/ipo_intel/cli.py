@@ -209,12 +209,16 @@ def _cmd_observe(a):
 def _cmd_lifecycle(a):
     from .lifecycle import LifecycleError, lifecycle_report
 
-    at = instant(a.as_of) if a.as_of is not None else calendar.now()
     try:
         if not a.issue.strip():
             raise LifecycleError("invalid_issue")
-        if at is None:
-            raise LifecycleError("invalid_as_of")
+        try:
+            at = instant(a.as_of) if a.as_of is not None else calendar.now()
+            if at is None:
+                raise LifecycleError("invalid_as_of")
+            at.astimezone(calendar.IST)
+        except OverflowError:
+            raise LifecycleError("invalid_as_of") from None
         if not config.DB_PATH.exists():
             raise LifecycleError("store_missing")
         db = Store.read_snapshot(config.DB_PATH).con
