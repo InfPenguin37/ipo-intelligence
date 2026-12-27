@@ -86,3 +86,38 @@ All activity here used mocked transport, isolated stores and the existing enviro
 The Conda baseline at `ca46e84` passed 568 tests in 44.57s. The five D1 probes failed in the expected assertions in 1.29s. During D8 the promptly corrected legacy-venue regression was the only failing test in an earlier full run. A later rehearsal-only import issue in the crashed subprocess was corrected by keeping pytest measurement imports inside the test. The final full suite at `7788735` passed **599 tests in 47.19s** with no reported skips. The strict Phase 3B guard and working, staged and committed diff checks passed. The measured four-scenario command passed 12 tests in 9.91s. Focused 3C and historical coverage passed 272 tests and parser, owner, tracking, outcomes and AppTest coverage passed 270 on the earlier focused revision. The three process and contention selections on `884acba` each passed 69 tests in 13.88s, 13.63s and 13.97s. The final changes after that selection added test assertions and measurements only. The final full run includes those contention nodes and the unchanged 96 replay cases.
 
 All 36 offline rows have implementation evidence. This is the implementation submission for Astra. The independent review, Joy’s offline acceptance and authorization for a real-world trial remain separate.
+
+## Review corrections at 8244dc8
+
+The independent review of ce95ca2 requested changes. Joy authorized Astra to correct, review and merge the work. The same agent implemented and rechecked the corrections. No second independent approval is claimed. Results here supersede the earlier submission where they differ.
+
+- P24 · The importer calculated −₹10 after an explicit BSE receipt and a subsequent dual calendar notice, but readers rejected its stale BSE evidence. dff59ff persists the selected venue separately from price timing. 8244dc8 also displays the effective venue on manual amendment. Both directions now pass through +₹20, pending and −₹10 with the earlier cutoff intact and two revisions after replay.
+- P25 · Settlement used to add a calendar event to an earlier activity report. b8533ce excludes internal baseline copies at the shared activity reader, retaining the dated issue.
+- P26 · Free text and arbitrary hosts exposed private markers. b8533ce restricts quality, activity and lifecycle sources to known hostnames or opaque stable references and masks schedule revisions in coverage. Private storage and explicit research exports remain private. Consumers must no longer match arbitrary source text in these reports.
+- P27 · bb1ced9 shares opportunity IDs and reason precedence. A legacy unsupported date now yields the same unverified reason in both reports. Absent terms at an eligible cutoff produce a missing_terms limitation. Coverage alone retains its forecast-specific reporting.
+- P28 · 53b87ac validates field receipt containers and required nested fields and catches unrepresentable UTC or IST cutoffs. The CLI returns exit 1 with unreadable_evidence or invalid_as_of. No source mutation, migration or automatic repair.
+- D24 · 75b6132 imports ₹103 and 7× retail together, confirms both revisions and exact replay, and compares all four frozen rows before and after. The initial 0× final milestone is retained. The new inspection and replay add two CLI calls without adding HTTP.
+
+At 6887d9 the dedicated review file reproduced ten failures with two passing controls. The final file has 13 passing tests including the additional header check. During development a revision digest received the wrong input type and a test expected private source text. Both were corrected before final verification.
+
+### Measured rerun at 8244dc8
+
+Run the commands above with the existing Conda interpreter, fresh temporary IPO_HOME and copied seed, temporary ledger and no inherited scraper or automation overrides. Also run `python -m pytest -q tests/test_3d_review.py --tb=short` and the three-round D8 selection in [the offline plan](03D-offline.md). The full run passed 612 in 49.52s with no skips. The integration command passed 12 in 10.39s. Contention passed 69 per round in 13.28s, 14.10s and 12.96s. Strict 3B guard and diff checks passed. No live or ML jobs ran.
+
+| Fixture | Simulated / wall seconds | Exit counts 0 / 1 / 2 | Jobs | Schedule host robots / data | www host robots / data | Backup bytes / restore seconds |
+|---|---|---|---:|---|---|---|
+| Multi-day | 4d 4h55m / 0.536 | 39 / 2 / 0 | 16 | 4 / 4 | 6 / 12 | 413696 / 0.0040 |
+| Ordinary | 10h10m / 3.168 | 112 / 1 / 2 | 31 | 2 / 2 | 19 / 30 | 405504 / 0.0024 |
+| Year scopes | 10h10m / 0.283 | 8 / 0 / 2 | 9 | 2 / 4 | 4 / 7 | 380928 / 0.0019 |
+| Combined | 29m / 1.514 | 2 / 0 / 1 | 10 | 0 / 0 | 2 / 10 | 380928 / 0.0022 |
+
+Hosts are webnodejs.chittorgarh.com and www.chittorgarh.com, entirely mocked with no simulated network delay. Ordinary includes one www fallback and the crashed worker's one robots and one detail request. The worker exited 23. Combined had a separate successful contender with zero requests. Multi-day includes all CLI reads. Each other row excludes two additional successful lifecycle reads. The ordinary calendar and detail retries ran at 07:05 and 10:05 IST, with host limits through 11:01. Year scopes retried at 07:10 and 10:05. Combined recovered in the next slot. No multi-day retry was needed.
+
+| Fixture | Issues | Refresh log | Detail receipts | Live fields | Decisions / outcomes added | Pages | Main bytes | WAL bytes |
+|---|---|---|---|---|---|---|---|---|
+| Multi-day | 2→2 | 3→21 | 2→17 | 0→4 | 4 / 2 | 93→101 | 380928→397312 | 0→173072 |
+| Ordinary | 0→3 | 1→31 | 0→26 | 0→2 | 0 / 0 | 93→99 | 380928 | 8272→1610952 |
+| Year scopes | 2→2 | 1→10 | 2→8 | 0→2 | 0 / 0 | 93 | 380928 | 0 |
+| Combined | 1→5 | 1→11 | 0→15 | 0→6 | 0 / 0 | 93 | 380928 | 0→547992 |
+
+All pages are 4096 bytes. Multi-day starts measuring storage just after discovery. Other fixtures include their indicated setup state. Refresh logs include manual work and exclude rolled-back writes. Deferred jobs can issue no request. These are local observations with concurrent test processes and connection-dependent WAL sizes. No cost, capacity or availability estimate follows from them.

@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Next assignment after authorization · [3D.1 offline rehearsal](03D-offline.md).** [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. Use the [Sol handoff](03D-continuity.md) and [acceptance register](03D-acceptance.md). The 3B and 3C handoffs below are historical.
+**[3D.1 offline rehearsal](03D-review.md) has completed local verification.** [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. Use the [Sol handoff](03D-continuity.md) and [acceptance register](03D-acceptance.md). The 3B and 3C handoffs below are historical.
 
 **Owner decision · 27 December 2026.** Separate the offline rehearsal from [3D.2 live validation](03D-live.md). After independent review and Joy’s acceptance of 3D.1, local Phase 4 and then local Phase 5 may advance with their own approvals while 3D.2 is pending. Real lifecycle evidence remains mandatory for public launch. Live access, unattended operation, external hosting and publication each require separate authority.
 
@@ -29,7 +29,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 | [3C final corrections · S0–S11](03C-final-corrections.md) | Joy authorized Sol | Astra rechecks all 36 criteria, then Joy decides acceptance | Changes requested at `fc8b8e7` | P16–P19 reproduced independently despite 449 passing tests. See [continuity](03C-continuity.md). |
 | [3C reliability closure · F0–F7](03C-reliability-closure.md) | Joy authorized Sol | Astra review, then Joy decides acceptance | Changes requested at `b863336` | 549 Conda tests and 36 criteria with local evidence. [Handoff](03C-reliability-closure-review.md) |
 | 3C review corrections · P20–P23 | Joy authorized Astra | Implementer reviewed before merge | Merged at `db5b5ca` | [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) · [568 tests](03C-acceptance.md#review-corrections-p20p23) |
-| [3D.1 · Offline lifecycle](03D-offline.md) | PR #4 merged and Joy assigns 3D.1 | Independent review, then Joy accepts offline work | Planned | [Register](03D-acceptance.md) · CLI, tests and runbook only, including shared correctness fixes |
+| [3D.1 · Offline lifecycle](03D-offline.md) | PR #4 merged and Joy assigns 3D.1 | Independent review, then Joy accepts offline work | Reviewed with corrections, merge authorized | [Register](03D-acceptance.md) · CLI, tests and runbook only, including shared correctness fixes |
 | [3D.2 · Real lifecycle](03D-live.md) | 3D.1 accepted and separate live authorization | Joy accepts one prospective mainboard cycle and recorded interventions | Pending | May run alongside approved local 4 and 5. Required before launch |
 | [4 · Local hosting design and rehearsal](04-hosting.md) | 3D.1 accepted and separate approval | Approve architecture, cost and local recovery | TBD / — | Simulate external dependencies locally until authorized |
 | [5A · Local prototypes](05-website.md) | Local 4 accepted and separate approval | Approve mobile and desktop designs | TBD / — | Pending |
@@ -41,7 +41,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 
 ## Prompt for the next agent
 
-> Read [3D continuity and the Sol prompt](03D-continuity.md). If assigned 3D.1, follow [the offline plan](03D-offline.md) in order, record evidence in [the register](03D-acceptance.md) and stop for independent review. Do not start 3D.2 or Phase 4.
+> Read [3D continuity](03D-continuity.md) and the [review follow-up](03D-acceptance.md#review-follow-up-at-8244dc8). The original 3D.1 assignment is historical. Confirm offline acceptance and the specific next assignment with Joy before starting 3D.2 or local Phase 4.
 
 ## Keeping progress across sessions
 

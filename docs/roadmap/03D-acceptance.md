@@ -1,6 +1,6 @@
 # Phase 3D · Acceptance register
 
-Use with [offline execution](03D-offline.md), [continuity](03D-continuity.md) and the separate [live gate](03D-live.md). Implementation evidence is for code and tests at `7788735` unless stated otherwise. Independent and owner decisions remain pending. See the [review packet](03D-review.md) for exact commands and boundaries.
+Use with [offline execution](03D-offline.md), [continuity](03D-continuity.md) and the separate [live gate](03D-live.md). Implementation evidence is for code and tests at `7788735` unless stated otherwise. See the final review follow-up for the current disposition. See the [review packet](03D-review.md) for exact commands and boundaries.
 
 ## How to use this register
 
@@ -53,8 +53,8 @@ Use with [offline execution](03D-offline.md), [continuity](03D-continuity.md) an
 
 | Required decision | Who records it | State |
 |---|---|---|
-| Technical review of 3D.1 at a named revision | Independent reviewer | Pending |
-| Accept or revise offline work and authorize any next milestone | Joy | Pending |
+| Technical review of 3D.1 at a named revision | Independent reviewer | Changes requested on ce95ca2. Correcting agent rechecked 8244dc8. |
+| Accept or revise offline work and authorize any next milestone | Joy | Merge authorized. Separate acceptance and next milestone pending. |
 | Accept real lifecycle with identified evidence and operator interventions | Joy after [3D.2](03D-live.md) | Pending, blocks public launch |
 
 Local development in Phase 4 and then Phase 5 has separate approvals. A private or public deployment, live data access, automation activation and ML restart are separate decisions.
@@ -82,3 +82,17 @@ Additional D6 proof uses a real outcome writer subprocess exiting immediately be
 D5 variant verifies suspension, resumption, rename, delayed listing and withdrawal through actual CLI/managed HTTP. D6 now prints job counts, page size, main and WAL bytes, per-table deltas and restore duration for the multi-day case. The final settlement/lifecycle focus passed 15 tests. Full verification follows.
 
 D8 additional adversarial checks verify split prices in both orders, equal-time capture order, equivalent-offset replay and a genuinely later same-value receipt. The ordinary-day and combined rehearsals now inspect the lifecycle CLI at historical boundaries and report backup, storage and logical job metrics alongside physical request counts. The child-only import issue from instrumentation was fixed and the ordinary run returned to 53 requests.
+
+## Review follow-up at 8244dc8
+
+The independent review at ce95ca2 requested changes on 11 rows and stronger evidence on two. This section supersedes the original implementation evidence on those rows and preserves the preceding history. See [review corrections and measurements](03D-review.md#review-corrections-at-8244dc8). All 36 implementation criteria have passing local evidence. This records the correcting agent’s verification separately from independent and owner acceptance.
+
+| Rows | Final evidence and result |
+|---|---|
+| D04, D07, D11 | PASS · test_p24_calendar_supersedes_explicit_venue and test_p24_manual_amendment_updates_issue_and_benchmark_together. Successful recovery, venue parity, historical gain and replay. |
+| D13 | PASS · test_p25_baseline_preservation_is_not_activity. Earlier activity unchanged after settlement. |
+| D14, D20 | PASS · test_p26_private_source_never_printed. Neither arbitrary host nor plain marker appears on stdout or stderr. |
+| D18 | PASS · test_p27_same_checkpoint_evidence. Both opportunities match the coverage IDs, revisions, authority and reason. Missing terms are explicit. |
+| D10, D15, D19 | PASS · test_p28_bad_field_receipts_are_controlled and test_p28_unrepresentable_cutoff. Five malformed inputs return controlled JSON. |
+| D24 | PASS · test_multiday_lifecycle_restart_and_copy_only_correction now includes joint band and final subscription correction, replay, provenance and frozen bytes. |
+| D32, D35, D36 | PASS · Rerun tables, full suite, contention and review notes in the linked packet. Remaining original rows retain their evidence and were included in the full suite. |

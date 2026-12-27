@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Phase 3D.1 is submitted for Astra’s independent review. The [review packet](03D-review.md) and [register](03D-acceptance.md) record the implemented behavior and remaining limitations. Original planning decisions follow. Joy chose an offline implementation, local single-issue CLI report, deterministic tests, tested guide and review document. Keep the current UI. Offline acceptance can unlock separately approved local 4 and 5 in their existing order. [Live validation](03D-live.md) remains pending and blocks public launch.
+Astra reviewed ce95ca2 and requested corrections. Joy authorized Astra to fix, review, open a PR and merge. P24–P28 and the D24/D32 evidence revisions are complete at 8244dc8. The full Conda suite passed 612 tests. See the [recheck](03D-review.md#review-corrections-at-8244dc8). No next phase is authorized. Earlier implementation instructions below are historical. The [review packet](03D-review.md) and [register](03D-acceptance.md) record the implemented behavior and remaining limitations. Original planning decisions follow. Joy chose an offline implementation, local single-issue CLI report, deterministic tests, tested guide and review document. Keep the current UI. Offline acceptance can unlock separately approved local 4 and 5 in their existing order. [Live validation](03D-live.md) remains pending and blocks public launch.
 
 [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. Its tree matches `0595d19`. Last tested code `e600241` had 568 passing tests. The implementing agent reviewed those last fixes. Preserve [the record](03C-acceptance.md#review-corrections-p20p23). The number 568 is historical, not a result from the new milestone.
 
