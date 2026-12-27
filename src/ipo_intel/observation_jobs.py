@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 import json
+from urllib.parse import urlsplit
 
 from . import calendar, config
 from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, instant
@@ -351,6 +352,18 @@ def reconcile_expectations(db, at):
         db.execute("RELEASE reconcile_observations")
 
 
+def source_label(source):
+    if isinstance(source, str) and "://" in source:
+        try:
+            host = urlsplit(source).hostname
+        except ValueError:
+            host = None
+        if host in {"chittorgarh.com", "www.chittorgarh.com", "webnodejs.chittorgarh.com",
+                    "www.nseindia.com", "www.bseindia.com", "www.sebi.gov.in"}:
+            return host
+    return "source_" + decision_digest({"source": source})[:16] if source else None
+
+
 def activity_cutoff(at, start, end):
     if start and end and start > end:
         raise ValueError("--start must be on or before --end")
@@ -370,13 +383,11 @@ def calendar_activity(db):
         yield key, when, source, known
     for key, when, source, data in db.execute(
             "SELECT issue_id,observed_at,source,data FROM calendar_observations"):
-        if (key, instant(when), source, data) not in mirrored:
+        if source != "Stored calendar" and (key, instant(when), source, data) not in mirrored:
             yield key, when, source, None
 
 
 def activity_report(db, at, start=None, end=None):
-    from .collection_control import diagnostic_source
-
     at = activity_cutoff(at, start, end)
     events = []
     sources = (
@@ -401,12 +412,8 @@ def activity_report(db, at, start=None, end=None):
             day = event.astimezone(calendar.IST).date()
             if (start and day < start) or (end and day > end):
                 continue
-            safe = diagnostic_source(source)
-            if safe and "://" in safe:
-                from urllib.parse import urlsplit
-                safe = urlsplit(safe).hostname
             events.append(dict(issue_id=canonical_issue(db, key, at), job=job, date_ist=day.isoformat(),
-                               activity_at=stamp(event), source=safe))
+                               activity_at=stamp(event), source=source_label(source)))
     return sorted(events, key=lambda row: (row["activity_at"], row["issue_id"], row["job"], row["source"] or ""))
 
 
@@ -464,7 +471,8 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
                            completed=last <= at,
                            opportunity_id=decision_digest(dict(issue_id=key, job=job, event=stamp(event))),
                            eligible_portions=[dict(start=stamp(left), end=stamp(right), basis=trust,
-                                                   source=row["source"], revision=row["revision"])
+                                                   source=source_label(row["source"]),
+                                                   revision=decision_digest({"revision": row["revision"]}))
                                               for left, right, trust, row in parts],
                            opportunity_revision_id=revision))
     summary = {}
@@ -514,7 +522,7 @@ def coverage_report(db, at, start=None, end=None, *, date_basis="opportunity"):
 
 def daily_source_quality(db, start=None, end=None, *, at):
     """Describe retrievals that actually happened within the selected dates."""
-    from .collection_control import diagnostic_code, diagnostic_source
+    from .collection_control import diagnostic_code
 
     at = activity_cutoff(at, start, end)
 
@@ -528,7 +536,7 @@ def daily_source_quality(db, start=None, end=None, *, at):
     groups = {}
     def bucket(job, key, source):
         group = (job, canonical_issue(db, key, at), source)
-        return groups.setdefault(group, dict(job=job, issue_id=group[1], source=diagnostic_source(source),
+        return groups.setdefault(group, dict(job=job, issue_id=group[1], source=source_label(source),
                                              last_attempt=None, last_success=None, attempts=0,
                                              failures=0, last_error=None, fields_received=[]))
 
@@ -595,7 +603,7 @@ def daily_source_quality(db, start=None, end=None, *, at):
             row["result"] = "partial" if row["fields_omitted"] else "success"
         fields_at_receipt = live_subscription_fields if job == "subscriptions" else financial_fields
         fields_now = fields_at_receipt(db, original, arrival, receipt=(when, sequence))
-        row["carried_fields"] = {field: dict(info, source=diagnostic_source(info["source"]))
+        row["carried_fields"] = {field: dict(info, source=source_label(info["source"]))
                                  for field, info in fields_now.items()
                                  if field not in values}
     return dict(sources=[groups[key] for key in sorted(groups)])

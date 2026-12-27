@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from ipo_intel import cli, operations
-from ipo_intel.observation_jobs import daily_source_quality
+from ipo_intel.observation_jobs import source_label, daily_source_quality
 from ipo_intel.store import Store
 
 AT = datetime.fromisoformat("2026-04-06T10:00:00+05:30")
@@ -53,6 +53,6 @@ def test_bounded_date_does_not_admit_next_day_ingestion_or_mapping(capsys):
     options = ["--end", "2026-04-06", "--as-of", later.isoformat()]
     assert cli.main(["observation-quality", "--date-basis", "activity", *options]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert [(r["issue_id"], r["source"]) for r in report["activity"]] == [(alias, "Early")]
-    assert [(r["issue_id"], r["source"]) for r in report["quality"]["sources"]] == [(alias, "Early")]
+    assert [(r["issue_id"], r["source"]) for r in report["activity"]] == [(alias, source_label("Early"))]
+    assert [(r["issue_id"], r["source"]) for r in report["quality"]["sources"]] == [(alias, source_label("Early"))]
     assert cli.main(["observation-quality", "--start", "2026-04-07", *options]) == 1

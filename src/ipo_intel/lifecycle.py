@@ -1,27 +1,13 @@
 """Read-only, single-offer view of retained operational evidence."""
-from urllib.parse import urlsplit
-
 from . import operations as ops
 from .calendar import IST, status
 from .checkpoints import available_times, bidding_sessions, decision_digest, instant
 from .collection_evidence import records, schedule_at
-from .observation_jobs import calendar_activity, daily_source_quality, decision_for_opportunity, issue_expectations
+from .observation_jobs import calendar_activity, daily_source_quality, decision_for_opportunity, issue_expectations, source_label
 
 
 class LifecycleError(ValueError):
     """A controlled failure of the lifecycle CLI."""
-
-
-def source_label(source):
-    if isinstance(source, str) and "://" in source:
-        try:
-            host = urlsplit(source).hostname
-        except ValueError:
-            host = None
-        if host in {"chittorgarh.com", "www.chittorgarh.com", "webnodejs.chittorgarh.com",
-                    "www.nseindia.com", "www.bseindia.com", "www.sebi.gov.in"}:
-            return host
-    return "recorded_source" if source else None
 
 
 def reference(row):
@@ -127,7 +113,7 @@ def lifecycle_report(db, issue_id, at):
     schedule = schedule_at(db, key, at)
     session = bidding_sessions(schedule) if schedule else None
     captures = [(instant(raw), instant(known), source) for owner, raw, source, known in calendar_activity(db)
-                if owner in aliases and source != "Stored calendar" and instant(raw) and instant(raw) <= at
+                if owner in aliases and instant(raw) and instant(raw) <= at
                 and (known is None or (instant(known) and instant(known) <= at))]
     discovery = None
     if captures:
@@ -166,7 +152,7 @@ def lifecycle_report(db, issue_id, at):
     for row in daily_source_quality(db, at=at)["sources"]:
         if row["issue_id"] != key:
             continue
-        quality.append(dict({k: row.get(k) for k in allowed}, source=source_label(row["source"]),
+        quality.append(dict({k: row.get(k) for k in allowed}, source=row["source"],
                             fields_carried=sorted(row.get("carried_fields", {}))))
     financials = dated_fields(ops.financial_fields(db, key, at), "INR crore")
     subscriptions = dated_fields(ops.live_subscription_fields(db, key, at), "multiple")
