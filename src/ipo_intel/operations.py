@@ -518,12 +518,79 @@ def valid_settlement(db, candidate):
                for field, value in (("final_issue_price", issue), (venue.lower() + "_open", opening)))
 
 
+def outcome_fields(db, key, cutoff, prior):
+    """Combine independently dated exchange fields, including pre-upgrade settlements."""
+    rows = []
+    for entry in prior:
+        try:
+            raw = json.loads(entry[6] or "{}")
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(raw, dict):
+            continue
+        if "field_receipts" in raw:
+            # Retain fields inherited from a pre-upgrade settlement across later updates.
+            for field, fact in raw["field_receipts"].items():
+                if field in ("final_issue_price", "nse_open", "bse_open", "exchanges"):
+                    rows.append((parse_time(fact["observed_at"]), 0, entry[2], fact["source"],
+                                 entry[1], None, {field: fact["value"]}))
+            continue
+        if entry[3] not in ("NSE", "BSE"):
+            continue
+        when = parse_time(raw.get("observed_at")) or parse_time(entry[0])
+        rows.append((when, 0, entry[2], entry[7], entry[1], raw.get("exchanges"),
+                     {"final_issue_price": entry[4], entry[3].lower() + "_open": entry[5]}))
+    for alias in issue_aliases(db, key, cutoff):
+        for seq, known, payload in db.execute("""SELECT id,ingested_at,payload FROM collection_evidence
+                WHERE issue_id=? AND kind='outcome_receipt'""", (alias,)):
+            if (ingested := parse_time(known)) and ingested <= cutoff:
+                receipt = json.loads(payload)
+                rows.append((parse_time(receipt["observed_at"]), 1, seq, receipt["source"],
+                             receipt["listing_date"], receipt["exchanges"], receipt["prices"]))
+    facts = {}
+    for when, _, _, source, day, exchanges, prices in sorted(
+        (row for row in rows if row[0]), key=lambda row: row[:3]
+    ):
+        if when > cutoff:
+            continue
+        if facts and facts["listing_date"]["value"] != day:
+            facts = {field: fact for field, fact in facts.items() if field == "exchanges"}
+        for field, value in present_fields(dict(prices, listing_date=day, exchanges=exchanges)).items():
+            if field in {"nse_open", "bse_open"} and when.astimezone(IST).date().isoformat() < day:
+                continue
+            facts[field] = dict(value=value, observed_at=stamp(when), source=source)
+    return facts
+
+
+def settlement_state(db, key, at, *, prior=None):
+    """Resolve available manual outcome facts and the dated benchmark context."""
+    if prior is None:
+        prior = settlement_candidates(db, key, at)
+    facts = outcome_fields(db, key, at, prior)
+    venue = facts.get("exchanges", {})
+    for alias in issue_aliases(db, key, at):
+        for when, supplied in calendar_history(db, alias, at, include_authority=True):
+            source_venue = present_fields(supplied).get("exchanges")
+            if source_venue is None or (venue and when <= parse_time(venue["observed_at"])):
+                continue
+            venue = dict(value=source_venue, source="Calendar", observed_at=stamp(when))
+    return facts, benchmark(venue.get("value"))
+
+
 def settlement_at(db, key, at):
     candidates = settlement_candidates(db, key, at)
     if not candidates:
         return None, "outcome_pending"
     latest = max(candidates, key=lambda row: (parse_time(row[0]), row[2]))
-    return (latest, "verified") if valid_settlement(db, latest) else (None, "invalid_latest_outcome")
+    if not valid_settlement(db, latest):
+        return None, "invalid_latest_outcome"
+    facts, venue = settlement_state(db, key, at, prior=candidates)
+    if (facts.get("listing_date", {}).get("value") != latest[1]
+            or venue != latest[3]
+            or facts.get("final_issue_price", {}).get("value") != latest[4]
+            or facts.get(venue.lower() + "_open", {}).get("value") != latest[5]):
+        return None, "outcome_pending"
+    return latest, "verified"
 
 
 def _stored_issues(db):
@@ -744,6 +811,9 @@ def tracked_issues(db, at=None):
     settled_keys = {canonical_issue(db, key, cutoff) for key, verified in db.execute(
         "SELECT issue_id,verified_at FROM listing_outcomes"
     ) if (when := parse_time(verified)) and when <= cutoff}
+    receipt_keys = {canonical_issue(db, key, cutoff) for key, ingested in db.execute(
+        "SELECT issue_id,ingested_at FROM collection_evidence WHERE kind='outcome_receipt'"
+    ) if (when := parse_time(ingested)) and when <= cutoff}
     tracked = {}
     for canonical, entries in grouped.items():
         when, payload = merged_calendar_history(entries)[-1]
@@ -756,6 +826,14 @@ def tracked_issues(db, at=None):
             outcome, _ = settlement_at(db, canonical, cutoff)
             if outcome:
                 item.update(source_status="listed", listing_date=outcome[1])
+        if canonical in receipt_keys and canonical not in settled_keys:
+            facts, _ = settlement_state(db, canonical, cutoff, prior=[])
+            if facts.get("listing_date"):
+                item.update(listing_date=facts["listing_date"]["value"])
+        elif canonical in receipt_keys and not outcome:
+            facts, _ = settlement_state(db, canonical, cutoff)
+            if facts.get("listing_date"):
+                item.update(source_status="listed", listing_date=facts["listing_date"]["value"])
         item.setdefault("calendar_authority", "dated_legacy")
         tracked[canonical] = item
     return list(tracked.values())

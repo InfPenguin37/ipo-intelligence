@@ -64,3 +64,5 @@ Local development in Phase 4 and then Phase 5 has separate approvals. A private 
 Append entries here or reference stable headings in the review packet. Keep the initial failure, fix commit and observed recovery linked together. Record exactly which rows each entry covers.
 
 D01 evidence is planning commit ca46e84 on the PR #4 merge. D03 evidence is five red cases in the two new D1 files against ca46e84. See continuity.
+
+D0 baseline at ca46e84 passed 568 tests in 44.57s and the strict 3B guard, using a temporary IPO_HOME and copied tracked seed. D2 focused command `python -m pytest -q --tb=short tests/test_3d_settlement.py tests/test_tracking.py tests/test_owner_collection.py` passed 212 tests. S1 and S2 return pending across settlement, coverage and planning and recover when the missing benchmark arrives. S3 preserves the issue price and withholds a premature opening. Expanded cross-cutoff and rollback evidence is tracked separately. Next D3.
