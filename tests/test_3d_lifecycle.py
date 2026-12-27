@@ -260,3 +260,31 @@ def test_lifecycle_short_and_long_schedules(rehearsal, tmp_path, session_count):
     assert result["milestones"] == []
     assert len(result["schedule"]["sessions"]) == session_count
     assert all(when == at(6, 7, 5) for when, _, _ in calls)
+
+
+def test_operator_guide_examples_match_cli(rehearsal, tmp_path):
+    import re
+    from pathlib import Path
+
+    guide = (Path(__file__).resolve().parents[1] / "docs/roadmap/03D-operations.md").read_text()
+    examples = [json.loads(body) for body in re.findall(r"```json\n(.*?)\n```", guide, re.S)]
+    output, schedule, opening = examples
+    confirmation, prices = re.findall(r"```csv\n(.*?)\n```", guide, re.S)
+    run, _, _, _, _ = rehearsal
+    run(at(6, 7, 5), "observe")
+    evidence = tmp_path / "reviewed.json"
+    for when, bundle, count in [(at(6, 7, 10), schedule, 2), (at(6, 10, 10), opening, 1)]:
+        evidence.write_text(json.dumps(bundle))
+        assert run(when, "import-observation-evidence", str(evidence))["inserted"] == count
+    close = tmp_path / "confirmed.csv"
+    close.write_text(confirmation + "\n")
+    assert run(at(6, 17, 30), "refresh-subscriptions", "--confirm", str(close))["confirmed"] == 1
+    outcome = tmp_path / "prices.csv"
+    outcome.write_text(prices + "\n")
+    assert run(at(10, 10), "refresh-outcomes", str(outcome))[KEY]["listing_open_gain_rupees"] == 22
+    report = run(at(10, 10), "observation-lifecycle", "--issue", KEY, "--as-of", at(10, 10).isoformat())
+    assert report["schema_version"] == output["schema_version"] and report["as_of"] == output["as_of"]
+    assert {k: report["outcome"][k] for k in output["outcome"]} == output["outcome"]
+    snapshot = tmp_path / "export.json"
+    run(at(10, 10), "export-observation-evidence", str(snapshot))
+    assert snapshot.exists()

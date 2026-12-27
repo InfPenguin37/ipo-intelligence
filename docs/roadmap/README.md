@@ -93,3 +93,5 @@ Use these defaults to plan reversible work. Record any changes here and in the a
 - A milestone can be reviewed with documented limitations. Record the owner's decision as accepted, revise, or deferred, with a date and any prerequisites for resuming.
 
 The [operating guide](../FORECAST_HISTORY.md), [ML evidence](../ML_TECHNIQUES.md), [experiment outline](../ML_PLAN.md) and [deployment notes](../DEPLOYMENT.md) describe the starting system. Resolve discrepancies against current code and test evidence.
+
+The [3D operator guide](03D-operations.md) describes the local lifecycle command and offline rehearsal.

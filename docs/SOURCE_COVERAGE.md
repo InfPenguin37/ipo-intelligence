@@ -20,3 +20,5 @@ The operational report shows actual attempts, successes, errors and supplied fie
 The app shows actual field receipt time and source when a value was carried forward. It lists sourced financial periods. Unknown periods remain unknown. Source positions can be different through changes to names and URLs. Distinct same-name offers keep distinct IDs. A selected issuer's detail URL must still meet the approved network format.
 
 Before upgrading a working database, keep an independent SQLite backup including committed WAL content through SQLite's backup facility. Rehearse on the copy first. For rollback, stop writers, retain the newer database for reconciliation and open a separate pre-upgrade backup with the matching prior version. Never drop the evidence tables to roll back.
+
+The [3D operator guide](roadmap/03D-operations.md) describes the offline lifecycle rehearsal and its source limits.

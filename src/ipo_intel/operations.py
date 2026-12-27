@@ -576,6 +576,12 @@ def settlement_state(db, key, at, *, prior=None):
             if source_venue is None or (venue and when <= parse_time(venue["observed_at"])):
                 continue
             venue = dict(value=source_venue, source="Calendar", observed_at=stamp(when))
+    if not venue and prior:
+        # Some pre-upgrade outcomes have an undated issuer row. Preserve
+        # that legacy path only when no dated venue supersedes it.
+        latest = max(prior, key=lambda row: (parse_time(row[0]), row[2]))
+        if valid_settlement(db, latest):
+            return facts, latest[3]
     return facts, benchmark(venue.get("value"))
 
 
