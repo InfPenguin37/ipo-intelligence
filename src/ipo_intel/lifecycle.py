@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 from . import operations as ops
 from .calendar import IST, status
-from .checkpoints import available_times, bidding_sessions, instant
+from .checkpoints import available_times, bidding_sessions, decision_digest, instant
 from .collection_evidence import records, schedule_at
 from .observation_jobs import calendar_activity, daily_source_quality, decision_for_opportunity, issue_expectations
 
@@ -51,7 +51,9 @@ def milestone_rows(db, key, at, schedule):
         role = row.get("milestone") or ("final" if row.get("checkpoint") == "final_subscription" else "daily_close")
         ident = (event, row["source"], row["revision"], row["observed_at"], row["published_at"])
         entry = grouped.setdefault(ident, dict(event_at=ops.stamp(event), roles=set(),
-            revision_ref=f"subscription_revision_{len(grouped) + 1}", values={}, **reference(row)))
+            revision_ref=decision_digest(dict(issue=key, event=ops.stamp(event),
+                source=row["source"], revision=row["revision"], observed=row["observed_at"])),
+            values={}, **reference(row)))
         entry["roles"].add(role)
         if role == "final":
             entry["roles"].add("daily_close")
@@ -59,9 +61,16 @@ def milestone_rows(db, key, at, schedule):
             entry["values"].update({field: row["values"][field] for field in ops.SUB_COLS if field in row["values"]})
         else:
             entry["values"][row["feature"]] = row["value"]
+    def applicable(event, roles):
+        if not sessions:
+            return False
+        opening, closes = sessions
+        return ((event == opening and "opening" in roles)
+                or (event in closes and "daily_close" in roles and roles != {"daily_close", "final"})
+                or (event == closes[-1] and "final" in roles))
+
     return [dict(entry, roles=sorted(entry["roles"]), unit="multiple",
-                 applicable=bool(sessions and (event == sessions[0] if entry["roles"] == {"opening"}
-                                              else event in sessions[1])))
+                 applicable=applicable(event, entry["roles"]))
             for (event, *_), entry in sorted(grouped.items())]
 
 
@@ -125,7 +134,8 @@ def lifecycle_report(db, issue_id, at):
     schedule_view = None
     if session:
         opens = schedule.get("session_opens") or [ops.stamp(session[0])] + [None] * (len(session[1]) - 1)
-        schedule_view = dict(**reference(schedule), revision_ref="selected_schedule",
+        schedule_view = dict(**reference(schedule), revision_ref=decision_digest(dict(issue=key, source=schedule["source"],
+                                 revision=schedule["revision"], observed=schedule["observed_at"])),
                              bid_open=ops.stamp(session[0]), sessions=[
             dict(opens_at=ops.stamp(instant(opens[i])) if opens[i] else None, closes_at=ops.stamp(close))
             for i, close in enumerate(session[1])])

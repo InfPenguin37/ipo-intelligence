@@ -37,3 +37,22 @@ def test_activity_requires_ingestion_and_preserves_receipt_time(kind, capsys):
         assert len(matching) == count
         if matching:
             assert matching[0]["activity_at"] == operations.stamp(AT)
+
+
+def test_bounded_date_does_not_admit_next_day_ingestion_or_mapping(capsys):
+    later = AT + timedelta(days=1)
+    alias = "chittorgarh:51"
+    with Store().con as db:
+        for key in (KEY, alias):
+            db.execute("INSERT INTO ipos VALUES (?,?,?,1)", (key, '{"name":"Example"}', operations.stamp(AT)))
+        operations.save_subscription(db, {"issue_id": alias}, {"sub_retail": 0}, AT, "Early")
+        operations.save_subscription(db, {"issue_id": alias}, {"sub_qib": 3},
+                                     AT + timedelta(minutes=1), "Late", ingested=later)
+        db.execute("INSERT INTO identity_resolutions VALUES (?,?,?,?,?)",
+                   (alias, KEY, operations.stamp(later), "Notice", "Same issuer"))
+    options = ["--end", "2026-04-06", "--as-of", later.isoformat()]
+    assert cli.main(["observation-quality", "--date-basis", "activity", *options]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert [(r["issue_id"], r["source"]) for r in report["activity"]] == [(alias, "Early")]
+    assert [(r["issue_id"], r["source"]) for r in report["quality"]["sources"]] == [(alias, "Early")]
+    assert cli.main(["observation-quality", "--start", "2026-04-07", *options]) == 1

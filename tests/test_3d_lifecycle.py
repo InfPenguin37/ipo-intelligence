@@ -203,3 +203,60 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
                    requests=dict(Counter(f"{host}/{ 'robots' if path == '/robots.txt' else 'data'}"
                                          for _, host, path in calls)), pages=[pages_before, pages_after],
                    backup_bytes=path.stat().st_size, restore_and_check_s=round(restored, 3)))
+
+
+def test_partial_calendar_and_malformed_detail_allow_independent_work(rehearsal, monkeypatch):
+    run, _, calls, _, issues = rehearsal
+    run(at(6, 7, 5), "observe")
+    original_get = requests.Session.get
+
+    def damaged(self, url, **kwargs):
+        if url == config.URLS["ipo_schedule"].format(year=2026, financial_year="2026-27"):
+            calls.append((at(8, 10), urlsplit(url).hostname, urlsplit(url).path))
+            return Response(json.dumps(dict(reportTableData=issues[:1], totalRecords=2)))
+        if url.endswith("/ipo/offer/50/"):
+            calls.append((at(8, 10), urlsplit(url).hostname, urlsplit(url).path))
+            result = requests.Response()
+            result._content = b"unreadable"
+            result._content_consumed = True
+            result.encoding = "fixture-invalid"
+            result.status_code = 200
+            return result
+        return original_get(self, url, **kwargs)
+
+    with monkeypatch.context() as branch:
+        branch.setattr(requests.Session, "get", damaged)
+        report = run(at(8, 10), "observe", code=2)
+    jobs = report["summary"]["jobs"]
+    assert [(job["job"], job["result"]) for job in jobs] == [
+        ("calendar", "partial"), ("subscriptions", "terminal"), ("subscriptions", "partial")]
+    assert run(at(8, 10), "observation-lifecycle", "--issue",
+               "chittorgarh:51")["subscriptions"]["fields"]["sub_retail"]["value"] == 0
+    after = run(at(8, 10, 30), "observe")
+    assert after["results"]["subscriptions"][KEY] == "ok"
+    with Store().con as db:
+        assert not db.execute("SELECT 1 FROM collection_jobs WHERE state='running'").fetchone()
+        assert db.execute("SELECT active FROM ipos WHERE id=?", ("chittorgarh:51",)).fetchone() == (1,)
+
+
+@pytest.mark.parametrize("session_count", [1, 2, 4])
+def test_lifecycle_short_and_long_schedules(rehearsal, tmp_path, session_count):
+    run, _, calls, _, issues = rehearsal
+    days = [6, 7, 8, 9][:session_count]
+    issues[0]["Closing Date"] = f"{days[-1]} Apr 2026"
+    run(at(6, 7, 5), "observe")
+    when = at(6, 7, 10).isoformat()
+    schedule = dict(issue_id=KEY, source="Synthetic notice", revision="schedule", published_at=when,
+                    observed_at=when, bid_open=at(6, 10).isoformat(), listing_date="2026-04-10",
+                    session_opens=[at(day, 10).isoformat() for day in days],
+                    session_closes=[at(day, 17).isoformat() for day in days])
+    path = tmp_path / "short.json"
+    path.write_text(json.dumps(dict(schema_version=1, schedules=[schedule])))
+    run(at(6, 7, 10), "import-observation-evidence", str(path))
+    result = run(at(10, 9), "observation-lifecycle", "--issue", KEY)
+    expected = ["pre_open"] + ["day_1_close", "day_2_close"][:session_count - 1] + ["final_subscription"]
+    assert [cp["checkpoint"] for cp in result["checkpoints"]] == expected
+    assert all(cp["reason"] == "missing_timely_evidence" for cp in result["checkpoints"])
+    assert result["milestones"] == []
+    assert len(result["schedule"]["sessions"]) == session_count
+    assert all(when == at(6, 7, 5) for when, _, _ in calls)

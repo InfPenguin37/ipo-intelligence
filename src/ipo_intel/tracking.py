@@ -16,7 +16,7 @@ from .collection_evidence import (artifact_inventory, supports_decision, accept_
 from .ml import load_models, predict_one
 from .ml.features import SUB_COLS
 from .operations import present_fields, canonical_issue, issue_aliases, log, preserve_calendar_baseline, review_job, settlement_state, settlement_at, settlement_candidates, stamp, supplied_number, tracked_issue, tracked_issues
-from .outcomes import benchmark, price
+from .outcomes import price
 
 def migrate_ledger(db, path, origin="legacy"):
     """Preserve original CSV evidence. Imports cannot become official forecasts."""
@@ -83,8 +83,10 @@ def record_outcome(db, row, instant, correct=False):
         opening = facts[field]["value"]
         gain = opening - issue
         pct = gain / issue * 100 if issue else None
+        stored_facts = {name: {k: fact[k] for k in ("value", "observed_at", "source")}
+                        for name, fact in facts.items()}
         evidence = json.dumps({**{name: fact["value"] for name, fact in facts.items()},
-                               "field_receipts": facts}, sort_keys=True)
+                               "field_receipts": stored_facts}, sort_keys=True)
         if latest and latest[6] == evidence:
             return "Unchanged"
         source = facts[field]["source"]

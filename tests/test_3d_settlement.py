@@ -62,3 +62,51 @@ def test_premature_open_preserved_but_cannot_settle():
         result = tracking.record_outcome(db, receipt(nse_open=118, observed_at=midnight.isoformat()),
                                          FIRST + timedelta(minutes=1))
         assert result["listing_open_gain_rupees"] == 18
+
+
+def test_failed_amendment_write_keeps_prior_verified_and_original_bytes():
+    import sqlite3
+
+    seed("NSE")
+    with Store().con as db:
+        tracking.record_outcome(db, receipt(final_issue_price=100, nse_open=120), FIRST)
+        previous = db.execute("SELECT * FROM listing_outcomes").fetchall()
+        db.execute("""CREATE TEMP TRIGGER reject_outcome BEFORE INSERT ON listing_outcomes
+                     BEGIN SELECT RAISE(ABORT,'fixture abort'); END""")
+        with pytest.raises(sqlite3.IntegrityError, match="fixture abort"):
+            tracking.record_outcome(db, receipt(nse_open=121), CHANGE)
+        assert db.execute("SELECT * FROM listing_outcomes").fetchall() == previous
+        assert db.execute("SELECT count(*) FROM collection_evidence WHERE kind='outcome_receipt'").fetchone() == (1,)
+        assert operations.settlement_at(db, KEY, CHANGE)[0][5] == 120
+
+
+def test_return_to_prior_actual_date_requires_new_opening():
+    seed()
+    with Store().con as db:
+        tracking.record_outcome(db, receipt(final_issue_price=100, bse_open=120), FIRST)
+        tracking.record_outcome(db, receipt(listing_date="2026-04-13", final_issue_price=98), CHANGE)
+        revert = CHANGE + timedelta(minutes=1)
+        tracking.record_outcome(db, receipt(final_issue_price=100), revert)
+        assert operations.settlement_at(db, KEY, revert) == (None, "outcome_pending")
+        assert operations.settlement_at(db, KEY, FIRST)[0][5] == 120
+        result = tracking.record_outcome(db, receipt(bse_open=100), revert + timedelta(minutes=1))
+        assert result["listing_open_gain_pct"] == result["listing_open_gain_rupees"] == 0
+
+
+def test_later_calendar_venue_amendment_disqualifies_old_bse(monkeypatch):
+    seed()
+    monkeypatch.setenv("IPO_ENABLE_SCRAPERS", "1")
+
+    class Source:
+        def fetch_active_ipo_schedule(self):
+            return [dict(name="Synthetic", source_id="50", exchanges="BSE,NSE", listing_date=DAY)]
+
+    with Store().con as db:
+        tracking.record_outcome(db, receipt(final_issue_price=100, bse_open=120), FIRST)
+        operations.refresh_calendar(db, force=True, fetcher=Source(), instant=CHANGE)
+        assert operations.settlement_at(db, KEY, CHANGE) == (None, "outcome_pending")
+        assert operations.settlement_at(db, KEY, FIRST)[0][5] == 120
+        later = CHANGE + timedelta(minutes=1)
+        result = tracking.record_outcome(db, receipt(nse_open=90), later)
+        assert result["listing_open_gain_rupees"] == -10
+        assert operations.settlement_at(db, KEY, later)[0][3:6] == ("NSE", 100, 90)

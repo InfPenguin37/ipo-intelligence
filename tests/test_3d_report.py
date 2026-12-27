@@ -74,3 +74,29 @@ def test_report_errors_are_structured(state, options, code, capsys):
     assert json.loads(capsys.readouterr().out) == {"schema_version": 1, "error": {"code": code}}
     if state == "missing":
         assert not config.DB_PATH.parent.exists()
+
+
+def test_snapshot_remains_consistent_during_wal_correction(monkeypatch, capsys):
+    from ipo_intel import lifecycle
+    from datetime import timedelta
+
+    seed("NSE")
+    later = FIRST + timedelta(minutes=1)
+    with Store().con as writer:
+        assert writer.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        tracking.record_outcome(writer, receipt(final_issue_price=98, nse_open=120), FIRST)
+        real_report = lifecycle.lifecycle_report
+
+        def correct_before_composing(snapshot, issue_id, cutoff):
+            tracking.record_outcome(writer, receipt(nse_open=124), later)
+            return real_report(snapshot, issue_id, cutoff)
+
+        args = report_args() + ["--as-of", later.isoformat()]
+        with monkeypatch.context() as patch:
+            patch.setattr(lifecycle, "lifecycle_report", correct_before_composing)
+            assert cli.main(args) == 0
+        first = json.loads(capsys.readouterr().out)["outcome"]
+        assert first["listing_open_price"] == 120 and first["listing_open_gain_rupees"] == 22
+        assert cli.main(args) == 0
+        second = json.loads(capsys.readouterr().out)["outcome"]
+        assert second["listing_open_price"] == 124 and second["listing_open_gain_rupees"] == 26

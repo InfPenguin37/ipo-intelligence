@@ -533,22 +533,22 @@ def outcome_fields(db, key, cutoff, prior):
             for field, fact in raw["field_receipts"].items():
                 if field in ("final_issue_price", "nse_open", "bse_open", "exchanges"):
                     rows.append((parse_time(fact["observed_at"]), 0, entry[2], fact["source"],
-                                 entry[1], None, {field: fact["value"]}))
+                                 entry[1], None, {field: fact["value"]}, fact.get("ingested_at")))
             continue
         if entry[3] not in ("NSE", "BSE"):
             continue
         when = parse_time(raw.get("observed_at")) or parse_time(entry[0])
         rows.append((when, 0, entry[2], entry[7], entry[1], raw.get("exchanges"),
-                     {"final_issue_price": entry[4], entry[3].lower() + "_open": entry[5]}))
+                     {"final_issue_price": entry[4], entry[3].lower() + "_open": entry[5]}, None))
     for alias in issue_aliases(db, key, cutoff):
         for seq, known, payload in db.execute("""SELECT id,ingested_at,payload FROM collection_evidence
                 WHERE issue_id=? AND kind='outcome_receipt'""", (alias,)):
             if (ingested := parse_time(known)) and ingested <= cutoff:
                 receipt = json.loads(payload)
                 rows.append((parse_time(receipt["observed_at"]), 1, seq, receipt["source"],
-                             receipt["listing_date"], receipt["exchanges"], receipt["prices"]))
+                             receipt["listing_date"], receipt["exchanges"], receipt["prices"], stamp(ingested)))
     facts = {}
-    for when, _, _, source, day, exchanges, prices in sorted(
+    for when, _, _, source, day, exchanges, prices, ingested in sorted(
         (row for row in rows if row[0]), key=lambda row: row[:3]
     ):
         if when > cutoff:
@@ -559,6 +559,8 @@ def outcome_fields(db, key, cutoff, prior):
             if field in {"nse_open", "bse_open"} and when.astimezone(IST).date().isoformat() < day:
                 continue
             facts[field] = dict(value=value, observed_at=stamp(when), source=source)
+            if ingested:
+                facts[field]["ingested_at"] = ingested
     return facts
 
 
