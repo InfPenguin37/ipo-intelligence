@@ -72,8 +72,7 @@ def milestone_rows(db, key, at, schedule):
     return result
 
 
-def outcome_report(db, key, at, item):
-    facts, venue = ops.settlement_state(db, key, at)
+def outcome_report(db, key, at, item, facts, venue):
     outcome, state = ops.settlement_at(db, key, at)
     day = facts.get("listing_date", {}).get("value") or item.get("listing_date")
     price = facts.get("final_issue_price", {}).get("value")
@@ -166,7 +165,8 @@ def lifecycle_report(db, issue_id, at):
                             fields_carried=sorted(row.get("carried_fields", {}))))
     financials = dated_fields(ops.financial_fields(db, key, at), "INR crore")
     subscriptions = dated_fields(ops.live_subscription_fields(db, key, at), "multiple")
-    outcome = outcome_report(db, key, at, item)
+    facts, venue = ops.settlement_state(db, key, at)
+    outcome = outcome_report(db, key, at, item, facts, venue)
     limitations.update(outcome["missing"])
     if not schedule_view:
         limitations.add("missing_schedule")
@@ -174,7 +174,8 @@ def lifecycle_report(db, issue_id, at):
         limitations.add("unproven_discovery_ingestion")
     limitations.update(cp["reason"] for cp in checkpoints if cp["reason"] != "pending")
     return dict(schema_version=1, as_of=ops.stamp(at),
-                issue=dict({k: item.get(k) for k in ("name", "visible", "opening_date", "closing_date", "exchanges")},
+                issue=dict({k: item.get(k) for k in ("name", "visible", "opening_date", "closing_date")},
+                           exchanges=facts.get("exchanges", {}).get("value", item.get("exchanges")),
                            issue_id=key, requested_id=issue_id, status=status(item, at),
                            listing_date=outcome["listing_date"]),
                 discovery=discovery, schedule=schedule_view,

@@ -100,3 +100,14 @@ def test_p28_bad_field_receipts_are_controlled(fields, capsys):
 def test_p28_unrepresentable_cutoff(capsys):
     assert cli.main(["observation-lifecycle", "--issue", KEY, "--as-of", "0001-01-01T00:00:00+05:30"]) == 1
     assert json.loads(capsys.readouterr().out)["error"]["code"] == "invalid_as_of"
+
+
+def test_p24_manual_amendment_updates_issue_and_benchmark_together():
+    seed()
+    with Store().con as db:
+        tracking.record_outcome(db, receipt(final_issue_price=100, bse_open=120), FIRST)
+        tracking.record_outcome(db, receipt(exchanges="NSE,BSE"), CHANGE)
+        report = lifecycle_report(db, KEY, CHANGE)
+        assert report["issue"]["exchanges"] == "NSE,BSE"
+        assert report["outcome"]["reason"] == "missing_nse_open"
+        assert lifecycle_report(db, KEY, FIRST)["issue"]["exchanges"] == "BSE"
