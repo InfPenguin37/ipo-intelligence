@@ -104,20 +104,12 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
         return run(when, "refresh-outcomes", str(outcome_path))[KEY]
 
     assert run(discovered, "observe")["summary"]["exit_code"] == 0
-    def storage(db):
-        wal = config.DB_PATH.with_name("ipo.db-wal")
-        return dict(pages=db.execute("PRAGMA page_count").fetchone()[0],
-                    page_size=db.execute("PRAGMA page_size").fetchone()[0],
-                    main_bytes=config.DB_PATH.stat().st_size,
-                    wal_bytes=wal.stat().st_size if wal.exists() else 0,
-                    rows={table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-                          for table in ("ipos", "detail_receipts", "live_subscriptions",
-                                        "checkpoint_decision_revisions", "listing_outcomes")})
+    from rehearsal_metrics import storage_metrics
 
     keeper = Store().con
     try:
         assert keeper.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
-        before = storage(keeper)
+        before = storage_metrics(keeper, config.DB_PATH)
     finally:
         keeper.close()
     schedules = [dict(meta(key, "schedule", imported), listing_date="2026-04-10",
@@ -177,8 +169,25 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
         assert len(decisions) == 4
         assert all(json.loads(row[-1])["features"]["price_band_high"]["value"] == 100 for row in decisions)
     amended = at(9, 17, 45)
-    import_json(amended, observations=[dict(meta(KEY, "updated", amended), feature="price_band_high",
-                                           basis="published_upper_band", value=103)])
+    updates = [
+        dict(meta(KEY, "updated", amended), feature="price_band_high", basis="published_upper_band", value=103),
+        dict(meta(KEY, "revised-final", amended), feature="sub_retail", basis="confirmed_subscription",
+             checkpoint="final_subscription", session_close=at(9, 17).isoformat(), value=7),
+    ]
+    assert import_json(amended, observations=updates)["inserted"] == 2
+    assert import_json(amended, observations=updates)["inserted"] == 0
+    current = inspect(amended)
+    finals = [r for r in current["milestones"] if "final" in r["roles"]]
+    assert [r["values"]["sub_retail"] for r in finals] == [0, 7]
+    assert finals[-1]["observed_at"] == operations.stamp(amended)
+    assert current["subscriptions"]["fields"]["sub_retail"]["value"] == 7
+    from ipo_intel.collection_evidence import selected_at
+    with Store().con as db:
+        terms = selected_at(db, KEY, "final_subscription", amended, at(9, 17))
+        assert terms["price_band_high"]["value"] == 103
+        assert terms["price_band_high"]["revision"] == "updated"
+        assert terms["sub_retail"]["value"] == 7
+        assert frozen(db) == decisions
     assert settlement(at(10, 9), final=98) == "Pending NSE opening price"
     assert settlement(at(10, 9, 30), bse=122) == "Pending NSE opening price"
     assert inspect(at(10, 9, 30))["outcome"]["listing_open_gain_rupees"] is None
@@ -206,7 +215,7 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
         assert db.execute("SELECT count(*) FROM predictions").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM subscription_snapshots").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM listing_outcomes").fetchone() == (2,)
-        after = storage(db)
+        after = storage_metrics(db, config.DB_PATH)
         assert tracking.record_outcome(backup, dict(issue_id=KEY, listing_date="2026-04-10",
             outcome_source="Synthetic exchange", nse_open=123), at(10, 12))["listing_open_gain_rupees"] == 25
         assert operations.settlement_at(db, KEY, at(10, 12))[0][5] == 121

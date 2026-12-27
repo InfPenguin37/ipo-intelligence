@@ -11,7 +11,7 @@ def storage_metrics(db, path):
                 page_size=db.execute("PRAGMA page_size").fetchone()[0], main_bytes=path.stat().st_size,
                 wal_bytes=wal.stat().st_size if wal.exists() else 0,
                 rows={table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in
-                      ("ipos", "detail_receipts", "live_subscriptions", "checkpoint_decision_revisions",
+                      ("ipos", "refresh_log", "detail_receipts", "live_subscriptions", "checkpoint_decision_revisions",
                        "listing_outcomes")})
 
 

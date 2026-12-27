@@ -343,6 +343,7 @@ def test_calendar_malformed_date_shape_is_structural(db, monkeypatch):
 
 def test_combined_clock_skew_decoding_isolation_and_historical_quality(db, monkeypatch, capsys):
     from collections import Counter
+    from urllib.parse import urlsplit
     from rehearsal_metrics import backup_metrics, report_metrics, storage_metrics
 
     now = AT + timedelta(minutes=1)
@@ -432,7 +433,8 @@ with patch.object(requests.Session,'get',side_effect=AssertionError('contender d
     assert len(calls) == 12
     print(dict(before=measured_before, after=storage_metrics(db, config.DB_PATH),
                recovery=backup_metrics(db, config.DB_PATH),
-               requests=dict(Counter("robots" if url.endswith("/robots.txt") else "details" for url in calls)),
+               requests=dict(Counter((urlsplit(url).hostname, "robots" if url.endswith("/robots.txt") else "details")
+                                     for url in calls)),
                **report_metrics([mixed, idle, recovered])))
     print(f"Combined rehearsal: 29 simulated minutes, 3 CLI invocations plus 1 contender, "
           f"{len(calls)} HTTP calls, exit codes 2/0/0, storage (pages, DB bytes, WAL bytes) "
