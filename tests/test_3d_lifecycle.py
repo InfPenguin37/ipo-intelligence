@@ -61,8 +61,9 @@ def rehearsal(monkeypatch, capsys, tmp_path):
         actual = cli.main(list(args))
         output = capsys.readouterr()
         assert actual == code, (args, actual, output)
-        invocations.append((args[0], actual))
-        return json.loads(output.out) if output.out else None
+        decoded = json.loads(output.out) if output.out else None
+        invocations.append((args[0], actual, (decoded or {}).get("summary", {}).get("jobs", [])))
+        return decoded
 
     return run, root, calls, invocations, issues
 
@@ -103,9 +104,22 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
         return run(when, "refresh-outcomes", str(outcome_path))[KEY]
 
     assert run(discovered, "observe")["summary"]["exit_code"] == 0
-    with Store().con as db:
-        assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
-        pages_before = db.execute("PRAGMA page_count").fetchone()[0]
+    def storage(db):
+        wal = config.DB_PATH.with_name("ipo.db-wal")
+        return dict(pages=db.execute("PRAGMA page_count").fetchone()[0],
+                    page_size=db.execute("PRAGMA page_size").fetchone()[0],
+                    main_bytes=config.DB_PATH.stat().st_size,
+                    wal_bytes=wal.stat().st_size if wal.exists() else 0,
+                    rows={table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                          for table in ("ipos", "detail_receipts", "live_subscriptions",
+                                        "checkpoint_decision_revisions", "listing_outcomes")})
+
+    keeper = Store().con
+    try:
+        assert keeper.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        before = storage(keeper)
+    finally:
+        keeper.close()
     schedules = [dict(meta(key, "schedule", imported), listing_date="2026-04-10",
                       bid_open=at(6, 10).isoformat(), session_opens=[at(d, 10).isoformat() for d in days],
                       session_closes=[at(d, 17).isoformat() for d in days]) for key in expected_keys]
@@ -192,16 +206,17 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
         assert db.execute("SELECT count(*) FROM predictions").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM subscription_snapshots").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM listing_outcomes").fetchone() == (2,)
-        pages_after = db.execute("PRAGMA page_count").fetchone()[0]
+        after = storage(db)
         assert tracking.record_outcome(backup, dict(issue_id=KEY, listing_date="2026-04-10",
             outcome_source="Synthetic exchange", nse_open=123), at(10, 12))["listing_open_gain_rupees"] == 25
         assert operations.settlement_at(db, KEY, at(10, 12))[0][5] == 121
         restored = monotonic() - restore_start
     with capsys.disabled():
         print(dict(simulated=str(at(10, 12)-discovered), elapsed_s=round(monotonic()-start, 3),
-                   invocations=dict(Counter(f"{cmd}/{code}" for cmd, code in invocations)),
+                   invocations=dict(Counter(f"{cmd}/{code}" for cmd, code, _ in invocations)),
+                   jobs=dict(Counter(f"{job['job']}/{job['result']}" for _, _, jobs in invocations for job in jobs)),
                    requests=dict(Counter(f"{host}/{ 'robots' if path == '/robots.txt' else 'data'}"
-                                         for _, host, path in calls)), pages=[pages_before, pages_after],
+                                         for _, host, path in calls)), storage=[before, after],
                    backup_bytes=path.stat().st_size, restore_and_check_s=round(restored, 3)))
 
 
@@ -337,3 +352,30 @@ with patch.object(calendar, 'now', return_value=datetime.fromisoformat(sys.argv[
                        dict(exchange="NSE", listing_open_gain_rupees=22, listing_open_gain_pct=22/98*100))
     with Store().con as db:
         assert db.execute("SELECT count(*) FROM listing_outcomes").fetchone() == (1,)
+
+
+def test_amended_calendar_preserves_issuer_and_defers_settlement(rehearsal):
+    run, _, _, _, issues = rehearsal
+    run(at(6, 7, 5), "observe")
+    initial = run(at(6, 8), "observation-lifecycle", "--issue", KEY)
+    assert initial["issue"]["name"] == "Example 50"
+    issues[0].update({"~IPO": "Renamed example", "Status": "Suspended", "Listing Date": "13 Apr 2026"})
+    suspended = run(at(7, 7, 5), "observe")
+    assert not any(job["issue_id"] == KEY and job["job"] in ("financials", "subscriptions")
+                   for job in suspended["summary"]["jobs"])
+    assert run(at(7, 9), "observation-lifecycle", "--issue", KEY)["issue"]["status"] == "suspended"
+    issues[0]["Status"] = "Open"
+    run(at(8, 7, 5), "observe")
+    resumed = run(at(8, 10), "observe")
+    assert resumed["results"]["subscriptions"][KEY] == "ok"
+    current = run(at(10, 10), "observation-lifecycle", "--issue", KEY)
+    assert current["issue"]["name"] == "Renamed example"
+    assert current["outcome"]["listing_date"] == "2026-04-13"
+    assert current["outcome"]["reason"] == "not_due"
+    assert not any(row["issue_id"] == KEY and row["job"] == "outcome"
+                   for row in run(at(10, 10), "observe", "--dry-run")["plan"])
+    issues[0]["Status"] = "Withdrawn"
+    run(at(11, 7, 5), "observe")
+    assert run(at(11, 8), "observation-lifecycle", "--issue", KEY)["issue"]["status"] == "withdrawn"
+    old = run(at(11, 8), "observation-lifecycle", "--issue", KEY, "--as-of", at(6, 8).isoformat())
+    assert old["issue"] == initial["issue"]

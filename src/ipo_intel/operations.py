@@ -551,7 +551,7 @@ def outcome_fields(db, key, cutoff, prior):
     for when, _, _, source, day, exchanges, prices, ingested in sorted(
         (row for row in rows if row[0]), key=lambda row: row[:3]
     ):
-        if when > cutoff:
+        if when > cutoff or (ingested and (not parse_time(ingested) or parse_time(ingested) > cutoff)):
             continue
         if facts and facts["listing_date"]["value"] != day:
             facts = {field: fact for field, fact in facts.items() if field == "exchanges"}
@@ -830,18 +830,16 @@ def tracked_issues(db, at=None):
             payload = dict(payload, name=original["name"])
         item = dict(payload, issue_id=canonical, observed_at=stamp(when),
                     visible=canonical in visible_keys)
-        if canonical in settled_keys:
-            outcome, _ = settlement_at(db, canonical, cutoff)
-            if outcome:
-                item.update(source_status="listed", listing_date=outcome[1])
-        if canonical in receipt_keys and canonical not in settled_keys:
-            facts, _ = settlement_state(db, canonical, cutoff, prior=[])
+        outcome = settlement_at(db, canonical, cutoff)[0] if canonical in settled_keys else None
+        if outcome:
+            item.update(source_status="listed", listing_date=outcome[1])
+        elif canonical in receipt_keys:
+            facts, _ = settlement_state(db, canonical, cutoff,
+                                        prior=None if canonical in settled_keys else [])
             if facts.get("listing_date"):
-                item.update(listing_date=facts["listing_date"]["value"])
-        elif canonical in receipt_keys and not outcome:
-            facts, _ = settlement_state(db, canonical, cutoff)
-            if facts.get("listing_date"):
-                item.update(source_status="listed", listing_date=facts["listing_date"]["value"])
+                item["listing_date"] = facts["listing_date"]["value"]
+                if canonical in settled_keys:
+                    item["source_status"] = "listed"
         item.setdefault("calendar_authority", "dated_legacy")
         tracked[canonical] = item
     return list(tracked.values())

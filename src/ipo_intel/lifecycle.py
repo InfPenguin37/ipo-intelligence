@@ -61,17 +61,25 @@ def milestone_rows(db, key, at, schedule):
             entry["values"].update({field: row["values"][field] for field in ops.SUB_COLS if field in row["values"]})
         else:
             entry["values"][row["feature"]] = row["value"]
-    def applicable(event, roles):
+    def applicable_roles(event, roles):
         if not sessions:
-            return False
+            return []
         opening, closes = sessions
-        return ((event == opening and "opening" in roles)
-                or (event in closes and "daily_close" in roles and roles != {"daily_close", "final"})
-                or (event == closes[-1] and "final" in roles))
+        expected = set()
+        if event == opening:
+            expected.add("opening")
+        if event in closes:
+            expected.add("daily_close")
+        if event == closes[-1]:
+            expected.add("final")
+        return sorted(expected.intersection(roles))
 
-    return [dict(entry, roles=sorted(entry["roles"]), unit="multiple",
-                 applicable=applicable(event, entry["roles"]))
-            for (event, *_), entry in sorted(grouped.items())]
+    result = []
+    for (event, *_), entry in sorted(grouped.items()):
+        applicable = applicable_roles(event, entry["roles"])
+        result.append(dict(entry, roles=sorted(entry["roles"]), unit="multiple",
+                           applicable=bool(applicable), applicable_roles=applicable))
+    return result
 
 
 def outcome_report(db, key, at, item):
