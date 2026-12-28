@@ -26,7 +26,7 @@ def dated_fields(fields, unit):
             for key, row in fields.items()}
 
 
-def milestone_rows(db, key, at, schedule):
+def milestone_rows(db, key, at, schedule, *, source_reference=source_label):
     grouped = {}
     explicit = records(db, key, "subscription_milestone", at)
     confirmations = (row for row in records(db, key, "observation", at) if
@@ -43,7 +43,7 @@ def milestone_rows(db, key, at, schedule):
         entry = grouped.setdefault(ident, dict(event_at=ops.stamp(event), roles=set(),
             revision_ref=decision_digest(dict(issue=key, event=ops.stamp(event),
                 source=row["source"], revision=row["revision"], observed=row["observed_at"])),
-            values={}, **reference(row)))
+            values={}, **dict(reference(row), source=source_reference(row['source']))))
         entry["roles"].add(role)
         if role == "final":
             entry["roles"].add("daily_close")
