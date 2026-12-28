@@ -1,24 +1,23 @@
 # Phase 4 continuity
 
+**Current checkpoint:** H0–H14 implemented on phase-4-hosting. Final code and tests at db7189d. Stop for Astra's independent review. The first review command is `git diff --stat 98d5675...HEAD`. Then read the [review packet](04-review.md) and rerun the focused tests in the existing Conda environment.
+
 Joy accepted Phase 3D.1 and assigned H0–H14 to Sol. Phase 3D.2 remains pending. Branch phase-4-hosting starts at merge 98d5675. Use the existing ipo-intel Conda environment.
 
 | Section | State | Evidence and next action |
 | --- | --- | --- |
-| H0 | In progress | Verified clean tree and merge base. Preserve plan and run baseline. |
-
-Update after every section. Record date, starting and tested revision, changed files, decisions, commands, outcomes, acceptance rows, limitations and the next command. Stop for Astra review once local work and verification conclude.
-
 | H0 | Complete | 4b6554d. Baseline 612 in 47.02s and strict 3B guard green. |
 | H1 | Complete locally | Architecture inventory and cold process baseline. Lazy package exports remove estimator import for observation modules. |
-| H2 | Complete locally | Official provider comparison dated 28 December. Safe fallback selected. Hosted limits require separate evidence. Next implement H3. |
-| H3 | Implemented, final verification pending | Offline models and quota journal. Next H4–H6. |
+| H2 | Complete locally | Official provider comparison dated 28 December. Safe fallback selected. Hosted limits require separate evidence. |
+| H3 | Complete | Offline models, verified thresholds and atomic quota journal. |
 | H4 | Implemented | Explicit fictional policy, safe source labels and dedicated roots. |
 | H5 | Implemented | Validated version 1 contract and projection. |
 | H6 | Implemented | Serial publication, read-only HTTP and rollback. First end-to-end dry rehearsal passed. |
 | H7 | Implemented | WAL-aware verified copy and manifest. |
-| H8 | Implemented | Local handoff and retired-writer fencing; test interruption and replay next. |
+| H8 | Implemented | Local handoff, interruption and retired-writer fencing verified. |
 | H9 | Exercised | April CLI timeline through six publication boundaries, restore and withheld ML; failure and privacy matrix in Phase 4 tests. |
 | H10 | Exercised | Operations guide, lightweight hosting entry point, status and fictional website sample. |
-| H11 | In verification | Register of 62 local rows with X01–X07 pending. |
-| H12 | In verification | First full run 665 passed and strict guard passed. Removed reported trailing whitespace in the baseline-to-branch diff. Final rerun follows on committed candidate. |
-| H13 | In progress | Separate commits for plan, provider research, budget model, publication, recovery and verified fixtures. |
+| H11 | Complete locally | All 62 rows have evidence, with X01–X07 pending. |
+| H12 | Complete | Tested db7189d with 666 passing tests, four focused matrices and three passing contention runs. Strict Phase 3B and diff checks passed. |
+| H13 | Complete | Separate plan, implementation, fixture and evidence commits. |
+| H14 | Ready for independent review | Review packet with measured workloads, F01–F36 and ten combinations. All external gates pending. |

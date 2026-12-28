@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Joy accepted [3D.1 offline rehearsal](03D-review.md), merged at `98d5675`. Local Phase 4 is assigned to Sol.** [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. Use the [Sol handoff](03D-continuity.md) and [acceptance register](03D-acceptance.md). The 3B and 3C handoffs below are historical.
+**Joy accepted [3D.1 offline rehearsal](03D-review.md), merged at `98d5675`. Local Phase 4 is ready for Astra’s independent review.** [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. Use the [Sol handoff](03D-continuity.md) and [acceptance register](03D-acceptance.md). The 3B and 3C handoffs below are historical.
 
 **Owner decision · 27 December 2026.** Separate the offline rehearsal from [3D.2 live validation](03D-live.md). After independent review and Joy’s acceptance of 3D.1, local Phase 4 and then local Phase 5 may advance with their own approvals while 3D.2 is pending. Real lifecycle evidence remains mandatory for public launch. Live access, unattended operation, external hosting and publication each require separate authority.
 
@@ -31,7 +31,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 | 3C review corrections · P20–P23 | Joy authorized Astra | Implementer reviewed before merge | Merged at `db5b5ca` | [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) · [568 tests](03C-acceptance.md#review-corrections-p20p23) |
 | [3D.1 · Offline lifecycle](03D-offline.md) | PR #4 merged and Joy assigns 3D.1 | Independent review, then Joy accepts offline work | Reviewed with corrections, merge authorized | [Register](03D-acceptance.md) · CLI, tests and runbook only, including shared correctness fixes |
 | [3D.2 · Real lifecycle](03D-live.md) | 3D.1 accepted and separate live authorization | Joy accepts one prospective mainboard cycle and recorded interventions | Pending | May run alongside approved local 4 and 5. Required before launch |
-| [4 · Local hosting design and rehearsal](04-hosting.md) | 3D.1 accepted and separate approval | Approve architecture, cost and local recovery | In progress | [H0–H14](04-execution.md) · [Acceptance](04-acceptance.md) · [Continuity](04-continuity.md) |
+| [4 · Local hosting design and rehearsal](04-hosting.md) | 3D.1 accepted and separate approval | Approve architecture, cost and local recovery | Ready for independent review | [Review](04-review.md) · [Acceptance](04-acceptance.md) · [Continuity](04-continuity.md) |
 | [5A · Local prototypes](05-website.md) | Local 4 accepted and separate approval | Approve mobile and desktop designs | TBD / — | Pending |
 | [5B–5C · Website](05-website.md) | 5A approved | Accept functional preview | TBD / — | Pending |
 | [6 · Release](06-release.md) | 5B–5C approved and separate readiness authorization | Research-only readiness, separate go/no-go and launch authorization | TBD / — | Block public launch until accepted 3D.2, target hosting and release evidence |
@@ -41,7 +41,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 
 ## Prompt for the next agent
 
-> Read [3D continuity](03D-continuity.md) and the [review follow-up](03D-acceptance.md#review-follow-up-at-8244dc8). The original 3D.1 assignment is historical. Resume the assigned local Phase 4 work from its [continuity](04-continuity.md). Live 3D.2 requires a separate assignment.
+> Read [3D continuity](03D-continuity.md) and the [review follow-up](03D-acceptance.md#review-follow-up-at-8244dc8). The original 3D.1 assignment is historical. Review local Phase 4 using its [review packet](04-review.md) and [continuity](04-continuity.md). Live 3D.2 and local Phase 5 retain their separate gates.
 
 ## Keeping progress across sessions
 
