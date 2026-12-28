@@ -4,6 +4,8 @@
 
 Read the [working agreement](README.md#working-agreement), [current deployment notes](../DEPLOYMENT.md) and accepted 3C and 3D.1 evidence. Bring measured calls, storage and runtime. Include real observations only if separately authorized and available. The goal is a recoverable local staging simulation with a hard ₹0 operating budget. Keep the current workflow available throughout.
 
+The detailed [H0–H14 execution plan](04-execution.md) governs this local assignment. Track progress in the [acceptance register](04-acceptance.md) and [continuity](04-continuity.md).
+
 ## 4A · Make the hosting decision
 
 - [ ] Confirm intended audience, geographic availability, expected traffic, privacy, ownership and whether an always-on personal device is acceptable. Treat paid domains and mandatory paid add-ons as outside the budget. Default to provider subdomains and anonymous reads.
