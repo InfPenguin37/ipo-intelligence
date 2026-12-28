@@ -1,0 +1,59 @@
+# Local Phase 4 operations
+
+Use the existing Conda environment. The commands operate on synthetic disposable data and explicit paths. The ordinary IPO CLI also exposes these commands. The lightweight hosting_cli module is useful for publication reads without importing collector modules.
+
+```sh
+conda activate ipo-intel
+export PYTHONPATH="$PWD/src"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+export IPO_ENABLE_SCRAPERS=0 IPO_ENABLE_AUTOMATION=0
+trial=$(mktemp -d)
+export IPO_HOME="$trial/isolated"
+export IPO_FORECAST_LEDGER_PATH="$IPO_HOME/research/forecast_ledger.csv"
+root="$trial/rehearsal"
+at=2026-04-10T11:00:00+05:30
+python -m ipo_intel.hosting_cli hosting-rehearsal --root "$root" --profile normal
+python -m ipo_intel.hosting_cli publication-check --input "$root/publication/current.json"
+python -m ipo_intel.hosting_cli publication-inspect --input "$root/publication/current.json" --as-of "$at"
+python -m ipo_intel.hosting_cli hosting-status --root "$root" --as-of "$at"
+python -m ipo_intel.hosting_cli hosting-inventory --root "$root"
+python -m ipo_intel.hosting_cli publication-build --output "$root" --as-of "$at" --policy "$root/private/policy.json"
+```
+
+Expected initial and corrected gains are ₹22 and ₹23. The restore-only check returns ₹25. Rebuilding identical evidence returns unchanged. Generate a fresh root for each of busy, stress and viral profiles. The viral profile estimates unexpected usage and simulates blocking one operation at the hard limit. Each busy profile also runs 25 independent local static reads. Publication serves a single prebuilt document, with no collection on page views.
+
+## Budget input
+
+Limits and usage JSON are maps keyed by resource. Model scheduler_checks, source_requests, compute_minutes, storage_bytes, egress_bytes, builds, backups and reader_requests. Each limit has allowance, hard_free_stop and optional increment, lag, recovery and max_age_seconds. Each meter has used, optional shared, period_start, measured_at and reset_at. The simulation adds reserved local use, worst-case operation units, lag and recovery reserve before dispatch. Make sure the base meter does not count the local journal twice. A stale, missing or future meter blocks a risk-bearing operation.
+
+```sh
+printf '{}' > "$trial/limits.json"
+printf '{}' > "$trial/usage.json"
+python -m ipo_intel.hosting_cli hosting-budget --profile busy --limits "$trial/limits.json" --usage "$trial/usage.json" --as-of "$at"
+```
+
+The absent limits yield UNKNOWN. Use a separate per-resource evidence set for real qualification. A tested local journal cannot impose a provider-side quota on public traffic.
+
+## Backup and restore
+
+```sh
+python -m ipo_intel.hosting_cli hosting-backup --root "$root" --as-of "$at" > "$trial/daily.json"
+generation=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["generation"])' "$trial/daily.json")
+python -m ipo_intel.hosting_cli hosting-restore --root "$root" --generation "$generation" --destination daily-copy
+```
+
+Run a daily backup and another after an important committed confirmation or outcome correction. For an important backup use --important with a stable SHA-256 event identifier. Repeating the identifier before rotation reuses the verified generation. Select ledger.csv or manual.json with --include only when appropriate and inside the private root. The SQLite backup contains the authoritative tables, and never requires adding a personal ledger to a future hosted collector.
+
+Validate the manifest, schema, hashes, foreign keys and result parity before moving write authority. A normal restore opens a comparison copy. Add --handoff for a verified quiescent move from the reference writer. It checks the authoritative store against the saved logical data and advances its epoch. Use --recover-lost only in a synthetic host-loss exercise after the original path is absent. It explicitly permits loss of changes after the verified point. Measure the potential loss from the backup boundary and retain any surviving newer database for reconciliation. Neither mode coordinates unmodified external programs. Disable those writers before any future move.
+
+Retain seven verified daily and two verified important copies. Use a separate failure domain for actual hosting. A backup failure leaves the previous good copy and successful business transaction intact. Inspect hosting-status for the protection gap and verify a current backup when eligible. Check corruption against an independent copy and preserve the source for diagnosis.
+
+## Publication incidents
+
+- Source offline or quota uncertain. Keep the dated current document if its rights are still valid. Use its original observation times and the reader's clock. Stop only operations that risk spending or lack permission. Resume only current collection windows.
+- Candidate corrupt or publisher stopped before switch. The old file is still active. Validate it and retry with current evidence. A crash after switch can leave finalization pending. Verify the complete current file and replay.
+- Need to revert display. Use publication-rollback with --root, --revision, --policy and --as-of to select the one compatible previous revision. The source database remains intact. Reader failure on a corrupt current file returns unavailable until verified rollback or a rebuild.
+- Rights withdrawn. Apply the revised policy before any rebuild or rollback. Current local serving eligibility is removed if the policy changes. A future provider must separately demonstrate cache invalidation and version URL controls.
+- Need to stop the collector. Follow the existing 3C stop switches, allow active work to finish or fence it, and retain its database. The local hosting commands require no scheduler.
+
+Before any future trial verify permitted account use, no-card access, host-enforced budget, authentication for administrative writes, shared filesystem semantics, bounded scheduling, source terms, backup independence and incident controls. Keep private files outside the website directory. GitHub PR jobs have no access to writer credentials or production data. Concrete remote provisioning depends on those checks and a separate assignment.

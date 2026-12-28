@@ -70,4 +70,3 @@ Use PENDING, IN_PROGRESS, PASS, FAIL and BLOCKED. Mark PASS only with a command 
 ## External decisions
 
 X01 hosting eligibility, X02 real spending controls, X03 scheduled reliability, X04 independent off-host restore, X05 upstream access and redistribution, X06 accepted real 3D.2 lifecycle and X07 activation and publication approval are all pending.
-

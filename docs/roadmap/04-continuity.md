@@ -17,3 +17,8 @@ Update after every section. Record date, starting and tested revision, changed f
 | H6 | Implemented | Serial publication, read-only HTTP and rollback. First end-to-end dry rehearsal passed. |
 | H7 | Implemented | WAL-aware verified copy and manifest. |
 | H8 | Implemented | Local handoff and retired-writer fencing; test interruption and replay next. |
+| H9 | Exercised | April CLI timeline through six publication boundaries, restore and withheld ML; failure and privacy matrix in Phase 4 tests. |
+| H10 | Exercised | Operations guide, lightweight hosting entry point, status and fictional website sample. |
+| H11 | In verification | Register of 62 local rows with X01–X07 pending. |
+| H12 | In verification | First full run 665 passed and strict guard passed. Removed reported trailing whitespace in the baseline-to-branch diff. Final rerun follows on committed candidate. |
+| H13 | In progress | Separate commits for plan, provider research, budget model, publication, recovery and verified fixtures. |

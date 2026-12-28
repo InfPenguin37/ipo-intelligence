@@ -31,4 +31,3 @@ Combined cases cover partial calendar plus timeout and publication, correction p
 ## Boundaries
 
 Use existing dependencies. No credentials, accounts, provisioning, source contact, scheduler activation, deploy, user data, frontend changes, ML work, real source permission grants, push, PR or merge. Provider documentation research is read-only. Later hosting requires real spending stops, independently verified backups, terms and source permissions. Phase 5 requires separate assignment after Phase 4 acceptance. Public launch additionally requires 3D.2 and release approval.
-
