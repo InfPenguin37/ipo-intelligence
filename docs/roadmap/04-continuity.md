@@ -12,3 +12,8 @@ Update after every section. Record date, starting and tested revision, changed f
 | H1 | Complete locally | Architecture inventory and cold process baseline. Lazy package exports remove estimator import for observation modules. |
 | H2 | Complete locally | Official provider comparison dated 28 December. Safe fallback selected. Hosted limits require separate evidence. Next implement H3. |
 | H3 | Implemented, final verification pending | Offline models and quota journal. Next H4–H6. |
+| H4 | Implemented | Explicit fictional policy, safe source labels and dedicated roots. |
+| H5 | Implemented | Validated version 1 contract and projection. |
+| H6 | Implemented | Serial publication, read-only HTTP and rollback. First end-to-end dry rehearsal passed. |
+| H7 | Implemented | WAL-aware verified copy and manifest. |
+| H8 | Implemented | Local handoff and retired-writer fencing; test interruption and replay next. |

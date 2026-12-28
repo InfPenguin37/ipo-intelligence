@@ -396,6 +396,9 @@ def main(argv=None) -> int:
     for command in (schedule, subscriptions, outcomes, migration, predictions):
         command.set_defaults(fn=_cmd_local)
 
+    from .hosting_cli import add_commands
+
+    add_commands(sub)
     args = p.parse_args(argv)
     return args.fn(args)
 
