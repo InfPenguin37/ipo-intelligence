@@ -1,5 +1,6 @@
 """WAL-aware fictional backup, validation and explicit writer handoff."""
 from contextlib import closing, contextmanager
+from base64 import b64encode
 from datetime import timedelta
 import hashlib
 import os
@@ -21,8 +22,11 @@ def read_db(path):
 
 
 def hash_file(path):
+    checksum = hashlib.sha256()
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        for chunk in iter(lambda: stream.read(65536), b""):
+            checksum.update(chunk)
+    return checksum.hexdigest()
 
 
 def inventory(db):
@@ -35,6 +39,14 @@ def inventory(db):
                 "SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name")]
 
 
+def sqlite_value(value):
+    if isinstance(value, bytes):
+        return "blob", b64encode(value).decode("ascii")
+    if isinstance(value, float):
+        return "real", value.hex()
+    return type(value).__name__, str(value)
+
+
 def db_evidence(path):
     with closing(read_db(path)) as db:
         if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or db.execute("PRAGMA foreign_key_check").fetchone():
@@ -45,7 +57,8 @@ def db_evidence(path):
         anchors = {}
         for table in counts:
             quoted = '"' + table.replace('"', '""') + '"'
-            rows = sorted(encode(row).decode() for row in db.execute("SELECT * FROM " + quoted))
+            rows = sorted(tuple(sqlite_value(value) for value in row)
+                          for row in db.execute("SELECT * FROM " + quoted))
             anchors[table] = digest(encode(rows))
         return dict(schema=digest(encode(schema)), counts=counts, anchors=anchors)
 
@@ -122,7 +135,9 @@ def backup(root, at, *, kind="daily", trigger=None, include=(), budget=None, hoo
         old = generations(root)
         if found := next((v for v in old if v["kind"] == kind and v["trigger"] == trigger), None):
             return dict(status="unchanged", generation=found["generation"], cutoff_at=found["cutoff_at"])
+        status = safe(root, "private", "backup-status.json")
         if budget and not budget[0].reserve(identity, *budget[1:], at)["reserved"]:
+            write_json(status, {"failure": "budget_denied", "at": stamp(at), "kind": kind}, status.parent)
             raise PublicationError("budget_denied")
         parent = safe(root, "backup")
         source = db_path(root, authority(root)["owner"])
@@ -161,13 +176,23 @@ def backup(root, at, *, kind="daily", trigger=None, include=(), budget=None, hoo
                 same.sort(key=lambda v: (cutoff(v["completed_at"]), v["generation"]))
                 for expired in same[:-keep]:
                     shutil.rmtree(safe(parent, expired["generation"]))
+            previous_status = load(status) if status.exists() else {}
+            if previous_status.get("kind") == kind:
+                status.unlink(missing_ok=True)
             return dict(status="backed_up", generation=generation, cutoff_at=manifest["cutoff_at"])
+        except (OSError, ValueError, sqlite3.Error):
+            try:
+                write_json(status, {"failure": "backup_failed", "at": stamp(at), "kind": kind}, status.parent)
+            except OSError:
+                # The backup error still reaches the operator when the disk cannot log it.
+                pass
+            raise
         finally:
             if budget:
                 budget[0].settle(identity, dispatched=True)
 
 
-def restore(root, generation, destination, *, handoff=False, hook=lambda _: None):
+def restore(root, generation, destination, *, handoff=False, recover_lost=False, hook=lambda _: None):
     root = checked(root)
     if not GENERATION.fullmatch(generation) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", destination):
         raise PublicationError("unsafe_directory")
@@ -176,13 +201,23 @@ def restore(root, generation, destination, *, handoff=False, hook=lambda _: None
     target = safe(parent, destination)
     with lock(safe(root, "private", "writer.lock")), lock(safe(root, "private", "backup.lock")):
         manifest = verify(original)
-        if target.exists():
-            if verify(target)["generation"] == generation and not handoff:
+        old = authority(root)
+        handoff = handoff or recover_lost
+        if target.exists() and old["owner"] == destination:
+            if handoff and load(safe(target, "manifest.json"))["generation"] == generation:
                 return dict(status="unchanged", generation=generation)
             raise PublicationError("unsafe_directory")
-        old = authority(root)
-        if handoff and db_evidence(db_path(root, old["owner"])) != manifest["evidence"]:
+        active = db_path(root, old["owner"])
+        if recover_lost and active.exists():
+            raise PublicationError("authoritative_store_present")
+        if handoff and not recover_lost and db_evidence(active) != manifest["evidence"]:
             raise PublicationError("source_changed_since_backup")
+        if target.exists():
+            if verify(target)["generation"] != generation:
+                raise PublicationError("unsafe_directory")
+            if handoff:
+                commit_handoff(root, destination, old["epoch"] + 1)
+            return dict(status="unchanged", generation=generation)
         with tempfile.TemporaryDirectory(dir=parent) as work:
             stage = Path(work) / "copy"
             stage.mkdir(mode=0o700)
@@ -197,7 +232,11 @@ def restore(root, generation, destination, *, handoff=False, hook=lambda _: None
             sync_dir(parent)
         hook("after_restore_commit")
         if handoff:
-            private = safe(root, "private")
-            write_json(safe(private, "writer.json"), {"owner": destination, "epoch": old["epoch"] + 1}, private)
+            commit_handoff(root, destination, old["epoch"] + 1)
         return dict(status="restored", generation=generation, cutoff_at=manifest["cutoff_at"])
 
+
+
+def commit_handoff(root, destination, epoch):
+    private = safe(root, "private")
+    write_json(safe(private, "writer.json"), {"owner": destination, "epoch": epoch}, private)

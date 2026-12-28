@@ -69,6 +69,10 @@ def rehearsal(monkeypatch, capsys, tmp_path):
 
 
 def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path, capsys):
+    run_multiday(rehearsal, tmp_path, capsys)
+
+
+def run_multiday(rehearsal, tmp_path, capsys, publication=None):
     run, root, calls, invocations, _ = rehearsal
     start = monotonic()
     schedule_path = tmp_path / "schedules.json"
@@ -104,6 +108,8 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
         return run(when, "refresh-outcomes", str(outcome_path))[KEY]
 
     assert run(discovered, "observe")["summary"]["exit_code"] == 0
+    if publication:
+        publication("discovery", discovered)
     from rehearsal_metrics import storage_metrics
 
     keeper = Store().con
@@ -140,6 +146,8 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
     assert fields["sub_qib"]["value"] == -1
     assert fields["sub_retail"]["value"] == 5
     assert fields["sub_retail"]["observed_at"] == operations.stamp(at(6, 10))
+    if publication:
+        publication("partial", at(6, 11))
     confirm(6, 16, 59, "day_1_close", code=1)
     assert confirm(6, 17, 30, "day_1_close")["confirmed"] == 1
     run(at(6, 17, 30), "observe")
@@ -188,15 +196,23 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
         assert terms["price_band_high"]["revision"] == "updated"
         assert terms["sub_retail"]["value"] == 7
         assert frozen(db) == decisions
+    if publication:
+        publication("milestones", amended)
     assert settlement(at(10, 9), final=98) == "Pending NSE opening price"
     assert settlement(at(10, 9, 30), bse=122) == "Pending NSE opening price"
     assert inspect(at(10, 9, 30))["outcome"]["listing_open_gain_rupees"] is None
+    if publication:
+        publication("pending", at(10, 9, 30))
     assert settlement(at(10, 10), nse=120)["listing_open_gain_rupees"] == 22
     r = inspect(at(10, 10))
     assert r["outcome"]["listing_open_gain_pct"] == pytest.approx(22.4489795918)
     assert [cp["reason"] for cp in r["checkpoints"]] == ["model_withheld"] * 4
+    if publication:
+        publication("settled", at(10, 10))
     assert settlement(at(10, 11), nse=121)["listing_open_gain_rupees"] == 23
     assert settlement(at(10, 11), nse=121) == "Unchanged"
+    if publication:
+        publication("corrected", at(10, 11))
     assert inspect(at(10, 11), at(10, 10))["outcome"] == r["outcome"]
     assert not any(job["job"] in ("financials", "subscriptions") and job["issue_id"] == KEY
                    for job in run(at(10, 11), "observe", "--dry-run")["plan"])
@@ -230,6 +246,10 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
 
 
 def test_partial_calendar_and_malformed_detail_allow_independent_work(rehearsal, monkeypatch):
+    run_partial_calendar(rehearsal, monkeypatch)
+
+
+def run_partial_calendar(rehearsal, monkeypatch, *, timeout=False):
     run, _, calls, _, issues = rehearsal
     run(at(6, 7, 5), "observe")
     original_get = requests.Session.get
@@ -240,6 +260,8 @@ def test_partial_calendar_and_malformed_detail_allow_independent_work(rehearsal,
             return Response(json.dumps(dict(reportTableData=issues[:1], totalRecords=2)))
         if url.endswith("/ipo/offer/50/"):
             calls.append((at(8, 10), urlsplit(url).hostname, urlsplit(url).path))
+            if timeout:
+                raise requests.Timeout("fictional detail timeout")
             result = requests.Response()
             result._content = b"unreadable"
             result._content_consumed = True
@@ -253,7 +275,7 @@ def test_partial_calendar_and_malformed_detail_allow_independent_work(rehearsal,
         report = run(at(8, 10), "observe", code=2)
     jobs = report["summary"]["jobs"]
     assert [(job["job"], job["result"]) for job in jobs] == [
-        ("calendar", "partial"), ("subscriptions", "terminal"), ("subscriptions", "partial")]
+        ("calendar", "partial"), ("subscriptions", "retry" if timeout else "terminal"), ("subscriptions", "partial")]
     assert run(at(8, 10), "observation-lifecycle", "--issue",
                "chittorgarh:51")["subscriptions"]["fields"]["sub_retail"]["value"] == 0
     after = run(at(8, 10, 30), "observe")

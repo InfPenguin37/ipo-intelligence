@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import statistics
 
-from .checkpoints import instant
+from .observation_time import instant
 
 SUBSCRIPTIONS = ("sub_overall", "sub_qib", "sub_nii", "sub_retail")
 FINANCIALS = ("latest_total_income_cr", "latest_annual_pat_cr", "latest_net_worth_cr")
@@ -225,7 +225,7 @@ def policy(value):
             or not isinstance(value["sources"], dict)):
         raise PublicationError("permission_denied")
     for source, rule in value["sources"].items():
-        if (not text_item(source) or not keys(rule, {"label", "categories"})
+        if (not isinstance(source, str) or not source or not keys(rule, {"label", "categories"})
                 or rule["label"] not in LABELS or not isinstance(rule["categories"], list)
                 or not set(rule["categories"]) <= CATEGORIES):
             raise PublicationError("permission_denied")
@@ -264,4 +264,3 @@ def project_fields(rows, names, kind, rules, latest):
                          unit="INR crore" if units in ("crore", "INR crore") else None)
         result[name] = value
     return result
-

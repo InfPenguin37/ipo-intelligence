@@ -41,9 +41,11 @@ def calendar_fields(db, key, at, rules):
     return authorized
 
 
-def outcome_view(db, key, listing, at, rules):
+def outcome_view(db, key, listing, at, rules, allowed_exchanges):
     facts, venue = ops.settlement_state(db, key, at)
     row, state = ops.settlement_at(db, key, at)
+    if venue != ops.benchmark(allowed_exchanges):
+        venue = None
     receipts = {}
     raw = {}
     for name, field in (("final_issue_price", "final_issue_price"),
@@ -55,7 +57,7 @@ def outcome_view(db, key, listing, at, rules):
                                       source=label, availability="available", carried=False)
     issue = receipts.get("final_issue_price", {}).get("value")
     opening = receipts.get("listing_open_price", {}).get("value")
-    verified = bool(row and len(receipts) == 2 and
+    verified = bool(row and venue and len(receipts) == 2 and
                     all(label_for(rules, fact["source"], "gain") for fact in raw.values()))
     listing = facts.get("listing_date", {}).get("value", listing)
     if facts.get("listing_date") and not label_for(rules, facts["listing_date"]["source"], "outcome"):
@@ -143,19 +145,21 @@ def project(db, at, published, rules):
 
         def approved(name):
             row = fields.get(name)
-            return row[3] if row and row[2] else None
+            return row[3] if row and row[2] and row[3] == item.get(name) else None
 
         if not approved("name"):
             continue
         scoped = {name: approved(name) for name in ("opening_date", "closing_date", "listing_date", "source_status")}
-        outcome = outcome_view(db, key, scoped["listing_date"], at, rules)
-        if outcome["status"] == "verified":
-            scoped["source_status"] = "listed"
         exchanges = approved("exchanges") or ""
         facts, _ = ops.settlement_state(db, key, at)
         if fact := facts.get("exchanges"):
             if label_for(rules, fact["source"], "outcome"):
                 exchanges = fact["value"]
+            elif fact["source"] == "Calendar" and fields.get("exchanges", (None, None, None))[2]:
+                exchanges = fields["exchanges"][3]
+        outcome = outcome_view(db, key, scoped["listing_date"], at, rules, exchanges)
+        if outcome["status"] == "verified":
+            scoped["source_status"] = "listed"
         schedule = schedule_at(db, key, at)
         public_schedule = schedule_view(schedule, rules)
         issues.append(dict(issue_id=key, name=approved("name"), visible=item["visible"],
@@ -186,4 +190,3 @@ def build(src, at, published, rules):
         raise PublicationError("missing_store")
     with closing(Store.read_snapshot(src).con) as db:
         return project(db, at, published, rules)
-

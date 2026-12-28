@@ -17,8 +17,9 @@ def inspect(doc, at):
     if local < boundary:
         boundary -= timedelta(days=1)
     known = doc["freshness"]["calendar_full_at"]
+    full_for_period = bool(known and cutoff(known) >= boundary.replace(minute=0))
     calendar = ("partial" if doc["freshness"]["calendar_attempt_result"] == "partial"
-                else "fresh" if known and cutoff(known) >= boundary.replace(minute=0) else "stale")
+                else "fresh" if full_for_period else "stale")
     subs = {}
     for issue in doc["issues"]:
         schedule = issue["schedule"]
@@ -27,7 +28,7 @@ def inspect(doc, at):
             subs[issue["issue_id"]] = sorted(k for k, v in issue["subscriptions"].items()
                                             if v["observed_at"] and at - cutoff(v["observed_at"]) >= timedelta(minutes=45))
     return dict(schema_version=1, revision_id=doc["revision_id"], as_of=doc["as_of"], published_at=doc["published_at"],
-                calendar=calendar, calendar_overdue=not known or cutoff(known) < boundary.replace(minute=0),
+                calendar=calendar, calendar_overdue=not full_for_period,
                 stale_subscription_fields=subs, issue_count=len(doc["issues"]))
 
 
@@ -43,7 +44,7 @@ def publish(root, at, published, rules, builder=None, *, budget=None, hook=lambd
         builder = build
     current, meta, previous, private = paths(root)
     fingerprint = digest(encode(rules))
-    with lock(safe(root, "private", "publication.lock")):
+    with lock(safe(root, "private", "publication.lock")), lock(safe(root, "private", "writer.lock")):
         try:
             old = validate(load(current)) if current.exists() else None
         except (ValueError, UnicodeError):
@@ -59,8 +60,12 @@ def publish(root, at, published, rules, builder=None, *, budget=None, hook=lambd
             sync_dir(current.parent)
             old = None
         if previous.exists():
-            prior = load(previous)
-            if prior["policy"] != fingerprint or published >= cutoff(prior["expires_at"]):
+            try:
+                prior = load(previous)
+                usable = prior["policy"] == fingerprint and published < cutoff(prior["expires_at"])
+            except (ValueError, KeyError, TypeError):
+                usable = False
+            if not usable:
                 previous.unlink()
                 sync_dir(private)
         if old_floor and at < old_floor:
@@ -75,6 +80,7 @@ def publish(root, at, published, rules, builder=None, *, budget=None, hook=lambd
             if cutoff(candidate["as_of"]) != at:
                 raise PublicationError("invalid_cutoff")
             if matches and old and old["revision_id"] == candidate["revision_id"]:
+                write_json(meta, dict(recorded, watermark=at.isoformat()), private)
                 return dict(status="unchanged", revision_id=old["revision_id"])
             if old and matches:
                 write_json(previous, dict(policy=fingerprint,
@@ -148,4 +154,3 @@ def handler(path):
         def log_message(self, *args):
             return
     return StaticHandler
-

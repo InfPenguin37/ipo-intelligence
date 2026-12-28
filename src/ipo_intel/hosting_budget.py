@@ -4,7 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 import sqlite3
 
-from .checkpoints import instant
+from .observation_time import instant
 
 PROFILES = {
     "normal": (10, 3, 4, 3, 15, 30, 25, 10, 7),
@@ -110,7 +110,8 @@ class QuotaJournal:
             db.execute("BEGIN IMMEDIATE")
             active = {}
             for resource in requested:
-                period = usage.get(resource, {}).get("period_start")
+                meter = usage.get(resource)
+                period = meter.get("period_start") if isinstance(meter, dict) else None
                 active[resource] = db.execute(
                     "SELECT coalesce(sum(amount),0) FROM budget WHERE resource=? AND period=? AND status!='cancelled'",
                     (resource, period),
@@ -138,4 +139,3 @@ class QuotaJournal:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE budget SET status=? WHERE operation=? AND status='reserved'",
                        ("consumed" if dispatched else "cancelled", operation))
-

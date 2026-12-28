@@ -4,15 +4,13 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 from urllib.parse import urljoin, urlsplit
-from zoneinfo import ZoneInfo
 
 import pandas as pd
 from bs4 import BeautifulSoup
 
 from .fetchers.base import FetchError
 from .fetchers import tables as T
-
-IST = ZoneInfo("Asia/Kolkata")
+from .observation_time import IST
 
 
 def now():

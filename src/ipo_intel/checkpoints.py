@@ -1,17 +1,7 @@
 """Shared evidenced bidding-session rules for collection and research."""
-from datetime import datetime, timezone
-
-from .calendar import IST
+from .observation_time import IST, instant
 
 CHECKPOINTS = ("pre_open", "day_1_close", "day_2_close", "final_subscription")
-
-
-def instant(value):
-    try:
-        stamp = datetime.fromisoformat(value)
-    except (TypeError, ValueError):
-        return None
-    return stamp.astimezone(timezone.utc) if stamp.utcoffset() is not None else None
 
 
 def documented_times(record):

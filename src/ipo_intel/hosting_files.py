@@ -79,4 +79,3 @@ def replace(path, data, staging):
 
 def write_json(path, value, staging):
     replace(path, encode(value), staging)
-

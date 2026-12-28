@@ -29,9 +29,12 @@ def add_commands(sub):
             command.add_argument("--important")
             command.add_argument("--include", action="append", default=[])
         if name == "hosting-restore":
-            command.add_argument("--handoff", action="store_true")
+            group = command.add_mutually_exclusive_group()
+            group.add_argument("--handoff", action="store_true")
+            group.add_argument("--recover-lost", action="store_true")
         if name == "hosting-budget":
             command.add_argument("--measurements", type=Path)
+            command.add_argument("--assumptions", type=Path)
         command.set_defaults(fn=run)
 
 
@@ -42,7 +45,7 @@ def status(root, at):
     root = checked(root)
     active = authority(root)
     publication = safe(root, "publication", "current.json")
-    saved = generations(root)
+    saved = [g for g in generations(root) if cutoff(g["completed_at"]) <= at]
     point = saved[-1]["cutoff_at"] if saved else None
     db = db_path(root, active["owner"])
     from .hosting_recovery import read_db
@@ -60,9 +63,14 @@ def status(root, at):
                         "SELECT observed_at,ingested_at FROM detail_receipts WHERE job=?", (job,))
                                   if instant(raw) and instant(known) and max(instant(raw), instant(known)) <= at)
                 freshness[job] = max(values, key=cutoff, default=None)
+    gap = (at - cutoff(point)).total_seconds() if point else None
+    output = inspect(load(publication), at) if publication.exists() else None
+    if output:
+        output["age_seconds"] = max(0, (at - cutoff(output["published_at"])).total_seconds())
     return dict(schema_version=1, operational_store=db.is_file(), last_success=freshness,
-                publication=inspect(load(publication), at) if publication.exists() else None,
-                last_verified_backup=point, protection_gap_seconds=(at - cutoff(point)).total_seconds() if point else None,
+                publication=output, last_verified_backup=point, protection_gap_seconds=gap,
+                backup_overdue=gap is None or gap > 86400,
+                backup_warning=load(warning) if (warning := safe(root, "private", "backup-status.json")).exists() else None,
                 budget="external_unverified", pending=["live_host", "off_host_backup", "source_rights"])
 
 
@@ -82,7 +90,8 @@ def dispatch(a):
         return rollback(a.root, a.revision, load(a.policy), at)
     if a.cmd == "hosting-budget":
         limits, meter = load(a.limits), load(a.usage)
-        estimates = workload(a.profile, **(load(a.measurements) if a.measurements else {}))
+        profile = load(a.assumptions) if a.assumptions else a.profile
+        estimates = workload(profile, **(load(a.measurements) if a.measurements else {}))
         desired = dict(scheduler_checks=estimates["checks"], source_requests=estimates["source_requests"]["total"],
                        compute_minutes=estimates["collector_minutes"], storage_bytes=estimates["storage_bytes"]["1"],
                        egress_bytes=estimates["egress_bytes"], builds=estimates["publications"],
@@ -106,7 +115,7 @@ def dispatch(a):
     if a.cmd == "hosting-backup":
         return backup(a.root, at, kind="important" if a.important else "daily", trigger=a.important, include=a.include)
     if a.cmd == "hosting-restore":
-        return restore(a.root, a.generation, a.destination, handoff=a.handoff)
+        return restore(a.root, a.generation, a.destination, handoff=a.handoff, recover_lost=a.recover_lost)
     raise AssertionError(a.cmd)
 
 
@@ -129,4 +138,3 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
