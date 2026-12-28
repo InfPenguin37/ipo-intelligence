@@ -4,16 +4,16 @@ Use PENDING, IN_PROGRESS, PASS, FAIL and BLOCKED. Mark PASS only with a command 
 
 | ID | Criterion | Status | Evidence |
 | --- | --- | --- | --- |
-| A01 | Merged ancestry, isolated branch and preserved work | PENDING | — |
-| A02 | Separate planning commit and baseline | PENDING | — |
+| A01 | Merged ancestry, isolated branch and preserved work | PASS | Branch from 98d5675 and clean initial Git diff with origin/main |
+| A02 | Separate planning commit and baseline | PASS | 4b6554d and 612 baseline in 47.02s |
 | A03 | Storage and caller inventory | PENDING | — |
 | A04 | Runtime, startup and disk measurements | PENDING | — |
-| A05 | Hosting candidates compared | PENDING | — |
-| A06 | Dated official documentation | PENDING | — |
+| A05 | Hosting candidates compared | PASS | 04-architecture provider matrix |
+| A06 | Dated official documentation | PASS | 04-architecture dated official sources |
 | A07 | No card, expiring credit or automatic billing | PENDING | — |
-| A08 | Architecture and local fallback | PENDING | — |
-| A09 | Hosted assumptions separated | PENDING | — |
-| A10 | Migration and exit strategy | PENDING | — |
+| A08 | Architecture and local fallback | PASS | Local fallback selected in 04-architecture |
+| A09 | Hosted assumptions separated | PASS | Separate external gates in 04-architecture |
+| A10 | Migration and exit strategy | PASS | SQLite relocation and deferred cross-engine strategy in 04-architecture |
 | B01 | Normal, busy, stress and viral profiles | PENDING | — |
 | B02 | Wake-ups distinguished from requests | PENDING | — |
 | B03 | Retry, robots and fallback costs | PENDING | — |
