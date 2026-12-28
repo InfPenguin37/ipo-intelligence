@@ -11,3 +11,4 @@ Update after every section. Record date, starting and tested revision, changed f
 | H0 | Complete | 4b6554d. Baseline 612 in 47.02s and strict 3B guard green. |
 | H1 | Complete locally | Architecture inventory and cold process baseline. Lazy package exports remove estimator import for observation modules. |
 | H2 | Complete locally | Official provider comparison dated 28 December. Safe fallback selected. Hosted limits require separate evidence. Next implement H3. |
+| H3 | Implemented, final verification pending | Offline models and quota journal. Next H4–H6. |
