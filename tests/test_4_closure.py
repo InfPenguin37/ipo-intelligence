@@ -1,6 +1,8 @@
 """Second Phase 4 review. All roots and records are fictional."""
 from datetime import timedelta
 import shutil
+import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -214,3 +216,51 @@ def test_p44_no_success_on_damage_before_finalize(fixture):
         publish(root, AT, AT, policy, hook=damage)
     assert not reader(root).exists()
     assert publish(root, AT, AT, policy)["status"] == "published"
+
+
+@pytest.mark.parametrize("stage", ["before_binding", "after_binding"])
+def test_p45_interrupted_identity_commit(fixture, stage):
+    import subprocess
+    import sys
+    root, policy = fixture
+    gen = backup(root, AT)["generation"]
+    program = """
+import os,sys
+from ipo_intel.hosting_recovery import restore
+root,gen,stage = sys.argv[1:]
+restore(root,gen,"active",handoff=True,hook=lambda s:os._exit(29) if s==stage else None)
+"""
+    assert subprocess.run([sys.executable, "-c", program, root, gen, stage], timeout=15).returncode == 29
+    with pytest.raises(PublicationError, match="unverified_store_identity"):
+        publish(root, AT, AT, policy)
+    assert restore(root, gen, "active", handoff=True)["status"] == "unchanged"
+    with writer(root, "active", 2) as db:
+        db.execute("UPDATE ipos SET active=0")
+    assert restore(root, gen, "active", handoff=True)["status"] == "unchanged"
+    assert publish(root, LATER, LATER, policy)["status"] == "published"
+
+
+def test_p46_cli_refuses_future_wal_receipt(fixture):
+    root, _ = fixture
+    args = ("hosting-backup", "--root", root, "--as-of")
+    with closing(sqlite3.connect(root / "operational/ipo.db")) as keeper:
+        keeper.execute("BEGIN")
+        keeper.execute("SELECT count(*) FROM ipos").fetchone()
+        opening(root, LATER, final_issue_price=98, nse_open=121)
+        assert (root / "operational/ipo.db-wal").stat().st_size
+        assert cli(*args, stamp(AT), expected=1)["error"]["code"] == "backdated_backup"
+        assert cli(*args, stamp(LATER))["status"] == "backed_up"
+        assert cli(*args, stamp(AT), expected=1)["error"]["code"] == "backdated_backup"
+    assert status(root, AT)["last_verified_backup"] is None
+
+
+def test_p45_same_epoch_archive_has_no_live_authority(fixture):
+    root, policy = fixture
+    gen = backup(root, AT)["generation"]
+    restore(root, gen, "active", handoff=True)
+    newer = backup(root, LATER, kind="important", trigger=digest(b"important"))["generation"]
+    with writer(root, "active", 2) as db:
+        db.execute("UPDATE ipos SET active=0")
+    shutil.copyfile(root / "backup" / newer / "ipo.db", root / "restore/active/ipo.db")
+    with pytest.raises(PublicationError, match="unverified_store_identity"):
+        publish(root, LATER, LATER, policy)

@@ -1,7 +1,7 @@
 """WAL-aware fictional backup, validation and explicit writer handoff."""
 from contextlib import closing, contextmanager
 from base64 import b64encode
-from .observation_time import IST
+from .observation_time import IST, instant
 import hashlib
 import os
 from pathlib import Path
@@ -47,7 +47,31 @@ def sqlite_value(value):
     return type(value).__name__, str(value)
 
 
-def db_evidence(path):
+# Only evidence/receipt clocks. A bidding deadline, future listing date,
+# scheduled opportunity or lease expiry does not date the snapshot.
+EVIDENCE_CLOCKS = {
+    "observed_at", "ingested_at", "attempted_at", "verified_at", "recorded_at",
+    "known_at", "first_known_at", "received_at", "refreshed_at", "changed_at",
+    "resolved_at", "forecasted_at", "outcome_verified_at", "created_at", "ended_at",
+}
+
+
+def require_snapshot_cutoff(path, at):
+    # Inspect the actual SQLite copy, including committed WAL records. Legacy
+    # schemas vary and timestamps with different offsets cannot sort as text.
+    with closing(read_db(path)) as db:
+        for table, column in db.execute("""SELECT m.name, p.name FROM sqlite_master m
+                JOIN pragma_table_info(m.name) p WHERE m.type='table'"""):
+            if column not in EVIDENCE_CLOCKS:
+                continue
+            quoted = '"' + table.replace('"', '""') + '"'
+            for (raw,) in db.execute(f'SELECT "{column}" FROM {quoted} WHERE "{column}" IS NOT NULL'):
+                when = instant(raw)
+                if when and when > at:
+                    raise PublicationError("backdated_backup")
+
+
+def db_evidence(path, *, sealed=False):
     with closing(read_db(path)) as db:
         if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or db.execute("PRAGMA foreign_key_check").fetchone():
             raise PublicationError("integrity_failed")
@@ -58,8 +82,11 @@ def db_evidence(path):
         anchors = {}
         for table in counts:
             quoted = '"' + table.replace('"', '""') + '"'
+            # Compare a live source with the sealed form of its private
+            # binding. All business tables and archive hashes remain exact.
+            columns = "generation,owner,epoch,NULL" if sealed and table == "hosting_binding" else "*"
             rows = sorted(tuple(sqlite_value(value) for value in row)
-                          for row in db.execute("SELECT * FROM " + quoted))
+                          for row in db.execute(f"SELECT {columns} FROM " + quoted))
             anchors[table] = digest(encode(rows))
         return dict(schema=digest(encode(schema)), counts=counts, anchors=anchors)
 
@@ -103,6 +130,8 @@ def verify(directory, expected=None, *, legacy=False):
             if (not file.is_file() or set(item) != {"bytes", "sha256"} or type(item["bytes"]) is not int
                     or file.stat().st_size != item["bytes"] or hash_file(file) != item["sha256"]):
                 raise ValueError
+        if version == 2:
+            require_snapshot_cutoff(safe(directory, "ipo.db"), point)
         if encode(db_evidence(safe(directory, "ipo.db"))) != encode(m["evidence"]):
             raise ValueError
         return m
@@ -163,8 +192,24 @@ def writer_state(root):
     raise PublicationError("invalid_authority")
 
 
-def authority(root):
+def has_binding(path, state):
+    # Only promoted fictional copies have a private identity. Business rows
+    # can advance independently, so hashing the whole live file is incorrect.
+    try:
+        with closing(read_db(path)) as db:
+            rows = db.execute("SELECT generation,owner,epoch,token FROM hosting_binding").fetchall()
+            return rows == [(state["generation"], state["owner"], state["epoch"], state["token"])]
+    except (KeyError, sqlite3.Error):
+        return False
+
+
+def authority(root, *, allow_lost=False):
     state = writer_state(root)
+    if state["generation"]:
+        path = db_path(root, state["owner"])
+        if not (allow_lost and not path.exists()) and (
+                state.get("binding_pending") or not has_binding(path, state)):
+            raise PublicationError("unverified_store_identity")
     return {k: state[k] for k in ("owner", "epoch")}
 
 
@@ -214,9 +259,12 @@ def backup(root, at, *, kind="daily", trigger=None, include=(), budget=None, hoo
         raise PublicationError("invalid_backup_request")
     identity = kind + ":" + trigger
     with lock(safe(root, "private", "writer.lock")), lock(safe(root, "private", "backup.lock")):
+        source = db_path(root, authority(root)["owner"])
         old = generations(root)
         if found := next((v for v in reversed(old) if v["kind"] == kind and v["trigger"] == trigger
                           and set(include) <= v["files"].keys()), None):
+            if at < cutoff(found["completed_at"]):
+                raise PublicationError("backdated_backup")
             result = dict(status="unchanged", generation=found["generation"], cutoff_at=found["cutoff_at"])
             try:
                 prune(root, old)
@@ -234,7 +282,6 @@ def backup(root, at, *, kind="daily", trigger=None, include=(), budget=None, hoo
         sequence = max(last["sequence"] if last else 0, max((v["sequence"] for v in old), default=0)) + 1
         from .hosting_budget import dispatch
         parent = safe(root, "backup")
-        source = db_path(root, authority(root)["owner"])
         try:
             with dispatch(budget, identity, at):
                 with tempfile.TemporaryDirectory(dir=parent) as work:
@@ -244,7 +291,13 @@ def backup(root, at, *, kind="daily", trigger=None, include=(), budget=None, hoo
                     with closing(read_db(source)) as original, closing(sqlite3.connect(target)) as copy:
                         original.backup(copy)
                         copy.execute("PRAGMA journal_mode=DELETE")
+                        if copy.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='hosting_binding'").fetchone():
+                            # A backup cannot act as the live writer, even in
+                            # its originating epoch.
+                            copy.execute("UPDATE hosting_binding SET token=NULL")
+                            copy.commit()
                     hook("after_database")
+                    require_snapshot_cutoff(target, at)
                     for name in include:
                         companion = safe(root, "private", name)
                         before = hash_file(companion)
@@ -298,9 +351,13 @@ def restore(root, generation, destination, *, handoff=False, recover_lost=False,
     with lock(safe(root, "private", "writer.lock")), lock(safe(root, "private", "backup.lock")):
         legacy = not (handoff or recover_lost)
         manifest = verify(original, generation, legacy=legacy)
-        old = authority(root)
         handoff = handoff or recover_lost
         pending = safe(root, "private", "handoff.json")
+        state = writer_state(root)
+        if (handoff and state.get("binding_pending") and state["owner"] == destination
+                and state["generation"] == generation):
+            finish_binding(root, state, hook)
+        old = authority(root, allow_lost=recover_lost)
         if old["owner"] == destination:
             check_store(db_path(root, destination), full=True)
             if (handoff and writer_state(root)["generation"] == generation
@@ -311,7 +368,7 @@ def restore(root, generation, destination, *, handoff=False, recover_lost=False,
         active = db_path(root, old["owner"])
         if recover_lost and active.exists():
             raise PublicationError("authoritative_store_present")
-        if handoff and not recover_lost and db_evidence(active) != manifest["evidence"]:
+        if handoff and not recover_lost and db_evidence(active, sealed=True) != manifest["evidence"]:
             raise PublicationError("source_changed_since_backup")
         if handoff:
             save_control(pending, dict(previous=old, destination=destination, generation=generation))
@@ -345,17 +402,40 @@ def commit_handoff(root, pending, hook):
     transition = read_control(pending)
     previous, destination, generation = (transition[k] for k in ("previous", "destination", "generation"))
     path = db_path(root, destination)
-    if path != safe(root, "restore", destination, "ipo.db") or authority(root) != previous:
+    if path != safe(root, "restore", destination, "ipo.db") or authority(root, allow_lost=True) != previous:
         raise PublicationError("writer_fenced")
     hook("before_authority")
     verify(path.parent, generation)
     check_store(path, full=True)
     state = dict(version=2, owner=destination, epoch=previous["epoch"] + 1, generation=generation,
-                 location=str(path.relative_to(root)), activated_at=stamp(datetime.now(timezone.utc)))
+                 location=str(path.relative_to(root)), activated_at=stamp(datetime.now(timezone.utc)),
+                 token=os.urandom(32).hex(), binding_pending=True)
+    # Fence both owners until the exact sealed copy has a database-local
+    # identity. A crash on either side of the SQLite commit is replayable.
     save_control(safe(root, "private", "writer.json"), state)
+    hook("before_binding")
+    finish_binding(root, state, hook)
     hook("after_authority")
     if writer_state(root) != state:
         raise PublicationError("invalid_authority")
     check_store(path, full=True)
     pending.unlink(missing_ok=True)
     sync_dir(pending.parent)
+
+
+def finish_binding(root, state, hook):
+    path = db_path(root, state["owner"])
+    if not has_binding(path, state):
+        verify(path.parent, state["generation"])
+        with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("""CREATE TABLE IF NOT EXISTS hosting_binding (
+                generation TEXT, owner TEXT, epoch INTEGER, token TEXT)""")
+            db.execute("DELETE FROM hosting_binding")
+            db.execute("INSERT INTO hosting_binding VALUES (?,?,?,?)",
+                       (state["generation"], state["owner"], state["epoch"], state["token"]))
+    hook("after_binding")
+    if not has_binding(path, state):
+        raise PublicationError("unverified_store_identity")
+    state.pop("binding_pending")
+    save_control(safe(root, "private", "writer.json"), state)

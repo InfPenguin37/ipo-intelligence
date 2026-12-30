@@ -86,3 +86,5 @@ H26 · On cb713ad all 17 new tests failed in 3.65 s as expected across P44–P51
 H27 · P48–P50 C06–C10. Sourced revision identity, calendar order at explicit venue capture, tied partial field flags. First run exposed a legacy alias tie. Rerun of closure, review corrections, owner collection and tracking excluding pending findings passed 283 with 13 deselected in 17.36 s. Next test P44.
 
 H28 · P44 C13 C15–C17. Ambiguous switch and rollback retain cutoff and activation fences, require a fresh build and cannot claim installation success. Phase 4 crash, rollback, withdrawal, concurrency, newer and P43–44 selection passed 36 in 11.15 s. Next test P45–46.
+
+H29 · P45–46 D02–03 D06 D08–09 D11–12. Bound promoted copies, interrupted binding recovery, archive token removal, WAL and receipt cutoff checks. Recovery, historical and lifecycle selection passed 56 in 9.87 s. Next test P47 and quota transitions.
