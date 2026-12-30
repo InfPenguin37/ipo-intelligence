@@ -160,13 +160,9 @@ def publish(root, at, published, rules, builder=None, *, budget=None, hook=lambd
                          document=old)
             prior["checksum"] = digest(encode(prior))
         reservation = "publish:" + candidate["revision_id"]
-        if budget and not budget[0].reserve(reservation, *budget[1:], published, optional=True)["reserved"]:
-            raise PublicationError("budget_denied")
-        try:
+        from .hosting_budget import dispatch
+        with dispatch(budget, reservation, published, optional=True):
             switch(files, state, installed(state, candidate, published, at), candidate, prior, hook)
-        finally:
-            if budget:
-                budget[0].settle(reservation, dispatched=True)
         return dict(status="published", revision_id=candidate["revision_id"])
 
 

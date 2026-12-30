@@ -105,7 +105,7 @@ def test_concurrent_quota_reservations(fixture):
     with ThreadPoolExecutor(2) as pool:
         results = list(pool.map(lambda n: q.reserve(str(n), limits, meter, {"operations": 2}, AT), (1, 2)))
     assert sorted(r["reserved"] for r in results) == [False, True]
-    chosen = str(results.index(next(r for r in results if r["reserved"])) + 1)
+    chosen = next(r["ticket"] for r in results if r["reserved"])
     q.settle(chosen, dispatched=False)
     assert q.reserve("after-cancel", limits, meter, {"operations": 2}, AT)["reserved"]
 

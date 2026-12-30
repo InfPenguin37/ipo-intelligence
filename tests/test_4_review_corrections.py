@@ -384,3 +384,78 @@ restore(root,gen,"next",handoff=True,hook=lambda s:os._exit(29) if s==stage else
     fresh = backup(root, LATER, kind="important", trigger=digest(b"back"))
     restore(root, fresh["generation"], "return-copy", handoff=True)
     assert authority(root)["epoch"] == 3
+
+
+def test_concurrent_quota_subprocess_interruption(fixture):
+    root, _ = fixture
+    path = root / "private/parallel.db"
+    program = """
+from ipo_intel.hosting_budget import QuotaJournal
+from ipo_intel.hosting_demo import quota
+from ipo_intel.publication import cutoff
+import os, sys
+at = cutoff(sys.argv[2])
+limits, meter, _ = quota(at, 95)
+meter["operations"]["period_start"] = sys.argv[3]
+q = QuotaJournal(sys.argv[1])
+print("ready", flush=True)
+input()
+result = q.reserve("logical", limits, meter, dict(operations=2), at)
+if result["reserved"]:
+    q.transition(result["ticket"], "dispatching")
+    os._exit(77)
+assert result["resources"]["operations"]["projected"] == 100
+"""
+    children = [subprocess.Popen([sys.executable, "-c", program, path, stamp(AT), start],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for start in
+                ("2026-04-10T00:00:00Z", "2026-04-10T05:30:00.000000+05:30")]
+    for child in children:
+        assert child.stdout.readline().strip() == "ready"
+    for child in children:
+        child.stdin.write("\n")
+        child.stdin.flush()
+    assert sorted(child.wait(10) for child in children) == [0, 77]
+    q = QuotaJournal(path)
+    assert not q.reserve("later", *quota(AT, 96), AT)["reserved"]
+    day = AT + timedelta(days=1)
+    assert q.reserve("later", *quota(day, 96), day)["reserved"]
+
+
+def test_quota_multiple_resources_and_transition(fixture):
+    q = QuotaJournal(fixture[0] / "private/q.db")
+    limits, usage, requested = quota(AT, 97)
+    assert not q.reserve("bad", limits, usage, dict(requested, missing=1), AT)["reserved"]
+    ticket = q.reserve("ok", limits, usage, requested, AT)["ticket"]
+    q.settle(ticket, dispatched=False)
+    q.settle(ticket, dispatched=False)
+    with pytest.raises(PublicationError):
+        q.settle(ticket, dispatched=True)
+    for key in ("period_start", "reset_at"):
+        changed = copy.deepcopy(usage)
+        changed["operations"][key] = stamp(AT - timedelta(hours=1) if key=="period_start" else LATER)
+        assert not q.reserve("changed", limits, changed, requested, AT)["reserved"]
+    with sqlite3.connect(q.path) as db:
+        assert db.execute("SELECT count(*) FROM allocations").fetchone()[0] == 1
+
+
+def test_quota_legacy_preserved(fixture):
+    q = QuotaJournal(fixture[0] / "private/q.db")
+    with sqlite3.connect(q.path) as db:
+        db.execute("CREATE TABLE budget AS SELECT 'unknown' AS operation")
+    assert q.reserve("a", *quota(AT), AT)["reason"] == "legacy_journal_unverified"
+
+
+def test_k04_crash_quota_replay(fixture):
+    root, rules = fixture
+    journal = QuotaJournal(root / "private/q.db")
+    budget = (journal, *quota(AT))
+    def fail(stage):
+        if stage == "after_switch":
+            raise OSError
+    with pytest.raises(OSError):
+        publish(root, AT, AT, rules, hook=fail, budget=budget)
+    assert publish(root, AT, AT, rules, budget=budget)["status"] == "unchanged"
+    backup(root, AT, budget=budget)
+    assert backup(root, AT, budget=budget)["status"] == "unchanged"
+    with sqlite3.connect(journal.path) as db:
+        assert db.execute("SELECT status FROM attempts ORDER BY ticket").fetchall() == [("uncertain",), ("consumed",)]

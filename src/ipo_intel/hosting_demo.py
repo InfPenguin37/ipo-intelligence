@@ -89,9 +89,10 @@ def seed(root, number):
 
 
 def quota(at, used=0, limit=100):
+    start = at.replace(hour=0, minute=0, second=0, microsecond=0)
     return ({"operations": {"allowance": limit, "hard_free_stop": True, "recovery": 1}},
-            {"operations": {"used": used, "period_start": (at - timedelta(hours=1)).isoformat(),
-                            "measured_at": at.isoformat(), "reset_at": (at + timedelta(hours=23)).isoformat()}},
+            {"operations": {"used": used, "period_start": start.isoformat(),
+                            "measured_at": at.isoformat(), "reset_at": (start + timedelta(days=1)).isoformat()}},
             {"operations": 1})
 
 
@@ -126,10 +127,10 @@ def rehearse(directory, profile):
             record_outcome(db, dict(base, nse_open=121), later)
         wal_sizes.append(wal.stat().st_size if wal.exists() else 0)
     corrected = publish(root, later, later, permission, budget=(journal, *quota(later)))
-    replay = publish(root, later, later + timedelta(seconds=1), permission)
-    blocked = journal.reserve("viral", *quota(later, used=99), later)
+    replay = publish(root, later, later + timedelta(seconds=1), permission, budget=(journal, *quota(later)))
     backup_start = time.monotonic()
-    saved = backup(root, later, kind="important", trigger=digest(encode(base)))
+    saved = backup(root, later, kind="important", trigger=digest(encode(base)), budget=(journal, *quota(later)))
+    blocked = journal.reserve("viral", *quota(later, used=99), later)
     backup_seconds = time.monotonic() - backup_start
     restore_start = time.monotonic()
     restore(root, saved["generation"], "copy")

@@ -1,5 +1,6 @@
 """Offline workload estimates and prospective local quota reservations."""
-from contextlib import closing
+from contextlib import closing, contextmanager
+from .publication import PublicationError, stamp
 from datetime import timedelta
 from decimal import Decimal
 import sqlite3
@@ -22,6 +23,9 @@ def rounded(n, d):
 def workload(profile, snapshot_bytes=65536, backup_bytes=413696, runtime_seconds=60,
              retained_monthly_bytes=1048576, installed_bytes=210000000, base_bytes=380928,
              wal_peak_bytes=1610952):
+    for value in (snapshot_bytes, backup_bytes, runtime_seconds, retained_monthly_bytes,
+                  installed_bytes, base_bytes, wal_peak_bytes):
+        count(value)
     profile_inputs = PROFILES[profile] if isinstance(profile, str) else [profile[k] for k in PROFILE_FIELDS]
     readers, visits, pages, issues, bid_days, days, bots, retry, hours = map(count, profile_inputs)
     cold = readers * visits * days
@@ -54,7 +58,7 @@ def workload(profile, snapshot_bytes=65536, backup_bytes=413696, runtime_seconds
 
 
 def count(value):
-    if type(value) is not int or value < 0:
+    if type(value) is not int or not 0 <= value < 2**63:
         raise ValueError("invalid_quota")
     return value
 
@@ -104,38 +108,84 @@ class QuotaJournal:
 
     def reserve(self, operation, limits, usage, requested, at, *, optional=False):
         with closing(sqlite3.connect(self.path, isolation_level=None)) as db:
-            db.execute("""CREATE TABLE IF NOT EXISTS budget (
-                operation TEXT, resource TEXT, period TEXT, amount INTEGER, status TEXT,
-                PRIMARY KEY(operation,resource,period))""")
             db.execute("BEGIN IMMEDIATE")
-            active = {}
-            for resource in requested:
-                meter = usage.get(resource)
-                period = meter.get("period_start") if isinstance(meter, dict) else None
-                active[resource] = db.execute(
-                    "SELECT coalesce(sum(amount),0) FROM budget WHERE resource=? AND period=? AND status!='cancelled'",
-                    (resource, period),
-                ).fetchone()[0]
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='budget'").fetchone():
+                if db.execute("SELECT 1 FROM budget LIMIT 1").fetchone():
+                    return denied("legacy_journal_unverified")
+            db.execute("""CREATE TABLE IF NOT EXISTS windows (
+                resource TEXT PRIMARY KEY, start TEXT, reset TEXT, measured TEXT)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS attempts (
+                ticket INTEGER PRIMARY KEY AUTOINCREMENT, operation TEXT, status TEXT)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS allocations (
+                ticket INTEGER, resource TEXT, start TEXT, reset TEXT, amount INTEGER,
+                PRIMARY KEY(ticket,resource))""")
+            check = evaluate(limits, usage, requested, at)
+            if any(row["projected"] is None for row in check["resources"].values()):
+                return dict(check, reserved=False)
+            active, periods = {}, {}
+            for name in requested:
+                start, reset, measured = (stamp(instant(usage[name][k]))
+                                          for k in ("period_start", "reset_at", "measured_at"))
+                last = db.execute("SELECT start,reset,measured FROM windows WHERE resource=?", (name,)).fetchone()
+                if last and (measured < last[2] or ((start, reset) != last[:2] and start < last[1])):
+                    return denied("inconsistent_meter")
+                periods[name] = start, reset, measured
+                active[name] = db.execute("""SELECT coalesce(sum(amount),0) FROM allocations
+                    JOIN attempts USING(ticket) WHERE resource=? AND start=? AND reset=?
+                    AND status!='cancelled'""", (name, start, reset)).fetchone()[0]
             result = evaluate(limits, usage, requested, at, active)
-            permitted = result["allows_optional" if optional else "allows_essential"]
-            keys = [(operation, r, usage[r]["period_start"]) for r in requested] if permitted else []
-            if any(db.execute("SELECT 1 FROM budget WHERE operation=? AND resource=? AND period=?", key).fetchone()
-                   for key in keys):
-                permitted = False
-                result["reason"] = "duplicate_operation"
-            if permitted:
-                for key in keys:
-                    r = key[1]
-                    inc = limits[r].get("increment", 1)
-                    db.execute("INSERT INTO budget VALUES (?,?,?,?,'reserved')",
-                               (*key, rounded(requested[r], inc) * inc))
+            db.executemany("INSERT OR REPLACE INTO windows VALUES (?,?,?,?)",
+                           [(r, *period) for r, period in periods.items()])
+            result["reserved"] = result["allows_optional" if optional else "allows_essential"]
+            if result["reserved"]:
+                ticket = db.execute("INSERT INTO attempts(operation,status) VALUES (?,'prepared')",
+                                    (operation,)).lastrowid
+                result["ticket"] = ticket
+                for name, amount in requested.items():
+                    increment = limits[name].get("increment", 1)
+                    db.execute("INSERT INTO allocations VALUES (?,?,?,?,?)",
+                               (ticket, name, *periods[name][:2], rounded(amount, increment) * increment))
             db.commit()
-            result["reserved"] = permitted
             return result
 
-    def settle(self, operation, *, dispatched):
-        # A successful or possibly dispatched operation stays charged. An explicit
-        # cancellation releases only work that the caller knows never started.
+    def transition(self, ticket, target):
+        allowed = {"prepared": {"dispatching", "cancelled"}, "dispatching": {"consumed", "uncertain"}}
         with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute("UPDATE budget SET status=? WHERE operation=? AND status='reserved'",
-                       ("consumed" if dispatched else "cancelled", operation))
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT status FROM attempts WHERE ticket=?", (ticket,)).fetchone()
+            if not row or type(ticket) is not int:
+                raise PublicationError("unknown_ticket")
+            if row[0] != target:
+                if target not in allowed.get(row[0], ()):
+                    raise PublicationError("invalid_settlement")
+                db.execute("UPDATE attempts SET status=? WHERE ticket=?", (target, ticket))
+
+    def settle(self, ticket, *, dispatched):
+        if type(dispatched) is not bool:
+            raise PublicationError("invalid_settlement")
+        self.transition(ticket, "consumed" if dispatched else "cancelled")
+
+
+def denied(reason):
+    return dict(schema_version=1, state="UNKNOWN", reason=reason, reserved=False,
+                resources={}, allows_essential=False, allows_optional=False)
+
+
+@contextmanager
+def dispatch(budget, operation, at, *, optional=False):
+    if not budget:
+        yield
+        return
+    journal, *args = budget
+    result = journal.reserve(operation, *args, at, optional=optional)
+    if not result["reserved"]:
+        raise PublicationError("budget_denied")
+    ticket = result["ticket"]
+    journal.transition(ticket, "dispatching")
+    try:
+        yield
+    except BaseException:
+        journal.transition(ticket, "uncertain")
+        raise
+    else:
+        journal.settle(ticket, dispatched=True)

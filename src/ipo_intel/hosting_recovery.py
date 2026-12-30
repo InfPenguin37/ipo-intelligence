@@ -223,65 +223,60 @@ def backup(root, at, *, kind="daily", trigger=None, include=(), budget=None, hoo
         if ((last and at < cutoff(last["at"])) or (old and at < cutoff(old[-1]["completed_at"]))):
             raise PublicationError("backdated_backup")
         sequence = max(last["sequence"] if last else 0, max((v["sequence"] for v in old), default=0)) + 1
-        if budget and not budget[0].reserve(identity, *budget[1:], at)["reserved"]:
-            warn(root, identity, at, "budget_denied")
-            raise PublicationError("budget_denied")
+        from .hosting_budget import dispatch
         parent = safe(root, "backup")
         source = db_path(root, authority(root)["owner"])
         try:
-            with tempfile.TemporaryDirectory(dir=parent) as work:
-                stage = Path(work) / "copy"
-                stage.mkdir(mode=0o700)
-                target = stage / "ipo.db"
-                with closing(read_db(source)) as original, closing(sqlite3.connect(target)) as copy:
-                    original.backup(copy)
-                    copy.execute("PRAGMA journal_mode=DELETE")
-                hook("after_database")
-                for name in include:
-                    companion = safe(root, "private", name)
-                    before = hash_file(companion)
-                    shutil.copyfile(companion, stage / name)
-                    if before != hash_file(companion) or before != hash_file(stage / name):
-                        raise PublicationError("companion_changed")
-                evidence = db_evidence(target)
-                files = {p.name: dict(bytes=p.stat().st_size, sha256=hash_file(p)) for p in stage.iterdir()}
-                fields = dict(kind=kind, trigger=trigger, files=files, evidence=evidence)
-                manifest = dict(**fields, schema_version=2, sequence=sequence, validation="passed",
-                                application_revision="phase4-v2", cutoff_at=stamp(at), completed_at=stamp(at),
-                                companion_excluded=sorted(set(COMPANIONS) - set(include)))
-                generation = manifest["generation"] = digest(encode(manifest))
-                for path in stage.iterdir():
-                    with path.open("rb") as file:
-                        os.fsync(file.fileno())
-                write_json(stage / "manifest.json", manifest, stage)
-                verify(stage, generation)
-                hook("before_backup_commit")
-                save_control(counter, dict(sequence=sequence, at=stamp(at)))
-                if safe(parent, generation).exists():
-                    raise PublicationError("generation_collision")
-                os.rename(stage, safe(parent, generation))
-                sync_dir(parent)
-            hook("after_backup_commit")
-            verify(safe(parent, generation), generation)
-            result = dict(status="backed_up", generation=generation, cutoff_at=manifest["cutoff_at"])
+            with dispatch(budget, identity, at):
+                with tempfile.TemporaryDirectory(dir=parent) as work:
+                    stage = Path(work) / "copy"
+                    stage.mkdir(mode=0o700)
+                    target = stage / "ipo.db"
+                    with closing(read_db(source)) as original, closing(sqlite3.connect(target)) as copy:
+                        original.backup(copy)
+                        copy.execute("PRAGMA journal_mode=DELETE")
+                    hook("after_database")
+                    for name in include:
+                        companion = safe(root, "private", name)
+                        before = hash_file(companion)
+                        shutil.copyfile(companion, stage / name)
+                        if before != hash_file(companion) or before != hash_file(stage / name):
+                            raise PublicationError("companion_changed")
+                    evidence = db_evidence(target)
+                    files = {p.name: dict(bytes=p.stat().st_size, sha256=hash_file(p)) for p in stage.iterdir()}
+                    fields = dict(kind=kind, trigger=trigger, files=files, evidence=evidence)
+                    manifest = dict(**fields, schema_version=2, sequence=sequence, validation="passed",
+                                    application_revision="phase4-v2", cutoff_at=stamp(at), completed_at=stamp(at),
+                                    companion_excluded=sorted(set(COMPANIONS) - set(include)))
+                    generation = manifest["generation"] = digest(encode(manifest))
+                    for path in stage.iterdir():
+                        with path.open("rb") as file:
+                            os.fsync(file.fileno())
+                    write_json(stage / "manifest.json", manifest, stage)
+                    verify(stage, generation)
+                    hook("before_backup_commit")
+                    save_control(counter, dict(sequence=sequence, at=stamp(at)))
+                    if safe(parent, generation).exists():
+                        raise PublicationError("generation_collision")
+                    os.rename(stage, safe(parent, generation))
+                    sync_dir(parent)
+                hook("after_backup_commit")
+                verify(safe(parent, generation), generation)
+                result = dict(status="backed_up", generation=generation, cutoff_at=manifest["cutoff_at"])
+                try:
+                    prune(root, generations(root))
+                    warn(root, identity, at)
+                except (OSError, ValueError):
+                    result["warning"] = "retention_failed"
+                    warn(root, identity, at, result["warning"])
+                verify(safe(parent, generation), generation)
+                return result
+        except (OSError, ValueError, sqlite3.Error) as exc:
             try:
-                prune(root, generations(root))
-                warn(root, identity, at)
-            except (OSError, ValueError):
-                result["warning"] = "retention_failed"
-                warn(root, identity, at, result["warning"])
-            verify(safe(parent, generation), generation)
-            return result
-        except (OSError, ValueError, sqlite3.Error):
-            try:
-                warn(root, identity, at, "backup_failed")
+                warn(root, identity, at, "budget_denied" if str(exc) == "budget_denied" else "backup_failed")
             except OSError:
-                # The backup error still reaches the operator when the disk cannot log it.
                 pass
             raise
-        finally:
-            if budget:
-                budget[0].settle(identity, dispatched=True)
 
 
 def restore(root, generation, destination, *, handoff=False, recover_lost=False, hook=lambda _: None):
