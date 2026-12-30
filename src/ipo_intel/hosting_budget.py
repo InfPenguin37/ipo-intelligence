@@ -1,6 +1,6 @@
 """Offline workload estimates and prospective local quota reservations."""
 from contextlib import closing, contextmanager
-from .publication import PublicationError, stamp
+from .publication import PublicationError, stamp, cutoff, encode, digest
 from datetime import timedelta
 from decimal import Decimal
 import sqlite3
@@ -124,10 +124,13 @@ class QuotaJournal:
             db.execute("""CREATE TABLE IF NOT EXISTS allocations (
                 ticket INTEGER, resource TEXT, start TEXT, reset TEXT, amount INTEGER,
                 PRIMARY KEY(ticket,resource))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS dispatch_grants (
+                ticket INTEGER, resource TEXT, prepared_at TEXT, measured TEXT, max_age INTEGER, basis TEXT,
+                PRIMARY KEY(ticket,resource))""")
             check = evaluate(limits, usage, requested, at)
             if any(row["projected"] is None for row in check["resources"].values()):
                 return dict(check, reserved=False)
-            active, periods = {}, {}
+            active, periods, basis = {}, {}, {}
             for name in requested:
                 start, reset, measured = (stamp(instant(usage[name][k]))
                                           for k in ("period_start", "reset_at", "measured_at"))
@@ -135,6 +138,14 @@ class QuotaJournal:
                 if last and (measured < last[2] or ((start, reset) != last[:2] and start < last[1])):
                     return denied("inconsistent_meter")
                 periods[name] = start, reset, measured
+                # A corrected reading can reuse its measurement timestamp.
+                spec, meter = limits[name], usage[name]
+                basis[name] = digest(encode([meter["used"], meter.get("shared", 0), spec["allowance"],
+                    spec.get("increment", 1), spec.get("recovery", 0), spec.get("lag", 0),
+                    spec.get("max_age_seconds", 300)]))
+                db.execute('''UPDATE dispatch_grants SET basis=NULL WHERE resource=? AND basis!=?
+                              AND ticket IN (SELECT ticket FROM attempts WHERE status='prepared')''',
+                           (name, basis[name]))
                 active[name] = db.execute("""SELECT coalesce(sum(amount),0) FROM allocations
                     JOIN attempts USING(ticket) WHERE resource=? AND start=? AND reset=?
                     AND status!='cancelled'""", (name, start, reset)).fetchone()[0]
@@ -150,20 +161,46 @@ class QuotaJournal:
                     increment = limits[name].get("increment", 1)
                     db.execute("INSERT INTO allocations VALUES (?,?,?,?,?)",
                                (ticket, name, *periods[name][:2], rounded(amount, increment) * increment))
+                    db.execute("INSERT INTO dispatch_grants VALUES (?,?,?,?,?,?)",
+                               (ticket, name, stamp(at), periods[name][2],
+                                limits[name].get("max_age_seconds", 300), basis[name]))
             db.commit()
             return result
 
-    def transition(self, ticket, target):
+    @staticmethod
+    def _check_dispatch(db, ticket, at):
+        # A reset may have retired one resource while this process waited.
+        # Check the whole ticket inside the same write transaction as dispatch.
+        if at is None or at.utcoffset() is None or not db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='dispatch_grants'").fetchone():
+            raise PublicationError("invalid_dispatch_grant")
+        rows = db.execute("""SELECT a.start,a.reset,w.start,w.reset,w.measured,
+                                    g.prepared_at,g.measured,g.max_age,g.basis
+                             FROM allocations a LEFT JOIN windows w USING(resource)
+                             LEFT JOIN dispatch_grants g USING(ticket,resource)
+                             WHERE a.ticket=?""", (ticket,)).fetchall()
+        if not rows:
+            raise PublicationError("invalid_dispatch_grant")
+        for start, reset, live_start, live_reset, measured, prepared, granted, age, basis in rows:
+            if (not basis or not granted or (start, reset, granted) != (live_start, live_reset, measured)
+                    or not cutoff(prepared) <= at < cutoff(reset)
+                    or not timedelta(0) <= at - cutoff(granted) <= timedelta(seconds=age)):
+                raise PublicationError("expired_dispatch_grant")
+
+    def transition(self, ticket, target, *, at=None):
         allowed = {"prepared": {"dispatching", "cancelled"}, "dispatching": {"consumed", "uncertain"}}
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT status FROM attempts WHERE ticket=?", (ticket,)).fetchone()
             if not row or type(ticket) is not int:
                 raise PublicationError("unknown_ticket")
-            if row[0] != target:
-                if target not in allowed.get(row[0], ()):
-                    raise PublicationError("invalid_settlement")
-                db.execute("UPDATE attempts SET status=? WHERE ticket=?", (target, ticket))
+            if row[0] == target and target in {"consumed", "uncertain", "cancelled"}:
+                return
+            if target not in allowed.get(row[0], ()):
+                raise PublicationError("invalid_settlement")
+            if target == "dispatching":
+                self._check_dispatch(db, ticket, at)
+            db.execute("UPDATE attempts SET status=? WHERE ticket=?", (target, ticket))
 
     def settle(self, ticket, *, dispatched):
         if type(dispatched) is not bool:
@@ -186,7 +223,11 @@ def dispatch(budget, operation, at, *, optional=False):
     if not result["reserved"]:
         raise PublicationError("budget_denied")
     ticket = result["ticket"]
-    journal.transition(ticket, "dispatching")
+    try:
+        journal.transition(ticket, "dispatching", at=at)
+    except PublicationError:
+        journal.settle(ticket, dispatched=False)
+        raise
     try:
         yield
     except BaseException:

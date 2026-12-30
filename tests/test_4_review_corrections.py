@@ -402,7 +402,7 @@ print("ready", flush=True)
 input()
 result = q.reserve("logical", limits, meter, dict(operations=2), at)
 if result["reserved"]:
-    q.transition(result["ticket"], "dispatching")
+    q.transition(result["ticket"], "dispatching", at=at)
     os._exit(77)
 assert result["resources"]["operations"]["projected"] == 100
 """

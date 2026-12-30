@@ -102,9 +102,9 @@ def test_p47_reset_fences_prepared_dispatch(fixture):
     old = q.reserve("first", *quota(AT, 97), AT)["ticket"]
     new = QuotaJournal(q.path).reserve("next", *quota(tomorrow, 97), tomorrow)["ticket"]
     with pytest.raises(PublicationError):
-        q.transition(old, "dispatching")
+        q.transition(old, "dispatching", at=AT)
     q.settle(old, dispatched=False)
-    q.transition(new, "dispatching")
+    q.transition(new, "dispatching", at=tomorrow)
     q.settle(new, dispatched=True)
     assert not q.reserve("extra", *quota(tomorrow, 97), tomorrow)["reserved"]
 
@@ -264,3 +264,36 @@ def test_p45_same_epoch_archive_has_no_live_authority(fixture):
     shutil.copyfile(root / "backup" / newer / "ipo.db", root / "restore/active/ipo.db")
     with pytest.raises(PublicationError, match="unverified_store_identity"):
         publish(root, LATER, LATER, policy)
+
+
+@pytest.mark.parametrize("failure", ["stale", "early", "reset", "superseded", "corrected", "missing"])
+def test_p47_dispatch_checks_every_resource(fixture, failure):
+    q = QuotaJournal(fixture[0] / "private/budget.db")
+    limits, meter, requested = quota(AT)
+    limits["storage"] = dict(limits["operations"], max_age_seconds=60)
+    meter["storage"] = dict(meter["operations"], reset_at=stamp(AT + timedelta(seconds=90)))
+    requested["storage"] = 1
+    ticket = q.reserve("both", limits, meter, requested, AT)["ticket"]
+    if failure in {"superseded", "corrected"}:
+        if failure == "superseded":
+            meter["storage"]["measured_at"] = stamp(AT + timedelta(seconds=1))
+        meter["storage"]["used"] = 100
+        assert not q.reserve("other", limits, meter, {"storage": 1}, AT + timedelta(seconds=1))["reserved"]
+    times = dict(stale=61, early=-1, reset=90, superseded=2, corrected=2)
+    when = None if failure == "missing" else AT + timedelta(seconds=times[failure])
+    with pytest.raises(PublicationError):
+        q.transition(ticket, "dispatching", at=when)
+    q.settle(ticket, dispatched=False)
+
+
+def test_p47_inflight_settles_after_reset_but_cannot_dispatch_twice(fixture):
+    q = QuotaJournal(fixture[0] / "private/budget.db")
+    ticket = q.reserve("old", *quota(AT, 97), AT)["ticket"]
+    q.transition(ticket, "dispatching", at=LATER)
+    with pytest.raises(PublicationError):
+        q.transition(ticket, "dispatching", at=LATER)
+    day = AT + timedelta(days=1)
+    assert q.reserve("next", *quota(day, 97), day)["reserved"]
+    q.settle(ticket, dispatched=True)
+    q.settle(ticket, dispatched=True)
+    assert not q.reserve("extra", *quota(day, 97), day)["reserved"]
