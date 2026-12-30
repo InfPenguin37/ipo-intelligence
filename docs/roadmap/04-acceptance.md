@@ -78,3 +78,5 @@ H17 · P38/P41 · C02–04 C09–10. Strict nested decoding before ETag and shar
 H18 · P29/P39 · C13–17. Durable intent, byte identity and ordered policy epochs. 19 focused cases passed in 7.74s including os._exit across switches and withdrawal. P43 still reproduced as expected. Policy changes in tests now declare epochs.
 
 H19 · P32 P33 P36 P37 · D02 D03 D05–07 D12. Manifest v2, sealed file and archive identity, monotonic generation and retention. 23 focused tests passed in 4.28s. Retry accounting P40 remains for H21.
+
+H20 · P31 P35 · D08–11. Explicit authority and existing-only writer admission. 22 focused cases passed in 3.67s including independent reopen and four subprocess interruption points.

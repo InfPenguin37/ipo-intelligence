@@ -21,6 +21,9 @@ def create_root(root):
         out.write("fictional-v1\n")
     for part in ("operational", "publication", "private", "backup", "restore"):
         (root / part).mkdir(mode=0o700)
+    from datetime import datetime, timezone
+    save_control(root / "private/writer.json", dict(version=2, owner="operational", epoch=1,
+                 location="operational/ipo.db", generation=None, activated_at=datetime.now(timezone.utc).isoformat()))
     save_control(root / "private/current-meta.json", dict(rules=None, watermark=None, active=None))
     return root.resolve()
 

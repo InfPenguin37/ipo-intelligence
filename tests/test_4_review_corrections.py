@@ -343,3 +343,44 @@ def test_legacy_backup_compare_only(fixture):
     assert status(root, AT)["last_verified_backup"] is None
     with pytest.raises(PublicationError):
         restore(root, gen, "transfer", handoff=True)
+
+
+@pytest.mark.parametrize("damage", ["metadata", "empty", "unrelated"])
+def test_writer_invalid_store(fixture, damage):
+    root, _ = fixture
+    db = root / "operational/ipo.db"
+    if damage == "metadata":
+        (root / "private/writer.json").rename(root / "lost")
+    else:
+        db.write_bytes(b"")
+        if damage == "unrelated":
+            with sqlite3.connect(db) as con:
+                con.execute("CREATE TABLE unrelated (x)")
+    with pytest.raises(PublicationError):
+        with writer(root, "operational", 1):
+            pytest.fail("admitted")
+
+
+@pytest.mark.parametrize("stage", ["before_restore_commit", "after_restore_commit", "before_authority", "after_authority"])
+def test_crash_handoff_and_updated_replay(fixture, stage):
+    root, _ = fixture
+    gen = backup(root, AT)["generation"]
+    program = """
+import os,sys
+from ipo_intel.hosting_recovery import restore
+root,gen,stage=sys.argv[1:]
+restore(root,gen,"next",handoff=True,hook=lambda s:os._exit(29) if s==stage else None)
+"""
+    assert subprocess.run([sys.executable, "-c", program, root, gen, stage], timeout=10).returncode == 29
+    assert authority(root)["epoch"] == (2 if stage == "after_authority" else 1)
+    restore(root, gen, "next", handoff=True)
+    with writer(root, "next", 2) as db:
+        db.execute("UPDATE ipos SET active=0")
+    assert restore(root, gen, "next", handoff=True)["status"] == "unchanged"
+    with pytest.raises(PublicationError, match="writer_fenced"):
+        opening(root)
+    with pytest.raises(PublicationError, match="source_changed"):
+        restore(root, gen, "another", handoff=True)
+    fresh = backup(root, LATER, kind="important", trigger=digest(b"back"))
+    restore(root, fresh["generation"], "return-copy", handoff=True)
+    assert authority(root)["epoch"] == 3

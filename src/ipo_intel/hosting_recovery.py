@@ -144,15 +144,48 @@ def prune(root, items):
     sync_dir(safe(root, "backup"))
 
 
+RESERVED = {"operational", "publication", "private", "backup", "restore"}
+
+
+def writer_state(root):
+    state = read_control(safe(root, "private", "writer.json"))
+    try:
+        path = db_path(root, state["owner"])
+        if (state["version"] == 2 and type(state["epoch"]) is int and state["epoch"] >= 1
+                and state["location"] == str(path.relative_to(root)) and cutoff(state["activated_at"])
+                and ((state["owner"] == "operational" and state["epoch"] == 1 and state["generation"] is None)
+                     or (state["owner"] != "operational" and state["epoch"] > 1
+                         and GENERATION.fullmatch(state["generation"])))):
+            return state
+    except (KeyError, TypeError, ValueError):
+        pass
+    raise PublicationError("invalid_authority")
+
+
 def authority(root):
-    path = safe(root, "private", "writer.json")
-    return load(path) if path.exists() else {"owner": "operational", "epoch": 1}
+    state = writer_state(root)
+    return {k: state[k] for k in ("owner", "epoch")}
+
+
+def check_store(path, *, full=False):
+    if not path.is_file() or not path.stat().st_size:
+        raise PublicationError("missing_store")
+    try:
+        with closing(read_db(path)) as db:
+            db.execute("SELECT id,data,observed_at,active FROM ipos LIMIT 0")
+            db.execute("SELECT id,kind,ingested_at,payload FROM collection_evidence LIMIT 0")
+            db.execute("SELECT revision,listing_date FROM listing_outcomes LIMIT 0")
+            if full and (db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]
+                         or db.execute("PRAGMA foreign_key_check").fetchone()):
+                raise PublicationError("invalid_store")
+    except sqlite3.Error:
+        raise PublicationError("invalid_store") from None
 
 
 def db_path(root, owner):
     if owner == "operational":
         return safe(root, "operational", "ipo.db")
-    if re.fullmatch(r"[a-z][a-z0-9-]{0,39}", owner):
+    if owner not in RESERVED and re.fullmatch(r"[a-z][a-z0-9-]{0,39}", owner):
         return safe(root, "restore", owner, "ipo.db")
     raise PublicationError("unsafe_directory")
 
@@ -163,7 +196,9 @@ def writer(root, owner, epoch):
     with lock(safe(root, "private", "writer.lock")):
         if authority(root) != {"owner": owner, "epoch": epoch}:
             raise PublicationError("writer_fenced")
-        with closing(sqlite3.connect(db_path(root, owner))) as db, db:
+        path = db_path(root, owner)
+        check_store(path)
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db, db:
             db.execute("PRAGMA foreign_keys=ON")
             yield db
 
@@ -251,7 +286,7 @@ def backup(root, at, *, kind="daily", trigger=None, include=(), budget=None, hoo
 
 def restore(root, generation, destination, *, handoff=False, recover_lost=False, hook=lambda _: None):
     root = checked(root)
-    if not GENERATION.fullmatch(generation) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", destination):
+    if destination.casefold() in RESERVED or not GENERATION.fullmatch(generation) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", destination):
         raise PublicationError("unsafe_directory")
     original = safe(root, "backup", generation)
     parent = safe(root, "restore")
@@ -261,8 +296,12 @@ def restore(root, generation, destination, *, handoff=False, recover_lost=False,
         manifest = verify(original, generation, legacy=legacy)
         old = authority(root)
         handoff = handoff or recover_lost
-        if target.exists() and old["owner"] == destination:
-            if handoff and load(safe(target, "manifest.json"))["generation"] == generation:
+        pending = safe(root, "private", "handoff.json")
+        if old["owner"] == destination:
+            check_store(db_path(root, destination), full=True)
+            if (handoff and writer_state(root)["generation"] == generation
+                    and load(safe(target, "manifest.json")) == manifest):
+                pending.unlink(missing_ok=True)
                 return dict(status="unchanged", generation=generation)
             raise PublicationError("unsafe_directory")
         active = db_path(root, old["owner"])
@@ -270,11 +309,13 @@ def restore(root, generation, destination, *, handoff=False, recover_lost=False,
             raise PublicationError("authoritative_store_present")
         if handoff and not recover_lost and db_evidence(active) != manifest["evidence"]:
             raise PublicationError("source_changed_since_backup")
+        if handoff:
+            save_control(pending, dict(previous=old, destination=destination, generation=generation))
         if target.exists():
             if verify(target, generation, legacy=legacy)["generation"] != generation:
                 raise PublicationError("unsafe_directory")
             if handoff:
-                commit_handoff(root, destination, old["epoch"] + 1)
+                commit_handoff(root, pending, hook)
             return dict(status="unchanged", generation=generation)
         with tempfile.TemporaryDirectory(dir=parent) as work:
             stage = Path(work) / "copy"
@@ -291,11 +332,26 @@ def restore(root, generation, destination, *, handoff=False, recover_lost=False,
         hook("after_restore_commit")
         verify(target, generation, legacy=legacy)
         if handoff:
-            commit_handoff(root, destination, old["epoch"] + 1)
+            commit_handoff(root, pending, hook)
         return dict(status="restored", generation=generation, cutoff_at=manifest["cutoff_at"] if manifest["schema_version"] == 2 else None)
 
 
-
-def commit_handoff(root, destination, epoch):
-    private = safe(root, "private")
-    write_json(safe(private, "writer.json"), {"owner": destination, "epoch": epoch}, private)
+def commit_handoff(root, pending, hook):
+    from datetime import datetime, timezone
+    transition = read_control(pending)
+    previous, destination, generation = (transition[k] for k in ("previous", "destination", "generation"))
+    path = db_path(root, destination)
+    if path != safe(root, "restore", destination, "ipo.db") or authority(root) != previous:
+        raise PublicationError("writer_fenced")
+    hook("before_authority")
+    verify(path.parent, generation)
+    check_store(path, full=True)
+    state = dict(version=2, owner=destination, epoch=previous["epoch"] + 1, generation=generation,
+                 location=str(path.relative_to(root)), activated_at=stamp(datetime.now(timezone.utc)))
+    save_control(safe(root, "private", "writer.json"), state)
+    hook("after_authority")
+    if writer_state(root) != state:
+        raise PublicationError("invalid_authority")
+    check_store(path, full=True)
+    pending.unlink(missing_ok=True)
+    sync_dir(pending.parent)
