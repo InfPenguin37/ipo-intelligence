@@ -82,3 +82,5 @@ H19 · P32 P33 P36 P37 · D02 D03 D05–07 D12. Manifest v2, sealed file and arc
 H20 · P31 P35 · D08–11. Explicit authority and existing-only writer admission. 22 focused cases passed in 3.67s including independent reopen and four subprocess interruption points.
 
 H21 · P30 P40 · B07–10 D07. UTC windows, atomic multi-resource tickets, monotone settlement, simulated dispatch and retry. 18 focused cases passed in 3.39s including competing subprocesses with one abrupt exit. Cancellation now uses ticket IDs.
+
+H22 · P34 P42 · C02–11. Stored capture order, calendar and price provenance, v1/v2 fixtures. Initial run exposed 20 failures from a stored Calendar venue losing attribution. Matching its original receipt resolved these. 175 passed in 24.38s excluding P43. Unsupported-version probe uses 99.

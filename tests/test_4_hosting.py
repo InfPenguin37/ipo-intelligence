@@ -205,7 +205,7 @@ def test_private_fields_and_revoked_outcome_rights(fixture):
 
 def test_unknown_schema_optional_and_nested_field(fixture):
     doc = view(fixture)
-    bad = dict(doc, schema_version=2)
+    bad = dict(doc, schema_version=99)
     with pytest.raises(PublicationError, match="unsupported_schema"):
         validate(bad)
     doc["next_refresh_at"] = stamp(AT + timedelta(hours=1))

@@ -15,12 +15,13 @@ def add_record(db, kind, record, at):
         (record["issue_id"], kind, stamp(at), json.dumps(record, sort_keys=True, allow_nan=False))).rowcount
 
 
-def records(db, issue_id, kind, as_of=None):
+def records(db, issue_id, kind, as_of=None, *, capture=False):
     keys = issue_aliases(db, issue_id, as_of)
     rows = [row for key in keys for row in db.execute(
         "SELECT id,payload,ingested_at FROM collection_evidence WHERE issue_id=? AND kind=?", (key, kind)
     ) if as_of is None or (instant(row[2]) and instant(row[2]) <= as_of)]
-    return [dict(json.loads(payload), ingested_at=at) for _, payload, at in sorted(rows)]
+    return [dict(json.loads(payload), ingested_at=at, **({"_capture": seq} if capture else {}))
+            for seq, payload, at in sorted(rows)]
 
 
 def validate_correction(correct, reason):

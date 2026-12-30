@@ -459,3 +459,41 @@ def test_k04_crash_quota_replay(fixture):
     assert backup(root, AT, budget=budget)["status"] == "unchanged"
     with sqlite3.connect(journal.path) as db:
         assert db.execute("SELECT status FROM attempts ORDER BY ticket").fetchall() == [("uncertain",), ("consumed",)]
+
+
+def test_p34_k18_restricted_milestone(fixture):
+    root, _ = fixture
+    with writer(root, "operational", 1) as db:
+        assert milestone(db, "z", 12)
+        assert milestone(db, "a", 0, source="private", known=LATER)
+    assert issue(view(fixture))["milestones"][-1]["fields"]["sub_retail"]["value"] == 12
+    assert not issue(view(fixture, LATER))["milestones"]
+
+
+def test_p42_calendar_same_value_and_omission(fixture):
+    from ipo_intel.hosting_demo import calendar_row
+    root, rules = fixture
+    first = publish(root, AT, AT, rules)
+    with writer(root, "operational", 1) as db:
+        calendar_row(db, KEY, {"price_band_high": 100}, LATER)
+    assert publish(root, LATER, LATER, rules)["revision_id"] != first["revision_id"]
+    fields = issue(current(root))["calendar_receipts"]
+    assert fields["price_band_high"]["observed_at"] == stamp(LATER)
+    assert fields["name"]["carried"] and not fields["price_band_high"]["carried"]
+
+
+def test_p42_same_time_outcome(fixture):
+    opening(fixture[0], final_issue_price=98, nse_open=120)
+    opening(fixture[0], nse_open=121)
+    receipts = issue(view(fixture))["outcome"]["field_receipts"]
+    assert receipts["final_issue_price"]["carried"]
+    assert not receipts["listing_open_price"]["carried"]
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_contract_examples(version):
+    from pathlib import Path
+    from ipo_intel.publication import validate
+    doc = load(Path(__file__).parent / f"fixtures/hosting/publication-v{version}.json")
+    assert validate(doc)["schema_version"] == version
+    assert issue(doc)["outcome"]["listing_open_gain_rupees"] == 22

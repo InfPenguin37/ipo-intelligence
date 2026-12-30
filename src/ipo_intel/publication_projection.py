@@ -1,12 +1,11 @@
 """Project a single SQLite snapshot using existing observation selectors."""
 from contextlib import closing
-import json
 
 from . import calendar, operations as ops
 from .checkpoints import bidding_sessions, instant
 from .collection_evidence import schedule_at
 from .lifecycle import milestone_rows
-from .publication import (FINANCIALS, SUBSCRIPTIONS, WITHHELD, PublicationError, digest, encode,
+from .publication import (CALENDAR_FIELDS, FINANCIALS, SUBSCRIPTIONS, WITHHELD, PublicationError, digest, encode,
                           label_for, policy, project_fields, semantic, stamp, summarize, validate)
 from .store import Store
 from .venues import public_venues
@@ -26,24 +25,18 @@ def calendar_metadata(db, at, rules):
 
 
 def calendar_fields(db, key, at, rules):
-    """Require a source-backed match for each calendar field carried by the projection."""
-    authorized = {}
-    for alias in ops.issue_aliases(db, key, at):
-        for observed, source, raw, ingested, sequence in db.execute("""
-                SELECT r.observed_at,r.source,r.data,i.ingested_at,r.id
-                FROM calendar_receipt_order r JOIN calendar_receipt_ingestion i ON i.receipt_id=r.id
-                WHERE r.issue_id=? ORDER BY r.id""", (alias,)):
-            when, known = instant(observed), instant(ingested)
-            if when and known and max(when, known) <= at:
-                for name, value in ops.present_fields(json.loads(raw)).items():
-                    old = authorized.get(name)
-                    if old is None or (when, sequence) > old[:2]:
-                        authorized[name] = (when, sequence, label_for(rules, source, "calendar"), value)
-    return authorized
+    fields = {}
+    ops.canonical_calendar_history(db, key, at, provenance=fields)
+    latest = max((v[:2] for v in fields.values()), default=None)
+    return {name: (value, dict(source=label, observed_at=stamp(when), ingested_at=stamp(known),
+                               carried=(when, seq) < latest))
+            for name, (when, seq, source, known, value) in fields.items()
+            if known and (label := label_for(rules, source, "calendar"))}
 
 
 def outcome_view(db, key, listing, at, rules, allowed_exchanges):
-    facts, venue = ops.settlement_state(db, key, at)
+    facts, venue = ops.settlement_state(db, key, at, capture=True)
+    latest = max((v["_capture"] for v in facts.values() if "_capture" in v), default=None)
     row, state = ops.settlement_at(db, key, at)
     if venue != ops.benchmark(allowed_exchanges):
         venue = None
@@ -55,7 +48,7 @@ def outcome_view(db, key, listing, at, rules, allowed_exchanges):
             raw[name] = fact
             if label := label_for(rules, fact["source"], "outcome"):
                 receipts[name] = dict(value=fact["value"], unit="INR/share", observed_at=fact["observed_at"],
-                                      source=label, availability="available", carried=False)
+                                      source=label, availability="available", carried=fact.get("_capture") != latest)
     issue = receipts.get("final_issue_price", {}).get("value")
     opening = receipts.get("listing_open_price", {}).get("value")
     verified = bool(row and venue and len(receipts) == 2 and
@@ -106,24 +99,26 @@ def schedule_view(schedule, rules):
 
 
 def milestones(db, key, at, schedule, rules):
-    rows = milestone_rows(db, key, at, schedule, source_reference=lambda source: source)
-    result = {}
-    for row in sorted(rows, key=lambda r: (r["observed_at"], r["ingested_at"])):
-        if not row["applicable"]:
-            continue
-        event = row["event_at"]
-        target = result.setdefault(event, dict(event_at=event, roles=set(), fields={}))
-        label = label_for(rules, row["source"], "milestone")
-        # An explicitly supplied but restricted correction displaces the prior public value.
-        for field, value in row["values"].items():
-            target["fields"].pop(field, None)
-            if label:
-                target["fields"][field] = dict(value=value, unit="multiple", source=label, availability="available",
-                                              carried=False, **{k: row[k] for k in
-                                                               ("observed_at", "published_at", "ingested_at")})
-        if label:
-            target["roles"].update(row["applicable_roles"])
-    return [dict(item, roles=sorted(item["roles"])) for _, item in sorted(result.items()) if item["fields"]]
+    rows = milestone_rows(db, key, at, schedule, source_reference=lambda source: source, capture=True)
+    events = {}
+    for row in sorted(rows, key=lambda r: (r["observed_at"], r["_capture"])):
+        if row["applicable"]:
+            fields = events.setdefault(row["event_at"], {})
+            for field in row["values"]:
+                fields[field] = row
+    result = []
+    for event, selected in sorted(events.items()):
+        fields, roles = {}, set()
+        latest = max((row["observed_at"], row["_capture"]) for row in selected.values())
+        for name, row in selected.items():
+            if label := label_for(rules, row["source"], "milestone"):
+                fields[name] = dict(value=row["values"][name], unit="multiple", source=label,
+                                    availability="available", carried=(row["observed_at"], row["_capture"]) != latest,
+                                    **{k: row[k] for k in ("observed_at", "published_at", "ingested_at")})
+                roles.update(row["applicable_roles"])
+        if fields:
+            result.append(dict(event_at=event, roles=sorted(roles), fields=fields))
+    return result
 
 
 def field_clock(db, key, job, at):
@@ -146,39 +141,55 @@ def project(db, at, published, rules):
 
         def approved(name):
             row = fields.get(name)
-            return row[3] if row and row[2] and row[3] == item.get(name) else None
+            return row[0] if row else None
 
         if not approved("name"):
             continue
         scoped = {name: approved(name) for name in ("opening_date", "closing_date", "listing_date", "source_status")}
         exchanges = approved("exchanges") or ""
-        facts, _ = ops.settlement_state(db, key, at)
-        if fact := facts.get("exchanges"):
-            if label_for(rules, fact["source"], "outcome"):
-                exchanges = fact["value"]
-            elif fact["source"] == "Calendar" and fields.get("exchanges", (None, None, None))[2]:
-                exchanges = fields["exchanges"][3]
+        receipts = {k: row[1] for k, row in fields.items() if k in CALENDAR_FIELDS}
+        facts, _ = ops.settlement_state(db, key, at, capture=True)
+        for name in ("listing_date", "exchanges"):
+            fact = facts.get(name)
+            if not fact or (name == "exchanges" and "_capture" not in fact):
+                continue
+            # A frozen calendar benchmark in a previous settlement points
+            # back to its original calendar receipt, not an operator source.
+            if (name == "exchanges" and fact["source"] == "Calendar" and fact["_capture"][1] == 0
+                    and name in receipts and receipts[name]["observed_at"] == fact["observed_at"]
+                    and approved(name) == fact["value"]):
+                continue
+            receipts.pop(name, None)
+            label = label_for(rules, fact["source"], "outcome")
+            if name == "exchanges":
+                exchanges = fact["value"] if label else ""
+            if label:
+                receipts[name] = dict(source=label, observed_at=fact["observed_at"],
+                                      ingested_at=fact.get("ingested_at"), carried=False)
         outcome = outcome_view(db, key, scoped["listing_date"], at, rules, exchanges)
         if outcome["status"] == "verified":
             scoped["source_status"] = "listed"
         schedule = schedule_at(db, key, at)
         public_schedule = schedule_view(schedule, rules)
+        figures = project_fields(ops.financial_fields(db, key, at), FINANCIALS, "financial",
+                                 rules, field_clock(db, key, "financials", at))
+        withheld = any(v["availability"] == "rights_withheld" for v in figures.values())
         issues.append(dict(issue_id=key, name=approved("name"), visible=item["visible"],
                            status=calendar.status(scoped, at), opening_date=scoped["opening_date"],
                            closing_date=scoped["closing_date"], listing_date=outcome["listing_date"],
                            exchanges=public_venues(exchanges),
                            price_band_low=approved("price_band_low"), price_band_high=approved("price_band_high"),
-                           issue_size_cr=approved("issue_size_cr"), calendar_source=fields["name"][2],
-                           financials=project_fields(ops.financial_fields(db, key, at), FINANCIALS, "financial",
-                                                     rules, field_clock(db, key, "financials", at)),
+                           issue_size_cr=approved("issue_size_cr"), calendar_source=receipts["name"]["source"],
+                           calendar_receipts=receipts,
+                           financials=figures,
                            subscriptions=project_fields(ops.live_subscription_fields(db, key, at), SUBSCRIPTIONS,
                                                         "subscription", rules, field_clock(db, key, "subscriptions", at)),
                            schedule=public_schedule, milestones=milestones(db, key, at, schedule, rules)
                            if public_schedule else [], outcome=outcome,
-                           data_quality=[] if ops.financial_statement_complete(db, key, at)
+                           data_quality=[] if withheld or ops.financial_statement_complete(db, key, at)
                            else ["financial_statement_incomplete"]))
     issues.sort(key=lambda i: i["issue_id"])
-    doc = dict(schema_version=1, as_of=stamp(at), published_at=stamp(published), timezone="Asia/Kolkata",
+    doc = dict(schema_version=2, activated_at=stamp(published), as_of=stamp(at), published_at=stamp(published), timezone="Asia/Kolkata",
                currency="INR", kind="synthetic", freshness=calendar_metadata(db, at, rules), issues=issues,
                forecasts=WITHHELD, accuracy=WITHHELD, results=summarize(issues, at),
                attribution=sorted({r["label"] for r in rules["sources"].values() if r["categories"]}))

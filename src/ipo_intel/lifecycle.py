@@ -26,10 +26,10 @@ def dated_fields(fields, unit):
             for key, row in fields.items()}
 
 
-def milestone_rows(db, key, at, schedule, *, source_reference=source_label):
+def milestone_rows(db, key, at, schedule, *, source_reference=source_label, capture=False):
     grouped = {}
-    explicit = records(db, key, "subscription_milestone", at)
-    confirmations = (row for row in records(db, key, "observation", at) if
+    explicit = records(db, key, "subscription_milestone", at, capture=capture)
+    confirmations = (row for row in records(db, key, "observation", at, capture=capture) if
                      row.get("basis") == "confirmed_subscription" and row.get("feature") in ops.SUB_COLS)
     sessions = bidding_sessions(schedule) if schedule else None
     for row in [*explicit, *confirmations]:
@@ -40,10 +40,14 @@ def milestone_rows(db, key, at, schedule, *, source_reference=source_label):
             continue
         role = row.get("milestone") or ("final" if row.get("checkpoint") == "final_subscription" else "daily_close")
         ident = (event, row["source"], row["revision"], row["observed_at"], row["published_at"])
+        if capture:
+            ident += (row["_capture"],)
         entry = grouped.setdefault(ident, dict(event_at=ops.stamp(event), roles=set(),
             revision_ref=decision_digest(dict(issue=key, event=ops.stamp(event),
                 source=row["source"], revision=row["revision"], observed=row["observed_at"])),
             values={}, **dict(reference(row), source=source_reference(row['source']))))
+        if capture:
+            entry["_capture"] = row["_capture"]
         entry["roles"].add(role)
         if role == "final":
             entry["roles"].add("daily_close")

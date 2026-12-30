@@ -10,6 +10,8 @@ import statistics
 from .observation_time import instant
 from .venues import benchmark
 
+CALENDAR_FIELDS = {"name", "opening_date", "closing_date", "listing_date", "source_status",
+                   "exchanges", "price_band_low", "price_band_high", "issue_size_cr"}
 SUBSCRIPTIONS = ("sub_overall", "sub_qib", "sub_nii", "sub_retail")
 FINANCIALS = ("latest_total_income_cr", "latest_annual_pat_cr", "latest_net_worth_cr")
 ROLES = {"opening", "daily_close", "final"}
@@ -120,11 +122,11 @@ def summarize(issues, at):
 
 
 def semantic(doc):
-    return {k: v for k, v in doc.items() if k not in {"revision_id", "as_of", "published_at"}}
+    return {k: v for k, v in doc.items() if k not in {"revision_id", "as_of", "published_at", "activated_at"}}
 
 
 def validate(doc):
-    if not isinstance(doc, dict) or type(doc.get("schema_version")) is not int or doc["schema_version"] != 1:
+    if not isinstance(doc, dict) or type(doc.get("schema_version")) is not int or doc["schema_version"] not in (1, 2):
         raise PublicationError("unsupported_schema")
     try:
         _validate(doc)
@@ -134,11 +136,14 @@ def validate(doc):
 
 
 def _validate(doc):
+    v2 = doc["schema_version"] == 2
     require(keys(doc, {"schema_version", "revision_id", "as_of", "published_at", "timezone", "currency",
-                       "kind", "freshness", "issues", "results", "forecasts", "accuracy", "attribution"},
+                       "kind", "freshness", "issues", "results", "forecasts", "accuracy", "attribution"} | ({"activated_at"} if v2 else set()),
                  {"next_refresh_at"}))
     at = cutoff(doc["as_of"])
     require(at <= cutoff(doc["published_at"]))
+    if v2:
+        require(cutoff(doc["published_at"]) <= cutoff(doc["activated_at"]))
     require(nullable(instant, doc.get("next_refresh_at")))
     require(doc["timezone"] == "Asia/Kolkata" and doc["currency"] == "INR" and doc["kind"] == "synthetic")
     require(doc["forecasts"] == doc["accuracy"] == WITHHELD)
@@ -151,17 +156,30 @@ def _validate(doc):
     require(f["calendar_attempt_result"] in {None, "failed", "partial", "complete"})
     require(isinstance(doc["issues"], list))
     for issue in doc["issues"]:
-        _validate_issue(issue, at, labels)
+        _validate_issue(issue, at, labels, v2)
     ids = [i["issue_id"] for i in doc["issues"]]
     require(ids == sorted(set(ids)))
     require(encode(doc["results"]) == encode(summarize(doc["issues"], at)))
     require(doc["revision_id"] == digest(encode(semantic(doc))))
 
 
-def _validate_issue(i, at, labels):
+def _validate_issue(i, at, labels, v2):
     require(keys(i, {"issue_id", "name", "status", "visible", "opening_date", "closing_date", "listing_date",
                      "exchanges", "price_band_low", "price_band_high", "issue_size_cr", "financials",
-                     "subscriptions", "milestones", "outcome", "schedule", "data_quality", "calendar_source"}))
+                     "subscriptions", "milestones", "outcome", "schedule", "data_quality", "calendar_source"}
+                 | ({"calendar_receipts"} if v2 else set())))
+    if v2:
+        receipts = i["calendar_receipts"]
+        require(keys(receipts, {"name"}, CALENDAR_FIELDS))
+        require(receipts["name"]["source"] == i["calendar_source"])
+        for name in CALENDAR_FIELDS - {"source_status", "exchanges"}:
+            require((i[name] is not None) == (name in receipts))
+        require(not i["exchanges"] or "exchanges" in receipts)
+        for receipt in receipts.values():
+            require(keys(receipt, {"source", "observed_at", "ingested_at", "carried"})
+                    and receipt["source"] in labels and type(receipt["carried"]) is bool
+                    and cutoff(receipt["observed_at"]) <= at
+                    and nullable(lambda t: cutoff(receipt["observed_at"]) <= cutoff(t) <= at, receipt["ingested_at"]))
     require(ID.fullmatch(i["issue_id"]) and text_item(i["name"]) and i["status"] in STATUS
             and type(i["visible"]) is bool and i["calendar_source"] in labels)
     require(all(nullable(day, i[k]) for k in ("opening_date", "closing_date", "listing_date")))
