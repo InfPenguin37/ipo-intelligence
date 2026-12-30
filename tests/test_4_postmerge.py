@@ -400,3 +400,44 @@ def test_p55_partial_calendar_unknown_session_and_withheld_scope(fixture):
         assert field["availability"] == "rights_withheld"
         assert all(field[k] is None for k in ("period", "basis", "source", "unit", "value"))
     assert response(reader(root), "GET", "/current.json")[0] == 200
+
+
+def test_r0_combined_budget_outage_recovery_and_withdrawal(fixture):
+    root, policy = fixture
+    policy["sources"][EXCHANGE]["categories"].append("subscription")
+    assert confirm(root, "joint", {"sub_qib": 0, "sub_retail": 12}) == 2
+    opening(root, exchanges="BSE", final_issue_price=98, bse_open=120)
+    publish(root, AT, AT, policy)
+    first = reader(root).read_bytes()
+    opening(root, LATER, bse_open=121)
+    with writer(root, "operational", 1) as db:
+        db.execute("INSERT INTO snapshots VALUES (?,?,?)", (KEY, stamp(LATER), '{"note":"private"}'))
+    journal = QuotaJournal(root / "private/q.db")
+    grant = journal.reserve("waiting", *quota(AT), AT)["ticket"]
+    limits, usage, costs = quota(LATER)
+    limits["operations"]["hard_free_stop"] = False
+    with pytest.raises(PublicationError, match="budget_denied"):
+        backup(root, LATER, budget=(journal, limits, usage, costs))
+    assert reader(root).read_bytes() == first
+    with pytest.raises(PublicationError, match="expired_dispatch_grant"):
+        journal.transition(grant, "dispatching", at=AT)
+    journal.settle(grant, dispatched=False)
+    with pytest.raises(PublicationError, match="backdated_backup"):
+        backup(root, AT)
+    valid = (journal, *quota(LATER))
+    saved = backup(root, LATER, budget=valid)
+    restore(root, saved["generation"], "standby", handoff=True)
+    publish(root, LATER, LATER, policy, budget=valid)
+    row = issue(current(root))
+    assert row["outcome"]["listing_open_gain_rupees"] == 23
+    assert row["calendar_receipts"]["exchanges"]["carried"]
+    assert all(not f["carried"] for f in row["milestones"][-1]["fields"].values())
+    assert b"private" not in reader(root).read_bytes()
+    # Withdrawal must take effect even if another outage blocks the rebuild.
+    restricted = dict(policy, epoch=2, issues=[])
+    with pytest.raises(PublicationError, match="budget_denied"):
+        publish(root, LATER, LATER, restricted, budget=(journal, limits, usage, costs))
+    assert response(reader(root), "GET", "/current.json", '"' + digest(first) + '"')[0] == 503
+    assert publish(root, LATER, LATER, restricted, budget=valid)["status"] == "published"
+    assert current(root)["issues"] == []
+    assert current(root)["results"]["verified"] == 0
