@@ -8,7 +8,7 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
-| R01 | Further review of merged Phase 4 including 62 rows, P44–P51 and website dependencies | PENDING | PR #6 merge at 9e1f735 alone does not close this row |
+| R01 | Further review of merged Phase 4 including 62 rows, P44–P51 and website dependencies | PASS | Review performed at 9e1f735. [P52–P56](04-postmerge.md) require changes under R02 |
 | R02 | Blocking findings resolved and independently retested or explicitly dispositioned | BLOCKED | R01 |
 | R03 | Joy accepts local Phase 4 with residual external boundaries recorded | BLOCKED | R01–R02 |
 | R04 | Joy specifically assigns local 5A | BLOCKED | R03 |

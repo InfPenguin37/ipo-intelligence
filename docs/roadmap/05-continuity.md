@@ -1,6 +1,6 @@
 # Phase 5 · Continuity and execution prompts
 
-**30 December 2026 · Planning complete. Implementation blocked.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) merged at `9e1f7357fb8093fe2883a98a6a7c337dbc87ad7d`. Joy chose a further Phase 4 review before 5A. That review, owner acceptance, prototype assignment, design approval, package approval, 5B and 5C are all pending. This document grants no execution authority by itself.
+**30 December 2026 · Planning complete. Implementation blocked.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) merged at `9e1f7357fb8093fe2883a98a6a7c337dbc87ad7d`. Joy chose a further Phase 4 review before 5A. R0 requested [P52–P56 corrections](04-postmerge.md). Independent retest, owner acceptance, prototype assignment, design approval, package approval, 5B and 5C are all pending. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
@@ -40,7 +40,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | Step | Revision / state | Evidence and exact next action |
 | --- | --- | --- |
 | Planning | Local documents only | Read-only R0 is next when assigned. Start with git status --short --branch. |
-| R0 | Pending | Record findings and decision. No 5A until accepted and assigned. |
+| R0 | Changes requested at 9e1f735 | [H33–H39](04-postmerge.md) assigned. No 5A until independently retested, accepted and separately assigned. |
 | A0–A8 | Blocked | [Prototype guide](05A-prototype.md). Keep 5B blocked until Joy approves the exact design. |
 | B0–B6 | Blocked | [Website guide](05B-website.md). Dependencies require separate approval. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |

@@ -1,6 +1,6 @@
 # Phase 4 continuity
 
-**Merged 30 December 2026.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) preserved 29 commits at `9e1f735`. The merged tree matched the tested PR head `34c1815` with 780 tests passed locally. Joy requires [a further review](05-continuity.md#r0--review-only) before acceptance. No 5A, live operation or ML. Earlier handoff instructions below describe historical stages.
+**Merged 30 December 2026.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) preserved 29 commits at `9e1f735`. The merged tree matched the tested PR head `34c1815` with 780 tests passed locally. R0 requested [P52–P56 corrections](04-postmerge.md). See H33 onward below. No 5A, live operation or ML. Earlier handoff instructions below describe historical stages.
 
 **Historical checkpoint** H0–H14 implemented on phase-4-hosting. Final code and tests at db7189d. Stop for Astra's independent review. The first review command is `git diff --stat 98d5675...HEAD`. Then read the [review packet](04-review.md) and rerun the focused tests in the existing Conda environment.
 
@@ -96,3 +96,5 @@ H31 · P51 C02 C09–10. The operational and public paths now share the IST list
 H32 · Stop for review. Code and tests at bed39b1fc644875eeb33863d3e118aedfbe081d8. Planning cb713ad, reproductions 19085f6, H27 073c52b, H28 833b092, H29 42abd7d, H30 35d664d and H31 bed39b1. Conda suite 780 passed, Phase 4 selection 168 passed, historical matrix 10 passed, concurrency and recovery 66 passed three times. The strict Phase 3B guard and all diff checks passed. See the [closure packet](04-closure-review.md) for exact commands, timings, four rehearsals and limitations.
 
 Next reviewer command is `git diff --stat bbf9ac1..HEAD`. Read the closure packet and owner decisions before running the verification matrix. Use only fresh synthetic roots. Do not proceed to another phase.
+
+H33 · 1cf5f2a on phase-4-postmerge-corrections. Full isolated baseline passed 780 in 57.14 s. See [corrective assignment](04-postmerge.md) for findings and order. Next run python -m pytest -q tests/test_4_postmerge.py before production edits.
