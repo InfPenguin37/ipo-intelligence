@@ -47,7 +47,9 @@ def test_p29_k11_withdrawal_after_crash(fixture):
     restricted = copy.deepcopy(policy)
     restricted["sources"][EXCHANGE]["categories"].remove("gain")
     rev = publish(root, AT, AT, restricted)["revision_id"]
+    policy["epoch"] = 2
     crash(root, LATER, policy)
+    restricted["epoch"] = 3
     tag = response(reader(root), "GET", "/current.json")[1]["ETag"]
     assert issue(current(root))["outcome"]["listing_open_gain_rupees"] == 22
     with pytest.raises(PublicationError, match="rollback_unavailable"):
@@ -244,3 +246,47 @@ def test_p38_invalid_encoding_numbers(payload):
     from ipo_intel.publication import decode
     with pytest.raises(PublicationError):
         decode(payload)
+
+
+@pytest.mark.parametrize("stage", ["before_validation", "after_intent", "before_switch", "after_switch",
+                                   "after_verification", "before_finalize", "after_finalize"])
+def test_crash_publication_boundary(fixture, stage):
+    root, rules = fixture
+    opening(root, final_issue_price=98, nse_open=120)
+    rev = publish(root, AT, AT, rules)["revision_id"]
+    opening(root, LATER, nse_open=121)
+    crash(root, LATER, rules, stage)
+    publish(root, LATER, LATER, rules)
+    assert issue(current(root))["outcome"]["listing_open_gain_rupees"] == 23
+    rollback(root, rev, rules, LATER)
+    assert issue(current(root))["outcome"]["listing_open_gain_rupees"] == 22
+
+
+def test_withdrawal_crash_and_stale_policy(fixture):
+    root, rules = fixture
+    publish(root, AT, AT, rules)
+    restricted = dict(rules, epoch=2, issues=[])
+    crash(root, LATER, restricted, "after_withdrawal")
+    assert not reader(root).exists()
+    with pytest.raises(PublicationError, match="stale_policy"):
+        publish(root, LATER, LATER, rules)
+    publish(root, LATER, LATER, restricted)
+    assert not current(root)["issues"]
+    with pytest.raises(PublicationError, match="conflict"):
+        publish(root, LATER, LATER, dict(rules, epoch=2))
+    assert not reader(root).exists()
+
+
+def test_rollback_crash_and_corrupt_control(fixture):
+    root, rules = fixture
+    rev = publish(root, AT, AT, rules)["revision_id"]
+    opening(root, LATER, final_issue_price=98, nse_open=120)
+    publish(root, LATER, LATER, rules)
+    crash(root, LATER, rules, "after_switch", "rollback", rev)
+    with pytest.raises(PublicationError, match="newer_revision"):
+        publish(root, AT, LATER, rules)
+    assert current(root)["revision_id"] == rev
+    (root / "private/current-meta.json").write_bytes(b"{}")
+    with pytest.raises(PublicationError, match="control"):
+        publish(root, LATER, LATER, rules)
+    assert not reader(root).exists()

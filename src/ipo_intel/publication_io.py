@@ -4,8 +4,8 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from zoneinfo import ZoneInfo
 
-from .hosting_files import checked, lock, replace, safe, sync_dir, write_json
-from .publication import PublicationError, cutoff, decode, digest, encode, load, policy, validate
+from .hosting_files import checked, lock, replace, safe, read_control, save_control, sync_dir, write_json
+from .publication import PublicationError, cutoff, decode, stamp, digest, encode, load, policy, validate
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -37,84 +37,150 @@ def paths(root):
             safe(root, "private", "previous.json"), safe(root, "private"))
 
 
-def publish(root, at, published, rules, builder=None, *, budget=None, hook=lambda _: None):
-    root, rules = checked(root), policy(rules)
-    if builder is None:
-        from .publication_projection import build
-        builder = build
-    current, meta, previous, private = paths(root)
-    fingerprint = digest(encode(rules))
-    with lock(safe(root, "private", "publication.lock")), lock(safe(root, "private", "writer.lock")):
+def remove(path):
+    if path.exists():
+        path.unlink()
+        sync_dir(path.parent)
+
+
+def fingerprint(rules):
+    return digest(encode({k: v for k, v in rules.items() if k != "epoch"}))
+
+
+def reconcile(current, meta, previous, private):
+    """Resolve the durable intent by the installed bytes, even after os._exit."""
+    try:
+        state = read_control(meta)
+        raw = current.read_bytes() if current.exists() else None
+        installed = digest(raw) if raw is not None else None
+        pending = state.pop("pending", None)
+        if pending:
+            target = pending["state"]
+            if not target["active"] or installed == target["active"]["digest"]:
+                if not target["active"]:
+                    remove(current)
+                if pending["previous"]:
+                    write_json(previous, pending["previous"], private)
+                else:
+                    remove(previous)
+                state = target
+            save_control(meta, state)
+        if installed and state["active"] and installed == state["active"]["digest"]:
+            return state, validate(decode(raw))
+        if current.exists():
+            remove(current)
+        return state, None
+    except (ValueError, TypeError, KeyError, AttributeError):
+        remove(current)
+        raise PublicationError("invalid_control_state") from None
+
+
+def switch(paths_, state, target, candidate, prior, hook):
+    current, meta, previous, private = paths_
+    save_control(meta, dict(state, pending=dict(state=target, previous=prior)))
+    hook("after_intent")
+    if candidate is None:
+        remove(current)
+        hook("after_withdrawal")
+    else:
+        hook("before_switch")
+        replace(current, encode(candidate), private)
+        hook("after_switch")
+        if digest(current.read_bytes()) != target["active"]["digest"]:
+            remove(current)
+            raise PublicationError("installation_failed")
+        validate(load(current))
+        hook("after_verification")
+    hook("before_finalize")
+    reconcile(*paths_)
+    hook("after_finalize")
+
+
+def prepare(paths_, rules, when, hook, *, reverting=False):
+    current, meta, previous, private = paths_
+    state, old = reconcile(*paths_)
+    active = state["rules"]
+    rules = policy(rules)
+    if active and rules["epoch"] < active["epoch"]:
+        raise PublicationError("stale_policy")
+    changed = active and fingerprint(active) != fingerprint(rules)
+    if changed or state.get("blocked"):
+        conflict = rules["epoch"] == active["epoch"]
+        denied = dict(rules=rules, active=None, watermark=state["watermark"], blocked=conflict)
+        switch(paths_, state, denied, None, None, hook)
+        if conflict:
+            raise PublicationError("policy_epoch_conflict")
+        if reverting:
+            raise PublicationError("rollback_unavailable")
+        state, old = denied, None
+    elif active != rules:
+        state["rules"] = rules
+        save_control(meta, state)
+    prior = None
+    if previous.exists():
         try:
-            old = validate(load(current)) if current.exists() else None
-        except (ValueError, UnicodeError):
-            old = None
-        recorded = load(meta) if meta.exists() else {}
-        matches = old and recorded.get("revision_id") == old["revision_id"]
-        old_floor = max((cutoff(v) for v in (recorded.get("watermark"), old["as_of"] if old else None) if v),
-                        default=None)
-        if recorded.get("policy") != fingerprint and current.exists():
-            # Rights changed or the preceding switch never finalized. Remove
-            # serving eligibility before attempting a rebuild.
-            current.unlink()
-            sync_dir(current.parent)
-            old = None
-        if previous.exists():
-            try:
-                prior = load(previous)
-                usable = prior["policy"] == fingerprint and published < cutoff(prior["expires_at"])
-            except (ValueError, KeyError, TypeError):
-                usable = False
-            if not usable:
-                previous.unlink()
-                sync_dir(private)
-        if old_floor and at < old_floor:
+            saved = load(previous)
+            if (saved["policy"] == fingerprint(rules) and when < cutoff(saved["expires_at"])
+                    and saved["checksum"] == digest(encode({k:v for k,v in saved.items() if k != "checksum"}))):
+                validate(saved["document"])
+                prior = saved
+        except (ValueError, TypeError, KeyError):
+            pass
+        if not prior:
+            remove(previous)
+    return state, old, prior
+
+
+def installed(state, doc, when, floor):
+    return dict(rules=state["rules"], watermark=stamp(floor),
+                active=dict(revision_id=doc["revision_id"], digest=digest(encode(doc)), activated_at=stamp(when)))
+
+
+def publish(root, at, published, rules, builder=None, *, budget=None, hook=lambda _: None):
+    from .hosting_recovery import authority, db_path
+    from .publication_projection import build
+    root = checked(root)
+    files = paths(root)
+    _, meta, _, private = files
+    with lock(safe(private, "publication.lock")), lock(safe(private, "writer.lock")):
+        state, old, _ = prepare(files, rules, published, hook)
+        if state["watermark"] and at < cutoff(state["watermark"]):
             raise PublicationError("newer_revision_exists")
-        reservation = f"publish:{published.isoformat()}:{fingerprint}"
-        if budget and not budget[0].reserve(reservation, *budget[1:], at, optional=True)["reserved"]:
+        hook("before_validation")
+        src = db_path(root, authority(root)["owner"])
+        candidate = validate(build(src, at, published, state["rules"]))
+        if builder and validate(builder(src, at, published, state["rules"])) != candidate:
+            raise PublicationError("stale_candidate")
+        if old and old["revision_id"] == candidate["revision_id"]:
+            save_control(meta, dict(state, watermark=stamp(at)))
+            return dict(status="unchanged", revision_id=old["revision_id"])
+        prior = None
+        if old:
+            prior = dict(policy=fingerprint(state["rules"]), expires_at=stamp(published + timedelta(hours=24)),
+                         document=old)
+            prior["checksum"] = digest(encode(prior))
+        reservation = "publish:" + candidate["revision_id"]
+        if budget and not budget[0].reserve(reservation, *budget[1:], published, optional=True)["reserved"]:
             raise PublicationError("budget_denied")
         try:
-            hook("before_validation")
-            from .hosting_recovery import authority, db_path
-            candidate = validate(builder(db_path(root, authority(root)["owner"]), at, published, rules))
-            if cutoff(candidate["as_of"]) != at:
-                raise PublicationError("invalid_cutoff")
-            if matches and old and old["revision_id"] == candidate["revision_id"]:
-                write_json(meta, dict(recorded, watermark=at.isoformat()), private)
-                return dict(status="unchanged", revision_id=old["revision_id"])
-            if old and matches:
-                write_json(previous, dict(policy=fingerprint,
-                                          expires_at=(published + timedelta(hours=24)).isoformat(), document=old),
-                           private)
-            hook("before_switch")
-            replace(current, encode(candidate), private)
-            hook("after_switch")
-            validate(load(current))
-            write_json(meta, dict(revision_id=candidate["revision_id"], policy=fingerprint,
-                                  watermark=at.isoformat()), private)
-            return dict(status="published", revision_id=candidate["revision_id"])
+            switch(files, state, installed(state, candidate, published, at), candidate, prior, hook)
         finally:
             if budget:
                 budget[0].settle(reservation, dispatched=True)
+        return dict(status="published", revision_id=candidate["revision_id"])
 
 
-def rollback(root, revision, rules, at):
-    root, rules = checked(root), policy(rules)
-    current, meta, previous, private = paths(root)
-    fingerprint = digest(encode(rules))
-    with lock(safe(root, "private", "publication.lock")):
-        recorded = load(meta) if meta.exists() else {}
-        if recorded.get("policy") != fingerprint and current.exists():
-            current.unlink()
-            sync_dir(current.parent)
-        prior = load(previous) if previous.exists() else {}
-        if (not prior or prior["policy"] != fingerprint or cutoff(prior["expires_at"]) <= at
-                or prior["document"]["revision_id"] != revision):
+def rollback(root, revision, rules, at, *, hook=lambda _: None):
+    files = paths(checked(root))
+    private = files[-1]
+    with lock(safe(private, "publication.lock")), lock(safe(private, "writer.lock")):
+        state, _, prior = prepare(files, rules, at, hook, reverting=True)
+        if not prior or prior["document"]["revision_id"] != revision or at < cutoff(state["watermark"]):
             raise PublicationError("rollback_unavailable")
-        doc = validate(prior["document"])
-        replace(current, encode(doc), private)
-        write_json(meta, dict(revision_id=revision, policy=fingerprint,
-                              watermark=recorded["watermark"]), private)
+        doc = prior["document"]
+        if doc["schema_version"] == 2:
+            doc = validate(dict(doc, activated_at=stamp(at)))
+        switch(files, state, installed(state, doc, at, cutoff(state["watermark"])), doc, None, hook)
     return dict(status="rolled_back", revision_id=revision)
 
 

@@ -31,3 +31,5 @@ H15 · 01dc862 on phase-4-hosting from 98d5675. Isolated ipo-intel Conda baselin
 H16 · After b629d2d · P29–P43 REPRODUCED. All 20 cases in test_4_review_corrections failed on unchanged source, 2.69s. Reopened rows remain pending. Next H17 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py
 
 H17 · After a877c1a · P38/P41 · C02–04 C09–10. Strict nested decoding before ETag and shared venues. 19 focused cases passed in 2.98s. Remaining corrections H18–23. Next H18 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py
+
+H18 · After 581c500 · P29/P39 · C13–17. Durable intent, byte identity and ordered policy epochs. 19 focused cases passed in 7.74s including os._exit across switches and withdrawal. P43 still reproduced as expected. Policy changes in tests now declare epochs. Next H19 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py

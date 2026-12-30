@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from .publication import PublicationError, encode
+from .publication import PublicationError, encode, digest, load
 
 MARKER = ".ipo-phase4-fictional"
 
@@ -21,6 +21,7 @@ def create_root(root):
         out.write("fictional-v1\n")
     for part in ("operational", "publication", "private", "backup", "restore"):
         (root / part).mkdir(mode=0o700)
+    save_control(root / "private/current-meta.json", dict(rules=None, watermark=None, active=None))
     return root.resolve()
 
 
@@ -79,3 +80,17 @@ def replace(path, data, staging):
 
 def write_json(path, value, staging):
     replace(path, encode(value), staging)
+
+
+def save_control(path, state):
+    write_json(path, dict(state=state, checksum=digest(encode(state))), path.parent)
+
+
+def read_control(path):
+    try:
+        obj = load(path)
+        if obj["checksum"] == digest(encode(obj["state"])) and isinstance(obj["state"], dict):
+            return obj["state"]
+    except (OSError, KeyError, ValueError, TypeError):
+        pass
+    raise PublicationError("invalid_control_state")

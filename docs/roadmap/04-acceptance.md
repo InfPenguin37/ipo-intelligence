@@ -74,3 +74,5 @@ X01 hosting eligibility, X02 real spending controls, X03 scheduled reliability, 
 H16 · P29–P43 REPRODUCED. All 20 cases in test_4_review_corrections failed on unchanged source, 2.69s. Reopened rows remain pending.
 
 H17 · P38/P41 · C02–04 C09–10. Strict nested decoding before ETag and shared venues. 19 focused cases passed in 2.98s. Remaining corrections H18–23.
+
+H18 · P29/P39 · C13–17. Durable intent, byte identity and ordered policy epochs. 19 focused cases passed in 7.74s including os._exit across switches and withdrawal. P43 still reproduced as expected. Policy changes in tests now declare epochs.

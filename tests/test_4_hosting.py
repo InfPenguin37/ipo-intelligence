@@ -192,6 +192,7 @@ def test_private_fields_and_revoked_outcome_rights(fixture):
     original = publish(root, AT, AT, permission)
     assert mark.encode() not in reader(root).read_bytes()
     assert issue(current(root))["subscriptions"]["sub_retail"]["availability"] == "rights_withheld"
+    permission["epoch"] = 2
     permission["sources"][EXCHANGE]["categories"].remove("gain")
     changed = AT + timedelta(minutes=1)
     with pytest.raises(PublicationError, match="rollback_unavailable"):

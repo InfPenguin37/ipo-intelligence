@@ -231,16 +231,19 @@ def _validate_outcome(o, at, labels):
 
 
 def policy(value):
-    if (not keys(value, {"kind", "issues", "sources"}) or value["kind"] != "synthetic"
-            or not isinstance(value["issues"], list) or any(not ID.fullmatch(k) for k in value["issues"])
+    if (not keys(value, {"kind", "issues", "sources"}, {"epoch"}) or value["kind"] != "synthetic"
+            or type(value.get("epoch", 1)) is not int or value.get("epoch", 1) < 1
+            or not isinstance(value["issues"], list) or any(not isinstance(k, str) or not ID.fullmatch(k) for k in value["issues"])
             or not isinstance(value["sources"], dict)):
         raise PublicationError("permission_denied")
     for source, rule in value["sources"].items():
         if (not isinstance(source, str) or not source or not keys(rule, {"label", "categories"})
-                or rule["label"] not in LABELS or not isinstance(rule["categories"], list)
+                or not isinstance(rule["label"], str) or rule["label"] not in LABELS or not isinstance(rule["categories"], list)
+                or any(not isinstance(c, str) for c in rule["categories"])
                 or not set(rule["categories"]) <= CATEGORIES):
             raise PublicationError("permission_denied")
-    return value
+    return dict(value, epoch=value.get("epoch", 1), issues=sorted(set(value["issues"])),
+                sources={k: dict(v, categories=sorted(set(v["categories"]))) for k, v in value["sources"].items()})
 
 
 def decode(raw):
