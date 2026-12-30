@@ -16,6 +16,7 @@ from .fetchers.chittorgarh import permanent_html_failure
 from .fetchers.http import ObservationFetchError, ObservationSession, PoliteSession
 from .ml.features import SUB_COLS
 from .outcomes import benchmark
+from .observation_time import opening_eligible
 from .schema import FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS
 
 SCHEMA = CONTROL_SCHEMA + """
@@ -115,6 +116,10 @@ CREATE TABLE IF NOT EXISTS collection_evidence (
     UNIQUE(issue_id, kind, payload)
 );
 CREATE INDEX IF NOT EXISTS collection_evidence_by_issue ON collection_evidence(issue_id, kind, id);
+CREATE TABLE IF NOT EXISTS outcome_calendar_order (
+    evidence_id INTEGER PRIMARY KEY REFERENCES collection_evidence(id),
+    calendar_through INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS collection_decisions (
     issue_id TEXT NOT NULL REFERENCES ipos(id),
     checkpoint TEXT NOT NULL,
@@ -518,7 +523,7 @@ def valid_settlement(db, candidate):
                for field, value in (("final_issue_price", issue), (venue.lower() + "_open", opening)))
 
 
-def outcome_fields(db, key, cutoff, prior):
+def outcome_fields(db, key, cutoff, prior, *, capture=False):
     """Combine independently dated exchange fields, including pre-upgrade settlements."""
     rows = []
     for entry in prior:
@@ -555,7 +560,7 @@ def outcome_fields(db, key, cutoff, prior):
                 rows.append((parse_time(receipt["observed_at"]), 1, seq, receipt["source"],
                              receipt["listing_date"], receipt["exchanges"], receipt["prices"], stamp(ingested)))
     facts = {}
-    for when, _, _, source, day, exchanges, prices, ingested in sorted(
+    for when, origin, sequence, source, day, exchanges, prices, ingested in sorted(
         (row for row in rows if row[0]), key=lambda row: row[:3]
     ):
         if when > cutoff or (ingested and (not parse_time(ingested) or parse_time(ingested) > cutoff)):
@@ -563,26 +568,48 @@ def outcome_fields(db, key, cutoff, prior):
         if day and "listing_date" in facts and facts["listing_date"]["value"] != day:
             facts = {field: fact for field, fact in facts.items() if field == "exchanges"}
         for field, value in present_fields(dict(listing_date=day, exchanges=exchanges) | prices).items():
-            if field in {"nse_open", "bse_open"} and when.astimezone(IST).date().isoformat() < day:
+            if field in {"nse_open", "bse_open"} and not opening_eligible(when, day):
                 continue
             facts[field] = dict(value=value, observed_at=stamp(when), source=source)
+            if capture:
+                facts[field]["_capture"] = (when, origin, sequence)
             if ingested:
                 facts[field]["ingested_at"] = ingested
     return facts
 
 
-def settlement_state(db, key, at, *, prior=None):
+def settlement_state(db, key, at, *, prior=None, capture=False):
     """Resolve available manual outcome facts and the dated benchmark context."""
     if prior is None:
         prior = settlement_candidates(db, key, at)
-    facts = outcome_fields(db, key, at, prior)
+    facts = outcome_fields(db, key, at, prior, capture=True)
     venue = facts.get("exchanges", {})
-    for alias in issue_aliases(db, key, at):
-        for when, supplied in calendar_history(db, alias, at, include_authority=True):
-            source_venue = present_fields(supplied).get("exchanges")
-            if source_venue is None or (venue and when <= parse_time(venue["observed_at"])):
+    provenance = {}
+    history = canonical_calendar_history(db, key, at, merge=False, provenance=provenance)
+    for when, supplied in history:
+        source_venue = present_fields(supplied).get("exchanges")
+        if source_venue is None or (venue and when < parse_time(venue["observed_at"])):
+            continue
+        if "_capture" in venue and when == parse_time(venue["observed_at"]):
+            # A settlement's frozen calendar copy is not a new observation.
+            # For explicit operator venues compare the calendar sequence seen
+            # at ingestion. The two tables' independent IDs are not comparable.
+            _, origin, seq = venue["_capture"]
+            if origin:
+                receipt = provenance.get("exchanges")
+                if not receipt or receipt[0] != when or not db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='outcome_calendar_order'").fetchone():
+                    continue
+                order = db.execute("SELECT calendar_through FROM outcome_calendar_order WHERE evidence_id=?",
+                                   (seq,)).fetchone()
+                if not order or receipt[1] <= order[0]:
+                    continue
+            elif venue["source"] != "Calendar":
                 continue
-            venue = dict(value=source_venue, source="Calendar", observed_at=stamp(when))
+        venue = dict(value=source_venue, source="Calendar", observed_at=stamp(when))
+    if not capture:
+        for fact in facts.values():
+            fact.pop("_capture", None)
     if not venue and prior:
         # Some pre-upgrade outcomes have an undated issuer row. Preserve
         # that legacy path only when no dated venue supersedes it.
@@ -699,7 +726,7 @@ def resolve_calendar(db, key, revision, source, reason, at):
     return key
 
 
-def calendar_history(db, issue_id, at, *, include_authority=False):
+def calendar_history(db, issue_id, at, *, include_authority=False, receipts_out=None):
     """Return dated accepted revisions. Legacy refresh logs establish prior authority."""
     hold = None
     # Read-only evaluation can be run directly on the previous schema.
@@ -729,17 +756,23 @@ def calendar_history(db, issue_id, at, *, include_authority=False):
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='calendar_receipt_order'").fetchone():
         has_ingestion = db.execute(
             "SELECT 1 FROM sqlite_master WHERE name='calendar_receipt_ingestion'").fetchone()
-        receipts = """SELECT r.observed_at,r.data FROM calendar_receipt_order r
+        receipts = """SELECT r.observed_at,r.data,r.id,r.source,NULL FROM calendar_receipt_order r
                       WHERE r.issue_id=? AND r.observed_at<=? ORDER BY r.id"""
         args = (issue_id, stamp(at))
         if has_ingestion:
-            receipts = """SELECT r.observed_at,r.data FROM calendar_receipt_order r
+            receipts = """SELECT r.observed_at,r.data,r.id,r.source,i.ingested_at FROM calendar_receipt_order r
                           LEFT JOIN calendar_receipt_ingestion i ON i.receipt_id=r.id
                           WHERE r.issue_id=? AND r.observed_at<=?
                           AND (i.ingested_at IS NULL OR i.ingested_at<=?) ORDER BY r.id"""
             args += (stamp(at),)
-        for raw, payload in db.execute(receipts, args):
-            received.setdefault(parse_time(raw), {}).update(present_fields(json.loads(payload)))
+        for raw, payload, seq, source, known in db.execute(receipts, args):
+            when = parse_time(raw)
+            if not when or when > at or (known and (not parse_time(known) or parse_time(known) > at)):
+                continue
+            values = present_fields(json.loads(payload))
+            received.setdefault(when, {}).update(values)
+            if receipts_out is not None:
+                receipts_out.append((when, seq, source, parse_time(known) if known else None, values))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='calendar_receipt_ingestion'").fetchone():
         delayed = set(db.execute("""SELECT r.observed_at,r.data FROM calendar_receipt_order r
                                    JOIN calendar_receipt_ingestion i ON i.receipt_id=r.id
@@ -797,11 +830,27 @@ def merged_calendar_history(entries):
     return history
 
 
-def canonical_calendar_history(db, key, at):
-    return merged_calendar_history(
-        entry for alias in issue_aliases(db, canonical_issue(db, key, at), at)
-        for entry in calendar_history(db, alias, at, include_authority=True)
-    )
+def canonical_calendar_history(db, key, at, *, provenance=None, merge=True):
+    # Equal instants across aliases use the original global receipt order.
+    receipts = []
+    entries = [entry for alias in issue_aliases(db, canonical_issue(db, key, at), at)
+               for entry in calendar_history(db, alias, at, include_authority=True, receipts_out=receipts)]
+    if not receipts:
+        return merged_calendar_history(entries) if merge else sorted(entries, key=lambda row: row[0])
+    grouped = {}
+    for when, seq, source, known, values in sorted(receipts):
+        grouped.setdefault(when, {"calendar_authority": "accepted"}).update(values)
+    events = [(t, v) for t, v in entries if t not in grouped] + list(grouped.items())
+    if provenance is not None:
+        for when, seq, source, known, values in sorted(receipts):
+            for field, value in values.items():
+                provenance[field] = (when, seq, source, known, value)
+        for when, values in entries:
+            if when not in grouped:
+                for field in present_fields(values):
+                    if field in provenance and provenance[field][0] < when:
+                        provenance.pop(field)
+    return merged_calendar_history(events) if merge else sorted(events, key=lambda row: row[0])
 
 
 def tracked_issues(db, at=None):
@@ -835,7 +884,7 @@ def tracked_issues(db, at=None):
     ) if (when := parse_time(ingested)) and when <= cutoff}
     tracked = {}
     for canonical, entries in grouped.items():
-        when, payload = merged_calendar_history(entries)[-1]
+        when, payload = canonical_calendar_history(db, canonical, cutoff)[-1]
         original = stored[canonical]
         if payload.get("source_status") == "historical_unresolved":
             payload = dict(payload, name=original["name"])
@@ -1133,8 +1182,11 @@ def _content_digest(values):
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 
-def record_detail_receipt(db, key, job, source, observed, ingested, values, *, metadata=None):
+def record_detail_receipt(db, key, job, source, observed, ingested, values, *, metadata=None, event=None):
     digest = _content_digest(values if metadata is None else {"statement": {**values, **metadata}})
+    if event is not None:
+        # Distinguish a new sourced revision from an exact retry of that event.
+        digest = _content_digest({"event": event, "content": digest})
     inserted = db.execute("""INSERT OR IGNORE INTO detail_receipts
         (issue_id,job,source,observed_at,ingested_at,fields,content_digest) VALUES (?,?,?,?,?,?,?)""",
         (key, job, source, stamp(observed), stamp(ingested), json.dumps(sorted(values)), digest))
@@ -1191,7 +1243,7 @@ def live_subscription_fields(db, key, at, *, receipt=None):
     return result
 
 
-def save_subscription(db, item, data, instant, source, confirmation=None, *, ingested=None):
+def save_subscription(db, item, data, instant, source, confirmation=None, *, ingested=None, event=None):
     key = item["issue_id"]
     ingested = ingested or instant
     values = {}
@@ -1201,7 +1253,7 @@ def save_subscription(db, item, data, instant, source, confirmation=None, *, ing
             if number is None:
                 raise ValueError(f"Unreadable subscription field {field}")
             values[field] = number
-    receipt_id = record_detail_receipt(db, key, "subscriptions", source, instant, ingested, values)
+    receipt_id = record_detail_receipt(db, key, "subscriptions", source, instant, ingested, values, event=event)
     if receipt_id is None:
         return 0
     for field, value in values.items():

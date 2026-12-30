@@ -1,8 +1,12 @@
 # Phase 4 · Persistent storage and zero-cost hosting
 
+**H26–H32 implemented locally.** Review [the closure evidence](04-closure-review.md) at bed39b1 against P44–P51 and the [acceptance register](04-acceptance.md). Independent review and owner acceptance remain pending. No external operation, ML, Phase 3D.2 or Phase 5.
+
 **Observation-only milestone.** Require accepted [3D.1 offline evidence](03D-acceptance.md) and separate authorization. [3D.2](03D-live.md) may remain pending during local work. Compare designs, simulate staging locally and rehearse recovery with synthetic data. External resources, credentials, real transfers, scheduled jobs and deployment require separate authorization. Keep remote claims unverified until measured. Forecast and accuracy fields must support unavailable states. Do not provision models or run ML jobs. [Restart rules](02-ml-deferred.md)
 
 Read the [working agreement](README.md#working-agreement), [current deployment notes](../DEPLOYMENT.md) and accepted 3C and 3D.1 evidence. Bring measured calls, storage and runtime. Include real observations only if separately authorized and available. The goal is a recoverable local staging simulation with a hard ₹0 operating budget. Keep the current workflow available throughout.
+
+The detailed [H0–H14 execution plan](04-execution.md) governs this local assignment. Track progress in the [acceptance register](04-acceptance.md) and [continuity](04-continuity.md).
 
 ## 4A · Make the hosting decision
 

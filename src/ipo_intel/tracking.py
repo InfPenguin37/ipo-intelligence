@@ -68,6 +68,9 @@ def record_outcome(db, row, instant, correct=False):
             (key, stamp(instant), json.dumps(receipt, sort_keys=True)))
         if not saved.rowcount:
             return "Unchanged"
+        if receipt["exchanges"]:
+            db.execute("""INSERT INTO outcome_calendar_order
+                SELECT ?,coalesce(max(id),0) FROM calendar_receipt_order""", (saved.lastrowid,))
         prior = settlement_candidates(db, key, instant)
         latest = max(prior, key=lambda entry: (parse_instant(entry[0]), entry[2]), default=None)
         facts, venue = settlement_state(db, key, instant, prior=prior)
