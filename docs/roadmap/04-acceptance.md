@@ -90,3 +90,5 @@ H23 · P43 · C16 D12 E05. Historical publication, activation, warning and backu
 H24 · K01–K20 and F01–F36 · E01–05. dcf48e8 added interaction and populated historical checks. Measured-traffic helper and recovery measurements land here. Sixteen integration/lifecycle cases passed in 3.63s. Loopback required sandbox exception and passed, restricted fallback uses HTTP parser. Next verify exact source SHA.
 
 H25 · All 37 reopened rows and 25 retained criteria reassessed. The correction log above records intermediate results. Stop for independent review.
+
+H26 · On cb713ad all 17 new tests failed in 3.65 s as expected across P44–P51. Baseline review passed 747 tests on bbf9ac1. Next run tests/test_4_closure.py -k 'p48 or p49 or p50'.
