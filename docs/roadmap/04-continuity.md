@@ -1,6 +1,6 @@
 # Phase 4 continuity
 
-**Active local correction pass H26–H32.** Review of bbf9ac1 found P44–P51 after H25. Joy authorized Astra separately. Follow [continuity](04-continuity.md) and [acceptance](04-acceptance.md). Independent review and owner acceptance remain pending. No external operation, ML, Phase 3D.2 or Phase 5.
+**H26–H32 implemented locally.** Review [the closure evidence](04-closure-review.md) at bed39b1 against P44–P51 and the [acceptance register](04-acceptance.md). Independent review and owner acceptance remain pending. No external operation, ML, Phase 3D.2 or Phase 5.
 
 **Historical checkpoint** H0–H14 implemented on phase-4-hosting. Final code and tests at db7189d. Stop for Astra's independent review. The first review command is `git diff --stat 98d5675...HEAD`. Then read the [review packet](04-review.md) and rerun the focused tests in the existing Conda environment.
 
@@ -79,7 +79,7 @@ The bbf9ac1 review reproduced eight defects despite 747 passing tests. Keep the 
 6. H31 enforce IST opening eligibility in the independent reader (P51).
 7. H32 repeat interactions, migration, Phase 4, full suite and strict guard. Reassess the register and stop for review.
 
-Next run the new cases on unchanged product code with python -m pytest -q tests/test_4_closure.py.
+Historical first command on unchanged product code with python -m pytest -q tests/test_4_closure.py.
 
 H26 · On cb713ad all 17 new tests failed in 3.65 s as expected across P44–P51. Baseline review passed 747 tests on bbf9ac1. Next run tests/test_4_closure.py -k 'p48 or p49 or p50'.
 
@@ -92,3 +92,7 @@ H29 · P45–46 D02–03 D06 D08–09 D11–12. Bound promoted copies, interrupt
 H30 · P47 B07–B10. Every prepared allocation needs a current grant inside the dispatch transaction. Covered mixed resources, reset, corrected or superseded readings, expiry, repeat dispatch and in-flight settlement. Budget and quota selection passed 29 in 3.80 s. Next test P51.
 
 H31 · P51 C02 C09–10. The operational and public paths now share the IST listing-day rule. Verified NSE and BSE-only midnight, earlier final issue price, negative gain, conditional GET and HEAD. Reader and opening selection passed 25 in 2.01 s. Next run H32 full verification.
+
+H32 · Stop for review. Code and tests at bed39b1fc644875eeb33863d3e118aedfbe081d8. Planning cb713ad, reproductions 19085f6, H27 073c52b, H28 833b092, H29 42abd7d, H30 35d664d and H31 bed39b1. Conda suite 780 passed, Phase 4 selection 168 passed, historical matrix 10 passed, concurrency and recovery 66 passed three times. The strict Phase 3B guard and all diff checks passed. See the [closure packet](04-closure-review.md) for exact commands, timings, four rehearsals and limitations.
+
+Next reviewer command is `git diff --stat bbf9ac1..HEAD`. Read the closure packet and owner decisions before running the verification matrix. Use only fresh synthetic roots. Do not proceed to another phase.
