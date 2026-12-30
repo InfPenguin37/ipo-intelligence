@@ -1,0 +1,183 @@
+"""R0 findings on the merged synthetic hosting rehearsal."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from copy import deepcopy
+from datetime import timedelta
+import shutil
+import sqlite3
+from threading import Event
+
+import pytest
+
+from ipo_intel.collection_evidence import accept_confirmation
+from ipo_intel.hosting_budget import QuotaJournal
+from ipo_intel.hosting_cli import status
+from ipo_intel.hosting_demo import quota
+from ipo_intel.hosting_recovery import backup, restore, writer
+from ipo_intel.publication import PublicationError, cutoff, digest, encode, semantic, stamp
+from ipo_intel.publication_io import publish, response
+from ipo_intel.store import Store
+from test_4_hosting import AT, EXCHANGE, KEY, cli, current, fixture, issue, offline, opening, reader
+
+LATER = AT + timedelta(minutes=5)
+CLOSE = cutoff("2026-04-09T17:30:00+05:30")
+
+
+@pytest.mark.parametrize("reason", ["charge_risk", "missing", "reset", "exhausted"])
+def test_p52_stop_during_publication(fixture, reason):
+    root, policy = fixture
+    ready, resume = Event(), Event()
+
+    class Paused(QuotaJournal):
+        def transition(self, ticket, target, **kwargs):
+            if target == "dispatching":
+                ready.set()
+                assert resume.wait(10)
+            return super().transition(ticket, target, **kwargs)
+
+    first = Paused(root / "private/quota.db")
+    other = QuotaJournal(first.path)
+    limits, usage, amounts = quota(AT)
+    with ThreadPoolExecutor(1) as pool:
+        work = pool.submit(publish, root, AT, AT, policy, budget=(first, limits, usage, amounts))
+        try:
+            assert ready.wait(10)
+            now = AT + timedelta(seconds=1)
+            updated, meters, requested = deepcopy((limits, usage, amounts))
+            if reason == "charge_risk":
+                updated["operations"]["hard_free_stop"] = False
+            elif reason == "missing":
+                meters.clear()
+            else:
+                # The other resource lacks a reading. The good observation
+                # must still retire the earlier grant on operations.
+                requested["storage"] = 1
+                if reason == "reset":
+                    now = AT + timedelta(days=1)
+                    meters = quota(now)[1]
+                else:
+                    meters["operations"].update(measured_at=stamp(now), shared=99)
+            denied = other.reserve("contender", updated, meters, requested, now)
+            assert not denied["reserved"]
+            assert denied["state"] == ("UNKNOWN" if reason in ("missing", "reset") else "STOPPED")
+        finally:
+            resume.set()
+        with pytest.raises(PublicationError, match="expired_dispatch_grant"):
+            work.result()
+    assert not reader(root).exists()
+    with closing(sqlite3.connect(first.path)) as db:
+        assert db.execute("SELECT status FROM attempts").fetchall() == [("cancelled",)]
+    if reason in ("reset", "exhausted"):
+        assert not other.reserve("old", *quota(AT), AT)["reserved"]
+    assert publish(root, now, now, policy, budget=(other, *quota(now)))["status"] == "published"
+
+
+def test_p53_cli_first_snapshot_cutoff(fixture, monkeypatch):
+    root, _ = fixture
+    args = ("hosting-backup", "--root", root, "--as-of")
+    with closing(sqlite3.connect(root / "operational/ipo.db")) as keeper:
+        keeper.execute("BEGIN")
+        keeper.execute("SELECT count(*) FROM snapshots")
+        with writer(root, "operational", 1) as db:
+            store = Store.__new__(Store)
+            store.con = db
+            monkeypatch.setattr("ipo_intel.store.now_iso", lambda: "2026-04-10T10:05:00+05:30")
+            store.save_snapshot(KEY, {"fictional": True})
+        assert cli(*args, stamp(AT), expected=1)["error"]["code"] == "backdated_backup"
+        assert status(root, AT)["last_verified_backup"] is None
+        saved = cli(*args, stamp(LATER))
+        assert saved["cutoff_at"] == stamp(LATER)
+    restore(root, saved["generation"], "verified")
+    with closing(sqlite3.connect(root / "restore/verified/ipo.db")) as db:
+        assert db.execute("SELECT ts FROM snapshots").fetchone()[0] == "2026-04-10T10:05:00+05:30"
+
+
+@pytest.mark.parametrize("action", ["publish", "backup", "write", "status", "handoff"])
+def test_p56_initial_writer_rejects_archive(fixture, action):
+    root, policy = fixture
+    opening(root, final_issue_price=98, nse_open=120)
+    old = backup(root, AT)["generation"]
+    opening(root, LATER, nse_open=121)
+    publish(root, LATER, LATER, policy)
+    shutil.copyfile(root / "backup" / old / "ipo.db", root / "operational/ipo.db")
+    with pytest.raises(PublicationError, match="unverified_store_identity"):
+        if action == "publish":
+            publish(root, LATER, LATER, policy)
+        elif action == "backup":
+            backup(root, LATER, kind="important", trigger=digest(b"correction"))
+        elif action == "write":
+            with writer(root, "operational", 1):
+                pass
+        elif action == "status":
+            status(root, LATER)
+        else:
+            restore(root, old, "other", handoff=True)
+    assert issue(current(root))["outcome"]["listing_open_gain_rupees"] == 23
+
+
+def confirm(root, rev, values, known=CLOSE):
+    with writer(root, "operational", 1) as db:
+        return accept_confirmation(db, dict(issue_id=KEY, source=EXCHANGE, revision=rev,
+            checkpoint="final_subscription", published_at=stamp(CLOSE), observed_at=stamp(CLOSE)), values, known)
+
+
+def test_p54_joint_and_partial_confirmations(fixture):
+    root, policy = fixture
+    policy["sources"][EXCHANGE]["categories"].append("subscription")
+    values = dict(sub_retail=12, sub_qib=8, sub_nii=0, sub_overall=-1)
+    assert confirm(root, "joint", values) == 4
+    for revision, supplied in [("joint", values), ("a", {"sub_retail": 0}), ("b", {"sub_retail": 12})]:
+        assert confirm(root, revision, supplied) == (0 if revision == "joint" else 1)
+        values.update(supplied)
+        publish(root, AT, AT, policy)
+        row = issue(current(root))
+        for fields in (row["subscriptions"], row["milestones"][-1]["fields"]):
+            assert {k: v["value"] for k, v in fields.items()} == values
+            assert {k for k, v in fields.items() if not v["carried"]} == set(supplied)
+    assert confirm(root, "a", {"sub_retail": 0}) == 0
+    assert publish(root, AT, AT, policy)["status"] == "unchanged"
+
+
+def test_p54_omitted_explicit_venue(fixture):
+    root, policy = fixture
+    opening(root, exchanges="BSE", final_issue_price=98, bse_open=120)
+    opening(root, LATER, bse_open=119)
+    publish(root, LATER, LATER, policy)
+    row = issue(current(root))
+    venue = row["calendar_receipts"]["exchanges"]
+    assert venue["carried"] and venue["observed_at"] == stamp(AT) and venue["source"] == EXCHANGE
+    assert row["outcome"]["listing_open_gain_rupees"] == 21
+
+
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("case", ["fresh", "open", "role", "event", "reason", "financial"])
+def test_p55_contradictory_publication(fixture, version, case):
+    root, policy = fixture
+    opening(root, final_issue_price=98, nse_open=120)
+    publish(root, AT, AT, policy)
+    doc = current(root)
+    if version == 1:
+        doc["schema_version"] = 1
+        doc.pop("activated_at")
+        for row in doc["issues"]:
+            row.pop("calendar_receipts")
+    row = issue(doc)
+    if case == "fresh":
+        doc["freshness"]["calendar_full_at"] = stamp(AT)
+    elif case == "open":
+        row["status"] = "open"
+    elif case == "role":
+        row["milestones"][-1]["roles"] = ["opening"]
+    elif case == "event":
+        row["milestones"][-1]["event_at"] = stamp(AT)
+    elif case == "reason":
+        doc["issues"][1]["outcome"]["reason"] = "missing_bse_open"
+    else:
+        row["financials"]["latest_annual_pat_cr"].update(availability="rights_withheld",
+            value=None, observed_at=None, source=None, carried=False)
+    doc["revision_id"] = digest(encode(semantic(doc)))
+    raw = encode(doc)
+    reader(root).write_bytes(raw)
+    codes = [response(reader(root), method, "/current.json", tag)[0]
+             for method, tag in [("GET", None), ("HEAD", None), ("GET", '"' + digest(raw) + '"')]]
+    assert codes == [503, 503, 503]

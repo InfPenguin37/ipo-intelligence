@@ -98,3 +98,5 @@ H32 · Stop for review. Code and tests at bed39b1fc644875eeb33863d3e118aedfbe081
 Next reviewer command is `git diff --stat bbf9ac1..HEAD`. Read the closure packet and owner decisions before running the verification matrix. Use only fresh synthetic roots. Do not proceed to another phase.
 
 H33 · 1cf5f2a on phase-4-postmerge-corrections. Full isolated baseline passed 780 in 57.14 s. See [corrective assignment](04-postmerge.md) for findings and order. Next run python -m pytest -q tests/test_4_postmerge.py before production edits.
+
+H33 reproduction · All 24 new cases failed at bab15d3 with unchanged production code in 2.26 s. Four grants dispatched, one CLI backup succeeded too early, five archive substitutions escaped detection, two carry checks disagreed and twelve reader cases returned 200/200/304. Next H34, run the Phase 4 selection for p52, quota, budget and p47.
