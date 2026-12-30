@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler
 from zoneinfo import ZoneInfo
 
 from .hosting_files import checked, lock, replace, safe, sync_dir, write_json
-from .publication import PublicationError, cutoff, digest, encode, load, policy, validate
+from .publication import PublicationError, cutoff, decode, digest, encode, load, policy, validate
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -126,8 +126,7 @@ def response(path, method, target, etag=None):
         return HTTPStatus.NOT_FOUND, base, b""
     try:
         body = path.read_bytes()
-        import json
-        validate(json.loads(body))
+        validate(decode(body))
     except (OSError, ValueError, UnicodeError):
         return HTTPStatus.SERVICE_UNAVAILABLE, base, b""
     tag = '"' + digest(body) + '"'

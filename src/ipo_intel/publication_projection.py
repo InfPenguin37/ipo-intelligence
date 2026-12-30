@@ -9,6 +9,7 @@ from .lifecycle import milestone_rows
 from .publication import (FINANCIALS, SUBSCRIPTIONS, WITHHELD, PublicationError, digest, encode,
                           label_for, policy, project_fields, semantic, stamp, summarize, validate)
 from .store import Store
+from .venues import public_venues
 
 
 def calendar_metadata(db, at, rules):
@@ -165,7 +166,7 @@ def project(db, at, published, rules):
         issues.append(dict(issue_id=key, name=approved("name"), visible=item["visible"],
                            status=calendar.status(scoped, at), opening_date=scoped["opening_date"],
                            closing_date=scoped["closing_date"], listing_date=outcome["listing_date"],
-                           exchanges=sorted({"NSE", "BSE"} & set(exchanges.replace(",", " ").split())),
+                           exchanges=public_venues(exchanges),
                            price_band_low=approved("price_band_low"), price_band_high=approved("price_band_high"),
                            issue_size_cr=approved("issue_size_cr"), calendar_source=fields["name"][2],
                            financials=project_fields(ops.financial_fields(db, key, at), FINANCIALS, "financial",

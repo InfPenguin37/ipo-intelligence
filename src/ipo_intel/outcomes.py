@@ -4,6 +4,8 @@ import re
 
 import pandas as pd
 
+from .venues import benchmark
+
 
 def price(value):
     try:
@@ -11,15 +13,6 @@ def price(value):
     except (ValueError, TypeError):
         return None
     return number if math.isfinite(number) and number > 0 else None
-
-
-def benchmark(exchanges):
-    venues = set(re.findall(r"[A-Z]+", str(exchanges).upper()))
-    if "NSE" in venues:
-        return "NSE"
-    if venues == {"BSE"}:
-        return "BSE"
-    return None
 
 
 def opening_gain(final_issue_price, listing_open_price):

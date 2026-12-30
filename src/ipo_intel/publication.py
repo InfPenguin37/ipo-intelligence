@@ -8,6 +8,7 @@ import re
 import statistics
 
 from .observation_time import instant
+from .venues import benchmark
 
 SUBSCRIPTIONS = ("sub_overall", "sub_qib", "sub_nii", "sub_retail")
 FINANCIALS = ("latest_total_income_cr", "latest_annual_pat_cr", "latest_net_worth_cr")
@@ -191,7 +192,17 @@ def _validate_issue(i, at, labels):
             require(v["source"] in labels and instant(v["ingested_at"]) <= at)
     require(len({m["event_at"] for m in i["milestones"]}) == len(i["milestones"]))
     _validate_outcome(i["outcome"], at, labels)
-    require(i["outcome"]["listing_date"] == i["listing_date"])
+    outcome = i["outcome"]
+    require(outcome["listing_date"] == i["listing_date"])
+    if outcome["listing_open_exchange"]:
+        require(outcome["listing_open_exchange"] == benchmark(" ".join(i["exchanges"])))
+    if outcome["listing_open_price"] is not None:
+        require(outcome["listing_open_exchange"])
+    if outcome["status"] == "verified":
+        from .observation_time import IST
+        require(i["listing_date"] and i["listing_date"] <= instant(outcome["verified_at"]).astimezone(IST).date().isoformat())
+        require(all(instant(v["observed_at"]) <= instant(outcome["verified_at"])
+                    for v in outcome["field_receipts"].values()))
 
 
 def _validate_outcome(o, at, labels):
@@ -232,8 +243,22 @@ def policy(value):
     return value
 
 
+def decode(raw):
+    def unique(pairs):
+        obj = dict(pairs)
+        require(len(obj) == len(pairs))
+        return obj
+
+    try:
+        obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+        encode(obj)  # Reject lone surrogates, infinities and NaN at any depth.
+        return obj
+    except (ValueError, OverflowError, RecursionError):
+        raise PublicationError("invalid_json") from None
+
+
 def load(path):
-    return json.loads(Path(path).read_bytes())
+    return decode(Path(path).read_bytes())
 
 
 def label_for(rules, source, category):

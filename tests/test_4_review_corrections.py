@@ -222,3 +222,25 @@ def test_p43_future_publication(fixture):
     root, rules = fixture
     publish(root, LATER, LATER, rules)
     assert status(root, AT)["publication"] is None
+
+
+@pytest.mark.parametrize("key", ["name", "latest_annual_pat_cr", "field_receipts", "sub_retail", "event_at"])
+def test_p38_nested_duplicate_rejected_before_etag(fixture, key):
+    root, rules = fixture
+    publish(root, AT, AT, rules)
+    path = reader(root)
+    token = encode(key) + b":"
+    raw = path.read_bytes()
+    assert token in raw
+    raw = raw.replace(token, token + b'"PRIVATE_MARKER",' + token, 1)
+    path.write_bytes(raw)
+    for method in ("GET", "HEAD"):
+        assert response(path, method, "/current.json", '"' + digest(raw) + '"')[0] == 503
+    assert cli("publication-check", "--input", path, expected=1)["error"]["code"] == "invalid_json"
+
+
+@pytest.mark.parametrize("payload", [b'{"x":NaN}', b'{"x":1e400}', b'"\\ud800"', b'\xff'])
+def test_p38_invalid_encoding_numbers(payload):
+    from ipo_intel.publication import decode
+    with pytest.raises(PublicationError):
+        decode(payload)
