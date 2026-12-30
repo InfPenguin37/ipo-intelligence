@@ -16,6 +16,7 @@ from .fetchers.chittorgarh import permanent_html_failure
 from .fetchers.http import ObservationFetchError, ObservationSession, PoliteSession
 from .ml.features import SUB_COLS
 from .outcomes import benchmark
+from .observation_time import opening_eligible
 from .schema import FUNDAMENTAL_CONTEXT_KEYS, FUNDAMENTAL_KEYS
 
 SCHEMA = CONTROL_SCHEMA + """
@@ -567,7 +568,7 @@ def outcome_fields(db, key, cutoff, prior, *, capture=False):
         if day and "listing_date" in facts and facts["listing_date"]["value"] != day:
             facts = {field: fact for field, fact in facts.items() if field == "exchanges"}
         for field, value in present_fields(dict(listing_date=day, exchanges=exchanges) | prices).items():
-            if field in {"nse_open", "bse_open"} and when.astimezone(IST).date().isoformat() < day:
+            if field in {"nse_open", "bse_open"} and not opening_eligible(when, day):
                 continue
             facts[field] = dict(value=value, observed_at=stamp(when), source=source)
             if capture:

@@ -90,3 +90,5 @@ H28 · P44 C13 C15–C17. Ambiguous switch and rollback retain cutoff and activa
 H29 · P45–46 D02–03 D06 D08–09 D11–12. Bound promoted copies, interrupted binding recovery, archive token removal, WAL and receipt cutoff checks. Recovery, historical and lifecycle selection passed 56 in 9.87 s. Next test P47 and quota transitions.
 
 H30 · P47 B07–B10. Every prepared allocation needs a current grant inside the dispatch transaction. Covered mixed resources, reset, corrected or superseded readings, expiry, repeat dispatch and in-flight settlement. Budget and quota selection passed 29 in 3.80 s. Next test P51.
+
+H31 · P51 C02 C09–10. The operational and public paths now share the IST listing-day rule. Verified NSE and BSE-only midnight, earlier final issue price, negative gain, conditional GET and HEAD. Reader and opening selection passed 25 in 2.01 s. Next run H32 full verification.

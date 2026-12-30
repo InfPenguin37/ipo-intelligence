@@ -297,3 +297,17 @@ def test_p47_inflight_settles_after_reset_but_cannot_dispatch_twice(fixture):
     q.settle(ticket, dispatched=True)
     q.settle(ticket, dispatched=True)
     assert not q.reserve("extra", *quota(day, 97), day)["reserved"]
+
+
+@pytest.mark.parametrize("exchange", ["NSE", "BSE"])
+def test_p51_operational_and_reader_agree_at_midnight(fixture, exchange):
+    root, policy = fixture
+    midnight = AT - timedelta(hours=10)
+    values = dict(final_issue_price=99, exchanges=exchange, **{exchange.lower() + "_open": 94})
+    opening(root, observed_at=stamp(midnight - timedelta(microseconds=1)), **values)
+    publish(root, AT, AT, policy)
+    assert issue(current(root))["outcome"]["listing_open_price"] is None
+    opening(root, observed_at=stamp(midnight), **values)
+    publish(root, AT, AT, policy)
+    assert issue(current(root))["outcome"]["listing_open_gain_rupees"] == -5
+    assert response(reader(root), "GET", "/current.json")[0] == 200

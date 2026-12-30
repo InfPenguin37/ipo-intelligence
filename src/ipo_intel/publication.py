@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import statistics
 
-from .observation_time import instant
+from .observation_time import instant, opening_eligible
 from .venues import benchmark
 
 CALENDAR_FIELDS = {"name", "opening_date", "closing_date", "listing_date", "source_status",
@@ -216,6 +216,9 @@ def _validate_issue(i, at, labels, v2):
         require(outcome["listing_open_exchange"] == benchmark(" ".join(i["exchanges"])))
     if outcome["listing_open_price"] is not None:
         require(outcome["listing_open_exchange"])
+        if i["listing_date"]:
+            receipt = outcome["field_receipts"]["listing_open_price"]
+            require(opening_eligible(instant(receipt["observed_at"]), i["listing_date"]))
     if outcome["status"] == "verified":
         from .observation_time import IST
         require(i["listing_date"] and i["listing_date"] <= instant(outcome["verified_at"]).astimezone(IST).date().isoformat())
