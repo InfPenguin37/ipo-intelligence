@@ -181,3 +181,26 @@ def test_p55_contradictory_publication(fixture, version, case):
     codes = [response(reader(root), method, "/current.json", tag)[0]
              for method, tag in [("GET", None), ("HEAD", None), ("GET", '"' + digest(raw) + '"')]]
     assert codes == [503, 503, 503]
+
+
+def test_p52_suspension_is_scoped_and_durable(fixture):
+    journal = QuotaJournal(fixture[0] / "private/quota.db")
+    limits, meter, amounts = quota(AT)
+    limits["storage"] = dict(limits["operations"])
+    meter["storage"] = dict(meter["operations"])
+    active = journal.reserve("active", limits, meter, amounts, AT)["ticket"]
+    journal.transition(active, "dispatching", at=AT)
+    both = journal.reserve("combined", limits, meter, dict(amounts, storage=1), AT)["ticket"]
+    separate = journal.reserve("separate", limits, meter, {"storage": 1}, AT)["ticket"]
+    now = AT + timedelta(seconds=2)
+    assert not journal.reserve("missing", limits, {}, amounts, now)["reserved"]
+    reopened = QuotaJournal(journal.path)
+    assert not reopened.reserve("stale", limits, meter, amounts, now)["reserved"]
+    reopened.transition(separate, "dispatching", at=now)
+    reopened.settle(separate, dispatched=True)
+    reopened.settle(active, dispatched=True)
+    meter["operations"]["measured_at"] = stamp(now)
+    assert reopened.reserve("fresh", limits, meter, amounts, now)["reserved"]
+    with pytest.raises(PublicationError, match="expired_dispatch_grant"):
+        reopened.transition(both, "dispatching", at=now)
+    reopened.settle(both, dispatched=False)

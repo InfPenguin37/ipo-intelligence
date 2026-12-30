@@ -111,6 +111,15 @@ class QuotaJournal:
     def __init__(self, path):
         self.path = path
 
+    @staticmethod
+    def _suspend(db, resource, at):
+        # Keep the last valid accounting window intact. A missing reading or
+        # withdrawn free stop invalidates authority, not prior consumption.
+        db.execute("""INSERT INTO suspensions VALUES (?,?) ON CONFLICT(resource)
+                   DO UPDATE SET since=max(since,excluded.since)""", (resource, stamp(at)))
+        db.execute("""UPDATE dispatch_grants SET basis=NULL WHERE resource=?
+                   AND ticket IN (SELECT ticket FROM attempts WHERE status='prepared')""", (resource,))
+
     def reserve(self, operation, limits, usage, requested, at, *, optional=False):
         with closing(sqlite3.connect(self.path, isolation_level=None)) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -119,6 +128,8 @@ class QuotaJournal:
                     return denied("legacy_journal_unverified")
             db.execute("""CREATE TABLE IF NOT EXISTS windows (
                 resource TEXT PRIMARY KEY, start TEXT, reset TEXT, measured TEXT)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS suspensions (
+                resource TEXT PRIMARY KEY, since TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS attempts (
                 ticket INTEGER PRIMARY KEY AUTOINCREMENT, operation TEXT, status TEXT)""")
             db.execute("""CREATE TABLE IF NOT EXISTS allocations (
@@ -128,15 +139,27 @@ class QuotaJournal:
                 ticket INTEGER, resource TEXT, prepared_at TEXT, measured TEXT, max_age INTEGER, basis TEXT,
                 PRIMARY KEY(ticket,resource))""")
             check = evaluate(limits, usage, requested, at)
-            if any(row["projected"] is None for row in check["resources"].values()):
-                return dict(check, reserved=False)
+            # Process every resource even on refusal. A mixed request can
+            # contain both a new accounting period and an unusable meter.
+            inconsistent = False
             active, periods, basis = {}, {}, {}
-            for name in requested:
+            for name, row in check["resources"].items():
+                if row["projected"] is None:
+                    self._suspend(db, name, at)
+                    continue
                 start, reset, measured = (stamp(instant(usage[name][k]))
                                           for k in ("period_start", "reset_at", "measured_at"))
                 last = db.execute("SELECT start,reset,measured FROM windows WHERE resource=?", (name,)).fetchone()
-                if last and (measured < last[2] or ((start, reset) != last[:2] and start < last[1])):
-                    return denied("inconsistent_meter")
+                stop = db.execute("SELECT since FROM suspensions WHERE resource=?", (name,)).fetchone()
+                if (stop and measured < stop[0]) or (last and measured < last[2]):
+                    inconsistent = True
+                    continue
+                if last and (start, reset) != last[:2] and start < last[1]:
+                    inconsistent = True
+                    self._suspend(db, name, at)
+                    continue
+                if stop:
+                    db.execute("DELETE FROM suspensions WHERE resource=?", (name,))
                 periods[name] = start, reset, measured
                 # A corrected reading can reuse its measurement timestamp.
                 spec, meter = limits[name], usage[name]
@@ -149,7 +172,7 @@ class QuotaJournal:
                 active[name] = db.execute("""SELECT coalesce(sum(amount),0) FROM allocations
                     JOIN attempts USING(ticket) WHERE resource=? AND start=? AND reset=?
                     AND status!='cancelled'""", (name, start, reset)).fetchone()[0]
-            result = evaluate(limits, usage, requested, at, active)
+            result = denied("inconsistent_meter") if inconsistent else evaluate(limits, usage, requested, at, active)
             db.executemany("INSERT OR REPLACE INTO windows VALUES (?,?,?,?)",
                            [(r, *period) for r, period in periods.items()])
             result["reserved"] = result["allows_optional" if optional else "allows_essential"]

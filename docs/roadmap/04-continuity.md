@@ -100,3 +100,5 @@ Next reviewer command is `git diff --stat bbf9ac1..HEAD`. Read the closure packe
 H33 · 1cf5f2a on phase-4-postmerge-corrections. Full isolated baseline passed 780 in 57.14 s. See [corrective assignment](04-postmerge.md) for findings and order. Next run python -m pytest -q tests/test_4_postmerge.py before production edits.
 
 H33 reproduction · All 24 new cases failed at bab15d3 with unchanged production code in 2.26 s. Four grants dispatched, one CLI backup succeeded too early, five archive substitutions escaped detection, two carry checks disagreed and twelve reader cases returned 200/200/304. Next H34, run the Phase 4 selection for p52, quota, budget and p47.
+
+H34 · P52, B07–B10. Phase 4 selection 'p52 or quota or budget or p47' passed 32 in 4.29 s. Two independent connections stopped the paused publisher in all four cases. Mixed requests update valid periods without partial allocations. Reopening preserves the stop, unrelated resources and in-flight settlement. Next H35, test p53 and p46.
