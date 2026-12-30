@@ -1,0 +1,66 @@
+# Phase 5 · Continuity and execution prompts
+
+**30 December 2026 · Planning complete. Implementation blocked.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) merged at `9e1f7357fb8093fe2883a98a6a7c337dbc87ad7d`. Joy chose a further Phase 4 review before 5A. That review, owner acceptance, prototype assignment, design approval, package approval, 5B and 5C are all pending. This document grants no execution authority by itself.
+
+Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
+
+## R0 · Review only
+
+**Next action when assigned** — review the actual merged code and its suitability as the website's data source. Begin with these read-only checks.
+
+```sh
+git status --short --branch
+git show --no-patch --format='%H %P %T' 9e1f735
+git diff --stat 98d5675..9e1f735
+git diff --exit-code 34c1815..9e1f735
+git diff --exit-code bed39b1..9e1f735 -- src tests scripts
+git diff --stat 9e1f735..HEAD
+```
+
+During planning local main was stale at 8e1d2f4. The verified local origin/main was 9e1f735. The merged tree matched PR head 34c1815. The implementation was bed39b1. Report any newer changes separately and verify the tested code. Do not replace a working branch or silently review a stale local main.
+
+1. Read the [register](04-acceptance.md), [original corrections](04-corrections.md), [earlier packet](04-corrections-review.md) and [closure evidence](04-closure-review.md). Check the 62 local claims individually. Reproduce the relevant commands in isolated temporary roots. Historical 780 passes are comparison evidence only.
+2. Challenge P44–P51 through application entry points with additional variants. Include interruption plus missing current file and permission withdrawal, rollback plus stale activation, replacement of an active DB, repeated handoff, backdated first backup, delayed ingress, multi-resource reset during contention, tied live and milestone revisions, an explicit venue between calendar records, and a pre-listing opening at the IST day boundary.
+3. Check the consumer boundary. Verify which field labels, dates, statuses, visibility, milestone roles, unknown sessions and unavailable reasons the public JSON can actually prove. Check v1/v2, due pending counts, same revision with a later activation, partial calendar grace, clock drift, field-level rights and privacy on malformed payloads. Ask whether a consumer could display an incorrect gain, falsely claim fresh coverage or expose revoked evidence.
+4. Recheck interactions using fresh fixtures and independent connections where relevant. No live IPO providers, hidden data, external services, credentials, package downloads, deployment, model work or repository edits. No prototype. Report findings by severity with exact revision, source location, reproducible steps, expected and observed behavior, affected acceptance rows and proposed remedy. Document limitations even if no blocking findings arise.
+5. Stop for Joy. If there is a blocker, keep 5A blocked and request a separate correction assignment. Once fixes are reviewed or findings resolved, record the actual review outcome and owner decision in the next authorized documentation update. Local Phase 4 acceptance and a separate 5A assignment are both needed. Never equate PR merge with either one.
+
+### Copyable prompt for the immediate review
+
+> Review Phase 4 as merged through PR #6 at 9e1f735, following R0 in docs/roadmap/05-continuity.md. Review the earlier findings and closure packet, validate the 62 local criteria, independently challenge P44–P51 and assess the data boundary for Phase 5. Run the relevant isolated checks. Give me the findings, evidence, outstanding risks and a recommendation on accepting local Phase 4. Keep this read-only. Do not fix code, start 5A, contact live providers, touch runtime data, install anything or make remote changes.
+
+## Future branch and checkpoint procedure
+
+- The local planning branch is `phase-5-website` based on the verified merge. Resume it if it contains the plans and correct ancestry. If Phase 4 receives a follow-up fix, verify the accepted revision is included before any coding. If the plans have already merged, use a fresh local branch from that verified base. Preserve all commits and unrelated changes. Avoid resets, forced updates or branch deletion.
+- Keep planning documents in their own commit. Follow the [shared working agreement](README.md#working-agreement) and [test commands](05C-verification.md#c0--reproduce-from-a-known-revision). Use fresh fictional roots. Never install tools implicitly. No external preview, push, PR, merge, production data, live network collection or activation without specific authorization.
+- Work in the numbered order within the assigned milestone. Before each section update the current step. After each section update this log and the affected acceptance rows, commit a small logical unit if authorized, and record the SHA in the next entry or milestone handoff. Keep earlier evidence. Do not mark unexercised criteria as passed.
+- If interrupted, preserve the working tree and write the exact next action and command. Include staged and unstaged files, last successful check, unresolved failure and gates. Resume the same step. No guessing that a background run succeeded. Finish unrelated authorized checks when one dependency is missing.
+- At each handoff identify the exact tested implementation SHA and any later documentation-only changes. Verify the diff. Evidence belongs in reproducible reports, not in a served directory. Do not misrepresent implementer checks as an independent review.
+
+| Step | Revision / state | Evidence and exact next action |
+| --- | --- | --- |
+| Planning | Local documents only | Read-only R0 is next when assigned. Start with git status --short --branch. |
+| R0 | Pending | Record findings and decision. No 5A until accepted and assigned. |
+| A0–A8 | Blocked | [Prototype guide](05A-prototype.md). Keep 5B blocked until Joy approves the exact design. |
+| B0–B6 | Blocked | [Website guide](05B-website.md). Dependencies require separate approval. |
+| C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
+
+Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
+
+## Prompt for Sol · 5A only after R0, acceptance and assignment
+
+> Implement only Phase 5A from docs/roadmap/05A-prototype.md, A0 through A8. Read the master roadmap, 05-continuity, 05-website, 05-acceptance, final owner decisions, ML deferral and Phase 4 contract first. Verify the further Phase 4 review, Joy's local acceptance and this 5A assignment before coding. Resume the local plan branch safely. Preserve earlier history and commit plans separately if pending.
+>
+> Produce one polished, locally clickable mobile and desktop prototype with fictional data, a fixed IST review day and realistic missing, stale, partial and corrected examples. Use the light financial-publication direction. Prioritize closing-today and open IPOs, then the next openings and latest verified gains. Use sortable lists, one searchable Listing results page, a reserved unavailable forecast section on every detail and a separate unavailable accuracy section on results. Demonstrate all seven walkthroughs. Preserve exact screenshot evidence, the design revision, a preview command and a short walkthrough in 05A-review.md.
+>
+> Work only on isolated prototype assets, design checks and planning evidence. No production frontend, package installs, live sources, activation, ML, user runtime data, Streamlit changes, external hosting, push, PR or merge. Use separate logical commits and update continuity and acceptance after every section. Finish all authorized checks, record blockers exactly and stop for Joy's explicit design review before 5B.
+
+## Prompt for Sol · 5B and 5C after design approval
+
+> Implement Phase 5B and 5C in the order B0–B6 then C0–C5 from docs/roadmap/05B-website.md and 05C-verification.md. Read the master roadmap, continuity, product contract, acceptance register, Phase 4 publication contract and the approved 5A review first. Verify the exact approved prototype SHA and authorization for these milestones. Complete the package inventory and get separate named approval before downloading or installing anything. If permission is missing, complete independent planning work and pause before installation.
+>
+> Build the approved static React and TypeScript site. Use only the validated fictional current.json through the independent same-origin reader. Preserve private Streamlit, historical data, rights controls, the ₹0 constraint and ML deferral. Keep the public bundle free of prototype fixtures, credentials and operator logic. Verify the observed behavior against Python at the same cutoff. Exercise S01–S20 and J01–J16 with browser evidence and root-cause regressions. Run the clean build, focused tests, full Conda suite and strict guard. Update continuity and acceptance after every section, maintain separate commits, and document tested SHAs, screenshots, measured performance, accessibility, limitations and rollback.
+>
+> Do not contact IPO providers, change user runtime data, publish, activate automation, push, raise a PR, merge or proceed to Phase 6. Stop for independent review once all authorized work is evidenced or a genuine blocker remains. Do not claim independent or owner approval.
+
+If Joy assigns only 5B, remove 5C from the assignment and stop at B6. If only 5C is authorized, verify the existing 5B candidate before running C0. A partial handoff never authorizes the next stage.

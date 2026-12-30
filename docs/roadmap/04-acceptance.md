@@ -1,5 +1,7 @@
 # Phase 4 acceptance register
 
+**Post-merge status · 30 December 2026.** PR #6 merged at `9e1f735`. Joy requested a [further review of the merged code](05-continuity.md#r0--review-only) before acceptance. Keep the following local evidence intact. Neither 5A nor an external operation is authorized by the merge.
+
 **H32 · [Closure verification](04-closure-review.md) at bed39b1.** The review of bbf9ac1 reopened 31 rows. H32 evidence supplements the [731bd15 packet](04-corrections-review.md) and original db7189d evidence retained below. All statuses are local only. Independent approval and Joy’s acceptance are pending.
 
 | ID | Criterion | Local status | Corrective evidence | Original evidence |

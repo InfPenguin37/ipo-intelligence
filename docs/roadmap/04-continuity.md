@@ -1,6 +1,6 @@
 # Phase 4 continuity
 
-**H26–H32 implemented locally.** Review [the closure evidence](04-closure-review.md) at bed39b1 against P44–P51 and the [acceptance register](04-acceptance.md). Independent review and owner acceptance remain pending. No external operation, ML, Phase 3D.2 or Phase 5.
+**Merged 30 December 2026.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) preserved 29 commits at `9e1f735`. The merged tree matched the tested PR head `34c1815` with 780 tests passed locally. Joy requires [a further review](05-continuity.md#r0--review-only) before acceptance. No 5A, live operation or ML. Earlier handoff instructions below describe historical stages.
 
 **Historical checkpoint** H0–H14 implemented on phase-4-hosting. Final code and tests at db7189d. Stop for Astra's independent review. The first review command is `git diff --stat 98d5675...HEAD`. Then read the [review packet](04-review.md) and rerun the focused tests in the existing Conda environment.
 
