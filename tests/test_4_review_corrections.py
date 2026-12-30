@@ -497,3 +497,38 @@ def test_contract_examples(version):
     doc = load(Path(__file__).parent / f"fixtures/hosting/publication-v{version}.json")
     assert validate(doc)["schema_version"] == version
     assert issue(doc)["outcome"]["listing_open_gain_rupees"] == 22
+
+
+@pytest.mark.parametrize("us", [-1, 0, 1])
+def test_p43_cutoffs(fixture, us):
+    from ipo_intel.publication_io import inspect
+    root, policy = fixture
+    at = LATER + timedelta(microseconds=us)
+    rev = publish(root, AT, LATER, policy)["revision_id"]
+    backup(root, LATER)
+    journal = QuotaJournal(root / "private/j.db")
+    with pytest.raises(PublicationError):
+        backup(root, LATER, kind="important", trigger=digest(b"test"), budget=(journal,*quota(LATER, 99)))
+    report = status(root, at)
+    for name in ("publication", "last_verified_backup", "backup_warning"):
+        assert bool(report[name]) == (us >= 0)
+    opening(root, LATER, final_issue_price=98, nse_open=120)
+    publish(root, LATER, LATER, policy)
+    active = LATER + timedelta(hours=1)
+    rollback(root, rev, policy, active)
+    result = inspect(current(root), active + timedelta(microseconds=us))
+    assert ("revision_id" in result) == (us >= 0)
+    assert ("issue_count" in result) == (us >= 0)
+
+
+@pytest.mark.parametrize("us", [-1, 0, 1])
+def test_ist_and_subscription_cutoffs(fixture, us):
+    from ipo_intel.publication import cutoff
+    from ipo_intel.publication_io import inspect
+    d = timedelta(microseconds=us)
+    early = cutoff("2026-04-06T11:00:00+05:30")
+    doc = view(fixture, early)
+    stale = inspect(doc, early + timedelta(minutes=45) + d)["stale_subscription_fields"]
+    assert ("sub_qib" in stale[KEY]) == (us >= 0)
+    assert inspect(doc, cutoff("2026-04-07T07:30:00+05:30") + d)["calendar_overdue"] == (us >= 0)
+    assert view(fixture, cutoff("2026-04-10T00:00:00+05:30") + d)["results"]["pending"] == (2 if us>=0 else 0)

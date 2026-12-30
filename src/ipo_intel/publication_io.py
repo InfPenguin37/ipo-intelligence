@@ -12,6 +12,9 @@ IST = ZoneInfo("Asia/Kolkata")
 
 def inspect(doc, at):
     validate(doc)
+    activation = doc.get("activated_at")
+    if cutoff(activation or doc["published_at"]) > at:
+        return dict(schema_version=1, availability="unavailable", reason="outside_cutoff")
     local = at.astimezone(IST)
     boundary = datetime.combine(local.date(), time(7, 30), IST)
     if local < boundary:
@@ -27,7 +30,8 @@ def inspect(doc, at):
                             for s in schedule["sessions"]):
             subs[issue["issue_id"]] = sorted(k for k, v in issue["subscriptions"].items()
                                             if v["observed_at"] and at - cutoff(v["observed_at"]) >= timedelta(minutes=45))
-    return dict(schema_version=1, revision_id=doc["revision_id"], as_of=doc["as_of"], published_at=doc["published_at"],
+    return dict(schema_version=1, availability="available", activated_at=activation,
+                activation_verified=bool(activation), revision_id=doc["revision_id"], as_of=doc["as_of"], published_at=doc["published_at"],
                 calendar=calendar, calendar_overdue=not full_for_period,
                 stale_subscription_fields=subs, issue_count=len(doc["issues"]))
 

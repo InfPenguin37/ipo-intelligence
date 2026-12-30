@@ -469,7 +469,8 @@ def test_operator_cli(tmp_path):
     assert output["current_gain"] == 23 and output["copy_gain"] == 25
     path = reader(root)
     assert cli("publication-check", "--input", path)["status"] == "valid"
-    assert cli("publication-inspect", "--input", path, "--as-of", stamp(AT))["issue_count"] == 3
+    assert cli("publication-inspect", "--input", path, "--as-of", stamp(AT))["availability"] == "unavailable"
+    assert cli("publication-inspect", "--input", path, "--as-of", stamp(AT + timedelta(hours=1)))["issue_count"] == 3
     assert cli("hosting-status", "--root", root, "--as-of", stamp(AT))["operational_store"]
     assert cli("hosting-inventory", "--root", root)["objects"]
     assert cli("publication-check", "--input", path.parent / "missing", expected=1)["error"]

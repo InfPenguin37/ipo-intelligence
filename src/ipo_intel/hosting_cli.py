@@ -65,12 +65,16 @@ def status(root, at):
                 freshness[job] = max(values, key=cutoff, default=None)
     gap = (at - cutoff(point)).total_seconds() if point else None
     output = inspect(load(publication), at) if publication.exists() else None
+    if output and output["availability"] != "available":
+        output = None
     if output:
-        output["age_seconds"] = max(0, (at - cutoff(output["published_at"])).total_seconds())
-    return dict(schema_version=1, operational_store=db.is_file(), last_success=freshness,
+        output["age_seconds"] = (at - cutoff(output["published_at"])).total_seconds()
+    alerts = [v for v in warnings(root).values() if cutoff(v["at"]) <= at]
+    return dict(schema_version=1, operational_store=db.is_file(), operational_store_scope="present",
+                last_success=freshness, backup_warnings=alerts,
                 publication=output, last_verified_backup=point, protection_gap_seconds=gap,
                 backup_overdue=gap is None or gap > 86400,
-                backup_warning=max((v for v in warnings(root).values() if cutoff(v["at"]) <= at), key=lambda v:v["at"], default=None),
+                backup_warning=max(alerts, key=lambda v: v["at"], default=None),
                 budget="external_unverified", pending=["live_host", "off_host_backup", "source_rights"])
 
 
