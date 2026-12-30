@@ -8,7 +8,7 @@ from ipo_intel.hosting_files import read_control, save_control
 from ipo_intel.hosting_recovery import authority, backup, db_path, restore, verify
 from ipo_intel.publication import PublicationError, digest, encode, semantic
 from ipo_intel.publication_io import publish, response
-from test_4_hosting import (AT, KEY, calendar_row, cli, current, fixture, issue, offline,
+from test_4_hosting import (AT, EXCHANGE, KEY, calendar_row, cli, current, fixture, issue, offline,
                             opening, reader, writer)
 
 
@@ -150,3 +150,37 @@ def test_p57_legacy_comparison_after_loss_does_not_allow_recovery(fixture):
     with pytest.raises(PublicationError, match="invalid_backup"):
         restore(root, gen, "legacy", recover_lost=True)
     assert not (root / "operational/ipo.db").exists()
+
+
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("raw,venues,selected,reason", [
+    ("BSE", ["BSE"], "BSE", "missing_bse_open"),
+    ("BSE,OTHER", ["BSE"], None, "unconfirmed_venue"),
+    ("OTHER", [], None, "unconfirmed_venue"),
+    ("NSE,OTHER", ["NSE"], "NSE", "missing_nse_open"),
+])
+def test_p58_public_venue_information(fixture, version, raw, venues, selected, reason):
+    root, policy = fixture
+    doc = document(root, policy, version, raw)
+    row = issue(doc)
+    assert row["exchanges"] == venues
+    assert row["outcome"]["listing_open_exchange"] == selected
+    assert row["outcome"]["reason"] == reason
+    assert read_codes(root, doc) == [200, 200, 304]
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_p58_withheld_gain_still_has_public_benchmark(fixture, version):
+    root, policy = fixture
+    opening(root, final_issue_price=98, nse_open=120)
+    policy["sources"][EXCHANGE]["categories"].remove("gain")
+    doc = document(root, policy, version, "NSE,BSE")
+    outcome = issue(doc)["outcome"]
+    assert outcome["reason"] == "rights_withheld"
+    assert outcome["listing_open_exchange"] == "NSE"
+    assert read_codes(root, doc) == [200, 200, 304]
+    # No selected price and no benchmark. The permission reason must not
+    # exempt this document from venue consistency.
+    outcome["field_receipts"].pop("listing_open_price")
+    outcome.update(listing_open_price=None, listing_open_exchange=None)
+    assert read_codes(root, doc) == [503, 503, 503]

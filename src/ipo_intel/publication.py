@@ -205,8 +205,11 @@ def _validate_issue(i, at, labels, v2):
     outcome = i["outcome"]
     _validate_outcome(outcome, at, labels)
     require(outcome["listing_date"] == i["listing_date"])
-    if outcome["listing_open_exchange"]:
-        require(outcome["listing_open_exchange"] == benchmark(" ".join(i["exchanges"])))
+    # Explicit NSE always settles the benchmark, even before prices arrive.
+    # A public BSE-only array can also come from BSE plus an unknown venue.
+    expected = benchmark(" ".join(i["exchanges"]))
+    if expected == "NSE" or outcome["listing_open_exchange"] is not None:
+        require(outcome["listing_open_exchange"] == expected)
     if outcome["listing_open_price"] is not None:
         require(outcome["listing_open_exchange"])
         if i["listing_date"]:
