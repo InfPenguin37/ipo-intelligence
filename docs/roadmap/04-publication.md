@@ -1,4 +1,6 @@
-# Website publication contract v1
+# Website publication contracts
+
+## v1 compatibility
 
 The static reader needs a single UTF-8 file, current.json. The document represents one operational snapshot. See [fictional example](../../tests/fixtures/hosting/publication-v1.json). The release writer and future website must consider each displayed field's sharing permission independently of whether the source allows collection.
 
@@ -19,3 +21,21 @@ The static reader needs a single UTF-8 file, current.json. The document represen
 No caller can add arbitrary nested fields. The reader accepts the explicitly documented optional field while rejecting undocumented keys and incompatible major versions. Treat text as text when rendering in Phase 5. Source policy admits explicit fictional issue IDs and sources with approved categories. Values derived from outcome evidence require permissions for both supplied prices and gain. The operator owns the exact source-to-label mapping and approval evidence for any later real use.
 
 Publication takes a single WAL-consistent snapshot. Writes serialize on the staging filesystem with a private lock and publication watermark. One current file appears in the public directory. One compatible previous document may be stored privately and expires after 24 hours or replacement. Expired bytes become ineligible immediately and are cleaned during a subsequent publish. A stopped machine cannot physically remove its own files. A policy change invalidates prior rollback eligibility. The local reader uses no-store, controlled errors and optional ETag revalidation. Do not add an archive of published snapshots to the website.
+
+
+## v2 publishing contract
+
+New builds use [fictional v2](../../tests/fixtures/hosting/publication-v2.json). Strict readers retain [v1](../../tests/fixtures/hosting/publication-v1.json). The version in a CLI response describes its command envelope. Inspect the file itself for the publication schema.
+
+| v1 | v2 | Rule |
+|---|---|---|
+| as_of, published_at | Same plus activated_at | UTC instants in chronological order. Rollback preserves original evidence and records a new activation. A v1 activation is unverified. |
+| calendar_source | Retained plus calendar_receipts | Key by name, opening_date, closing_date, listing_date, exchanges, price_band_low, price_band_high, issue_size_cr and source_status when supplied and permitted. Each receipt gives controlled source, observed_at, ingested_at when known and carried. |
+| outcome.field_receipts | Same price keys | Carried reflects original evidence including tied retrieval times. Actual listing context takes precedence over prospective dates. |
+| milestones | Same event grouping | Resolve eligible values by observed time and persistent capture order before checking rights. Recompute roles from remaining applicable evidence. |
+| revision_id | Semantic digest for v2 | Receipt changes count even for identical numbers. Activation, publication time and cutoff alone are excluded. HTTP ETags identify the exact bytes. |
+| Other fields | Preserved | Same withholding, units, aggregates and explicitly optional next_refresh_at. |
+
+Example sequence with fictional evidence at 10:00 and 10:05 IST. The final issue price stays ₹98 with its original time and carried flag when only the NSE opening changes from ₹120 to ₹121. The resulting gain changes from ₹22 to ₹23. A restricted latest supplier displaces its older permitted value. A zero final price leaves percentage unavailable.
+
+Use strict UTF-8, unique keys, finite numeric values and the declared shape. Validate before conditional responses. Older readers rejecting v2 must be upgraded before switching formats. A current file newer than a reporting cutoff is unavailable. The reader cannot reconstruct earlier intraday states. Publications over 1,048,576 compressed bytes trigger a partition recommendation in the local rehearsal.

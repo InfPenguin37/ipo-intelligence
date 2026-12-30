@@ -57,3 +57,21 @@ Retain seven verified daily and two verified important copies. Use a separate fa
 - Need to stop the collector. Follow the existing 3C stop switches, allow active work to finish or fence it, and retain its database. The local hosting commands require no scheduler.
 
 Before any future trial verify permitted account use, no-card access, host-enforced budget, authentication for administrative writes, shared filesystem semantics, bounded scheduling, source terms, backup independence and incident controls. Keep private files outside the website directory. GitHub PR jobs have no access to writer credentials or production data. Concrete remote provisioning depends on those checks and a separate assignment.
+
+## H15–H25 corrected procedures
+
+Use a fresh fictional root for every rehearsal. Existing operational SQLite files require no schema conversion. Preserve pre-correction roots for comparison. Do not place old databases into the running writer or copy new authority records over old ones. Prior control files and quota journals lack evidence needed by the new protocol. Nonempty legacy journals deny simulated dispatch. A new rehearsal starts independently and confers no authority to reset actual usage.
+
+### Policy and publication
+
+Unversioned synthetic permissions initialize epoch 1. Supply a strictly greater positive integer epoch on each changed policy. Reordering categories and issue IDs alone is harmless. A queued older policy fails. Conflicting permissions at one epoch block serving. Supply an unambiguous higher epoch to rebuild. Never reuse a withdrawn grant. Rollback accepts restrictions only. The local withdrawal guarantee begins when the incompatible serving file is removed durably. No public endpoint may read the private directory.
+
+After interruption, rerun the current build with current rights. The publisher checks installed bytes against its pending operation. If private control metadata is missing or invalid, keep serving disabled, preserve the root for diagnosis and recreate only the disposable rehearsal. Inspect the document at or after activation. Historical status with no eligible document returns null for publication. The operational_store field describes present file existence only. Check the independent backup warning list even when a newer daily copy is present.
+
+### Data recovery
+
+Use the explicit generation printed by hosting-backup. Version 2 binds recovery clocks, trigger, sequence, exclusions and contents. A verified legacy v1 comparison copy has an unknown recovery point. It cannot authorize a handoff, satisfy protection freshness or qualify for pruning. Corrupt generations remain private and excluded. Repeating the trigger creates a separately identified verified generation. If retention warns, verify the newest generation and retry cleanup. A backdated new request is rejected. Daily and important warnings clear separately.
+
+Verify a comparison copy before a transfer. Use a fresh lowercase destination such as recovered-1. Internal names, including operational, are reserved. An interrupted handoff may leave an installed copy while the former writer retains authority. Repeat the same generation and destination after checking that the original has not changed. Inspect hosting-status and hosting-inventory in a new process. A missing active database or invalid authority requires investigation. Never open a new empty store in its place. To return authority, use a fresh verified generation of the current live data and a new destination. A display rollback does not move authority.
+
+The lost-host exercise requires the original path to be absent. Preserve the displaced copy outside the active path. Compare the last verified cutoff to the simulated incident time, retain evidence of missing changes and resume current work only. Real recovery requires another failure domain and a separately approved operator procedure.
