@@ -40,7 +40,7 @@ def add_commands(sub):
 
 def status(root, at):
     from .hosting_files import checked, safe
-    from .hosting_recovery import authority, db_path, generations
+    from .hosting_recovery import authority, db_path, generations, warnings
     from .publication_io import inspect
     root = checked(root)
     active = authority(root)
@@ -70,7 +70,7 @@ def status(root, at):
     return dict(schema_version=1, operational_store=db.is_file(), last_success=freshness,
                 publication=output, last_verified_backup=point, protection_gap_seconds=gap,
                 backup_overdue=gap is None or gap > 86400,
-                backup_warning=load(warning) if (warning := safe(root, "private", "backup-status.json")).exists() else None,
+                backup_warning=max((v for v in warnings(root).values() if cutoff(v["at"]) <= at), key=lambda v:v["at"], default=None),
                 budget="external_unverified", pending=["live_host", "off_host_backup", "source_rights"])
 
 

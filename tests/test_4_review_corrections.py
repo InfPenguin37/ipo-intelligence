@@ -290,3 +290,56 @@ def test_rollback_crash_and_corrupt_control(fixture):
     with pytest.raises(PublicationError, match="control"):
         publish(root, LATER, LATER, rules)
     assert not reader(root).exists()
+
+
+@pytest.mark.parametrize("field", ["application_revision", "companion_excluded", "sequence", "cutoff_at", "sidecar", "bytes"])
+def test_manifest_strict(fixture, field):
+    root, _ = fixture
+    gen = backup(root, AT)["generation"]
+    directory = root / "backup" / gen
+    path = directory / "manifest.json"
+    if field == "sidecar":
+        (directory / "ipo.db-wal").write_bytes(b"x")
+    elif field == "bytes":
+        data = (directory / "ipo.db").read_bytes()
+        (directory / "ipo.db").write_bytes(b"x" + data[1:])
+    else:
+        path.write_bytes(encode(dict(load(path), **{field: False})))
+    with pytest.raises(PublicationError):
+        verify(directory)
+
+
+def test_retention_equal_time_companions_and_cleanup(fixture, monkeypatch):
+    from ipo_intel import hosting_recovery as recovery
+    root, _ = fixture
+    backup(root, AT)
+    (root / "private/manual.json").write_bytes(b"{}")
+    item = backup(root, AT, include=["manual.json"])
+    assert "manual.json" in verify(root / "backup" / item["generation"])["files"]
+    for h in range(1, 8):
+        backup(root, AT + timedelta(days=h))
+    now = AT + timedelta(days=8)
+    for h in range(3):
+        backup(root, now, kind="important", trigger=digest(bytes(h)))
+    verified = recovery.generations(root)
+    assert len(verified) == 9
+    assert [m["trigger"] for m in verified[-2:]] == [digest(bytes(h)) for h in (1, 2)]
+    def fail(*args):
+        raise OSError
+    monkeypatch.setattr(recovery, "prune", fail)
+    assert backup(root, now)["warning"] == "retention_failed"
+
+
+def test_legacy_backup_compare_only(fixture):
+    root, _ = fixture
+    directory = root / "backup" / backup(root, AT)["generation"]
+    m = verify(directory)
+    del m["sequence"]
+    gen = digest(encode({k:m[k] for k in ("kind","trigger","files","evidence")}))
+    m.update(generation=gen, schema_version=1, application_revision="phase4-v1")
+    (directory / "manifest.json").write_bytes(encode(m))
+    directory.rename(root / "backup" / gen)
+    assert restore(root, gen, "old")["cutoff_at"] is None
+    assert status(root, AT)["last_verified_backup"] is None
+    with pytest.raises(PublicationError):
+        restore(root, gen, "transfer", handoff=True)

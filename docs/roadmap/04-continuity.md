@@ -33,3 +33,5 @@ H16 · After b629d2d · P29–P43 REPRODUCED. All 20 cases in test_4_review_corr
 H17 · After a877c1a · P38/P41 · C02–04 C09–10. Strict nested decoding before ETag and shared venues. 19 focused cases passed in 2.98s. Remaining corrections H18–23. Next H18 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py
 
 H18 · After 581c500 · P29/P39 · C13–17. Durable intent, byte identity and ordered policy epochs. 19 focused cases passed in 7.74s including os._exit across switches and withdrawal. P43 still reproduced as expected. Policy changes in tests now declare epochs. Next H19 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py
+
+H19 · After b0c72f4 · P32 P33 P36 P37 · D02 D03 D05–07 D12. Manifest v2, sealed file and archive identity, monotonic generation and retention. 23 focused tests passed in 4.28s. Retry accounting P40 remains for H21. Next H20 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py

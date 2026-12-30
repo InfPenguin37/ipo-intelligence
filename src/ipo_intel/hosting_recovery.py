@@ -1,7 +1,7 @@
 """WAL-aware fictional backup, validation and explicit writer handoff."""
 from contextlib import closing, contextmanager
 from base64 import b64encode
-from datetime import timedelta
+from .observation_time import IST
 import hashlib
 import os
 from pathlib import Path
@@ -10,7 +10,7 @@ import shutil
 import sqlite3
 import tempfile
 
-from .hosting_files import checked, lock, safe, sync_dir, write_json
+from .hosting_files import read_control, save_control, checked, lock, safe, sync_dir, write_json
 from .publication import PublicationError, cutoff, digest, encode, load, stamp
 
 GENERATION = re.compile(r"[a-f0-9]{64}")
@@ -63,38 +63,85 @@ def db_evidence(path):
         return dict(schema=digest(encode(schema)), counts=counts, anchors=anchors)
 
 
-def verify(directory):
-    manifest = load(safe(directory, "manifest.json"))
-    if (not isinstance(manifest, dict) or manifest.get("schema_version") != 1
-            or not GENERATION.fullmatch(manifest.get("generation", ""))
-            or manifest.get("validation") != "passed"
-            or not {"ipo.db"} <= manifest.get("files", {}).keys() <= {"ipo.db", *COMPANIONS}):
-        raise PublicationError("invalid_backup")
-    fields = {k: manifest[k] for k in ("kind", "trigger", "files", "evidence")}
-    if manifest["generation"] != digest(encode(fields)):
-        raise PublicationError("invalid_backup")
-    for name, item in manifest["files"].items():
-        file = safe(directory, name)
-        if file.stat().st_size != item["bytes"] or hash_file(file) != item["sha256"]:
-            raise PublicationError("invalid_backup")
-    if encode(db_evidence(safe(directory, "ipo.db"))) != encode(manifest["evidence"]):
-        raise PublicationError("invalid_backup")
-    return manifest
+def verify(directory, expected=None, *, legacy=False):
+    """Verify a sealed copy, binding every stage to the requested generation."""
+    try:
+        m = load(safe(directory, "manifest.json"))
+        version = m["schema_version"]
+        if type(version) is not int or not (version == 2 or legacy and version == 1):
+            raise ValueError
+        fields = {"schema_version", "kind", "trigger", "generation", "application_revision",
+                  "files", "companion_excluded", "validation", "cutoff_at", "completed_at", "evidence"}
+        if version == 2:
+            fields.add("sequence")
+            if type(m["sequence"]) is not int or m["sequence"] < 1:
+                raise ValueError
+        if (set(m) != fields or m["validation"] != "passed" or m["kind"] not in ("important", "daily")
+                or m["application_revision"] != f"phase4-v{version}"):
+            raise ValueError
+        gen = m["generation"]
+        if expected is None and GENERATION.fullmatch(directory.name):
+            expected = directory.name
+        if expected is not None and gen != expected:
+            raise ValueError
+        covered = fields - {"generation"} if version == 2 else {"kind", "trigger", "files", "evidence"}
+        if digest(encode({k: m[k] for k in covered})) != gen:
+            raise ValueError
+        point, completed = (cutoff(m[k]) for k in ("cutoff_at", "completed_at"))
+        if (point > completed or stamp(point) != m["cutoff_at"] or stamp(completed) != m["completed_at"]
+                or (m["kind"] == "daily" and m["trigger"] != point.astimezone(IST).date().isoformat())
+                or (m["kind"] == "important" and not GENERATION.fullmatch(m["trigger"]))):
+            raise ValueError
+        files = set(m["files"])
+        if (not {"ipo.db"} <= files <= {"ipo.db", *COMPANIONS}
+                or m["companion_excluded"] != sorted(set(COMPANIONS) - files)
+                or {f.name for f in directory.iterdir()} != files | {"manifest.json"}):
+            raise ValueError
+        for name, item in m["files"].items():
+            file = safe(directory, name)
+            if (not file.is_file() or set(item) != {"bytes", "sha256"} or type(item["bytes"]) is not int
+                    or file.stat().st_size != item["bytes"] or hash_file(file) != item["sha256"]):
+                raise ValueError
+        if encode(db_evidence(safe(directory, "ipo.db"))) != encode(m["evidence"]):
+            raise ValueError
+        return m
+    except (ValueError, TypeError, KeyError, AttributeError, OSError, sqlite3.Error):
+        raise PublicationError("invalid_backup") from None
 
 
 def generations(root):
-    backup = safe(root, "backup")
     result = []
-    for child in sorted(backup.iterdir()):
-        if not GENERATION.fullmatch(child.name) or child.is_symlink() or not child.is_dir():
-            continue
-        try:
-            manifest = verify(child)
-            if manifest["generation"] == child.name:
-                result.append(manifest)
-        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
-            continue
-    return sorted(result, key=lambda v: (cutoff(v["completed_at"]), v["generation"]))
+    for child in safe(root, "backup").iterdir():
+        if GENERATION.fullmatch(child.name) and not child.is_symlink() and child.is_dir():
+            try:
+                result.append(verify(child, child.name))
+            except PublicationError:
+                continue
+    return sorted(result, key=lambda v: (cutoff(v["completed_at"]), v["sequence"]))
+
+
+def warnings(root):
+    path = safe(root, "private", "backup-status.json")
+    return load(path) if path.exists() else {}
+
+
+def warn(root, identity, at, failure=None):
+    path = safe(root, "private", "backup-status.json")
+    items = warnings(root)
+    if failure:
+        items[identity] = dict(at=stamp(at), failure=failure, kind=identity.split(":")[0])
+    else:
+        items.pop(identity, None)
+    write_json(path, items, path.parent)
+
+
+def prune(root, items):
+    for kind, limit in (("daily", 7), ("important", 2)):
+        for old in [m for m in items if m["kind"] == kind][:-limit]:
+            path = safe(root, "backup", old["generation"])
+            verify(path, old["generation"])
+            shutil.rmtree(path)
+    sync_dir(safe(root, "backup"))
 
 
 def authority(root):
@@ -126,18 +173,23 @@ def backup(root, at, *, kind="daily", trigger=None, include=(), budget=None, hoo
     if kind not in ("daily", "important") or any(k not in COMPANIONS for k in include):
         raise PublicationError("invalid_backup_request")
     if kind == "daily":
-        from zoneinfo import ZoneInfo
-        trigger = at.astimezone(ZoneInfo("Asia/Kolkata")).date().isoformat()
+        trigger = at.astimezone(IST).date().isoformat()
     elif not isinstance(trigger, str) or not GENERATION.fullmatch(trigger):
         raise PublicationError("invalid_backup_request")
     identity = kind + ":" + trigger
     with lock(safe(root, "private", "writer.lock")), lock(safe(root, "private", "backup.lock")):
         old = generations(root)
-        if found := next((v for v in old if v["kind"] == kind and v["trigger"] == trigger), None):
+        if found := next((v for v in reversed(old) if v["kind"] == kind and v["trigger"] == trigger
+                          and set(include) <= v["files"].keys()), None):
+            warn(root, identity, at)
             return dict(status="unchanged", generation=found["generation"], cutoff_at=found["cutoff_at"])
-        status = safe(root, "private", "backup-status.json")
+        counter = safe(root, "private", "backup-sequence.json")
+        last = read_control(counter) if counter.exists() else None
+        if ((last and at < cutoff(last["at"])) or (old and at < cutoff(old[-1]["completed_at"]))):
+            raise PublicationError("backdated_backup")
+        sequence = max(last["sequence"] if last else 0, max((v["sequence"] for v in old), default=0)) + 1
         if budget and not budget[0].reserve(identity, *budget[1:], at)["reserved"]:
-            write_json(status, {"failure": "budget_denied", "at": stamp(at), "kind": kind}, status.parent)
+            warn(root, identity, at, "budget_denied")
             raise PublicationError("budget_denied")
         parent = safe(root, "backup")
         source = db_path(root, authority(root)["owner"])
@@ -159,30 +211,35 @@ def backup(root, at, *, kind="daily", trigger=None, include=(), budget=None, hoo
                 evidence = db_evidence(target)
                 files = {p.name: dict(bytes=p.stat().st_size, sha256=hash_file(p)) for p in stage.iterdir()}
                 fields = dict(kind=kind, trigger=trigger, files=files, evidence=evidence)
-                generation = digest(encode(fields))
-                manifest = dict(**fields, schema_version=1, generation=generation, validation="passed",
-                                application_revision="phase4-v1", cutoff_at=stamp(at), completed_at=stamp(at),
+                manifest = dict(**fields, schema_version=2, sequence=sequence, validation="passed",
+                                application_revision="phase4-v2", cutoff_at=stamp(at), completed_at=stamp(at),
                                 companion_excluded=sorted(set(COMPANIONS) - set(include)))
+                generation = manifest["generation"] = digest(encode(manifest))
                 for path in stage.iterdir():
                     with path.open("rb") as file:
                         os.fsync(file.fileno())
                 write_json(stage / "manifest.json", manifest, stage)
-                verify(stage)
+                verify(stage, generation)
                 hook("before_backup_commit")
+                save_control(counter, dict(sequence=sequence, at=stamp(at)))
+                if safe(parent, generation).exists():
+                    raise PublicationError("generation_collision")
                 os.rename(stage, safe(parent, generation))
                 sync_dir(parent)
-            for category, keep in (("daily", 7), ("important", 2)):
-                same = [v for v in old + [manifest] if v["kind"] == category]
-                same.sort(key=lambda v: (cutoff(v["completed_at"]), v["generation"]))
-                for expired in same[:-keep]:
-                    shutil.rmtree(safe(parent, expired["generation"]))
-            previous_status = load(status) if status.exists() else {}
-            if previous_status.get("kind") == kind:
-                status.unlink(missing_ok=True)
-            return dict(status="backed_up", generation=generation, cutoff_at=manifest["cutoff_at"])
+            hook("after_backup_commit")
+            verify(safe(parent, generation), generation)
+            result = dict(status="backed_up", generation=generation, cutoff_at=manifest["cutoff_at"])
+            try:
+                prune(root, generations(root))
+                warn(root, identity, at)
+            except (OSError, ValueError):
+                result["warning"] = "retention_failed"
+                warn(root, identity, at, result["warning"])
+            verify(safe(parent, generation), generation)
+            return result
         except (OSError, ValueError, sqlite3.Error):
             try:
-                write_json(status, {"failure": "backup_failed", "at": stamp(at), "kind": kind}, status.parent)
+                warn(root, identity, at, "backup_failed")
             except OSError:
                 # The backup error still reaches the operator when the disk cannot log it.
                 pass
@@ -200,7 +257,8 @@ def restore(root, generation, destination, *, handoff=False, recover_lost=False,
     parent = safe(root, "restore")
     target = safe(parent, destination)
     with lock(safe(root, "private", "writer.lock")), lock(safe(root, "private", "backup.lock")):
-        manifest = verify(original)
+        legacy = not (handoff or recover_lost)
+        manifest = verify(original, generation, legacy=legacy)
         old = authority(root)
         handoff = handoff or recover_lost
         if target.exists() and old["owner"] == destination:
@@ -213,7 +271,7 @@ def restore(root, generation, destination, *, handoff=False, recover_lost=False,
         if handoff and not recover_lost and db_evidence(active) != manifest["evidence"]:
             raise PublicationError("source_changed_since_backup")
         if target.exists():
-            if verify(target)["generation"] != generation:
+            if verify(target, generation, legacy=legacy)["generation"] != generation:
                 raise PublicationError("unsafe_directory")
             if handoff:
                 commit_handoff(root, destination, old["epoch"] + 1)
@@ -225,15 +283,16 @@ def restore(root, generation, destination, *, handoff=False, recover_lost=False,
                 shutil.copyfile(safe(original, file), stage / file)
                 with (stage / file).open("rb") as stream:
                     os.fsync(stream.fileno())
-            verify(stage)
+            verify(stage, generation, legacy=legacy)
             sync_dir(stage)
             hook("before_restore_commit")
             os.rename(stage, target)
             sync_dir(parent)
         hook("after_restore_commit")
+        verify(target, generation, legacy=legacy)
         if handoff:
             commit_handoff(root, destination, old["epoch"] + 1)
-        return dict(status="restored", generation=generation, cutoff_at=manifest["cutoff_at"])
+        return dict(status="restored", generation=generation, cutoff_at=manifest["cutoff_at"] if manifest["schema_version"] == 2 else None)
 
 
 
