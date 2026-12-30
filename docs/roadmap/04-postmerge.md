@@ -11,3 +11,12 @@ Joy authorized local corrections and separately confirmed Astra for development.
 5. **H37 · P54, C06 and C08.** One four-field confirmation produced three false carry flags. A price-only amendment marked an omitted venue fresh. Preserve capture membership independently of field order, replay and tied timestamps. Verify source, time, zeros, decreases and multi-field versus partial receipts in both projections. No permanent intraday series.
 6. **H38 · P55, C02, C03, C10, C16 and E09.** A recomputed revision allowed contradictory calendar freshness, listed/open states, impossible milestone roles and chronology, wrong pending venue reasons and withheld financial scope. Check internal relationships in both readers before GET, HEAD and ETag reuse. Keep legitimate missing session opens and partial permissions. Do not validate business plausibility.
 7. **H39 · Verification.** Rerun the [H32 commands](04-closure-review.md), four offline profiles, migration fixtures, repeated concurrent recovery tests, loopback and the strict guard. Exercise combinations across corrected boundaries. Record exact SHAs and limitations. Stop for independent retest of P52–P56, then Joy's decision. No automatic acceptance, remote changes or prototype.
+
+## Follow-up after review of 7d90602
+
+Joy assigned a limited second pass on the existing local branch and confirmed Astra separately. The previous 824 passes are baseline evidence. Keep the same offline boundaries.
+
+- **H40–H41** Record the findings and reproduce both on unchanged source using temporary roots and both reader versions.
+- **H42 · P57, D03 and D10** Separate comparison from promotion. Require trusted destination metadata and a verified archive. A missing or unbound live file must not prevent an isolated comparison. Never reuse the active destination or substitute a comparison for authorization. Rehearse normal and lost-host handoff, legacy formats, repeated use and corruption.
+- **H43 · P58, C02, C09 and C10** An explicit NSE listing must select NSE for pending as well as settled offers. Preserve ambiguous BSE cases. Test recomputed semantic revisions before GET, HEAD and ETag responses and confirm the normal publisher still supplies permissible partial results.
+- **H44** Repeat the focused checks, recovery rounds, strict guard, complete Conda suite and diff checks. Preserve tested revisions, migration implications and remaining limits. Stop before independent approval, external action or Phase 5A.

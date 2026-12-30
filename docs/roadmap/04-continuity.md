@@ -114,3 +114,5 @@ H38 · P55, C02, C03, C10, C16 and E09. Initial Phase 4 run passed 199 in 25.81 
 H39 combined · All 44 post-merge cases passed in 2.79 s including a stopped backup, invalidated publication grant, backdated copy refusal, corrected ₹23 on a promoted database, preserved joint evidence and rights withdrawal during another spending stop. Next run the full H39 matrix on this test revision.
 
 H39 · [Independent review packet](04-postmerge-review.md). Tested c5e703e91be72ad69388c76b33c851d688833fd4. Full Conda 824 passed, Phase 4 212, migrations 10, concurrent recovery 81 × 3, loopback 1, strict guard and diff clean. All 62 locally evidenced. Four local profiles completed 1,285 reads without failures or reader writes. X01–X07 remain open. Start independent review with git diff --stat 1cf5f2a..HEAD. Stop for Joy before 5A or any external operation.
+
+H40 · Review at 7d90602 reproduced a comparison restore failure with missing and pre-upgrade databases and accepted an absent benchmark despite explicit NSE. Joy assigned [H40–H44](04-postmerge.md#follow-up-after-review-of-7d90602). Next run tests/test_4_followup.py on unchanged source.

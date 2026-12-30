@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Current order · 30 December 2026.** [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) merged at `9e1f735`. R0 requested changes. [H33–H39](04-postmerge.md) are implemented locally. [Independent retest of c5e703e](04-postmerge-review.md) comes next, followed by Joy's decision. **5A remains blocked.** The [Phase 5 plan](05-website.md) is documentation only. Real collection, external operations and launch remain separately gated.
+**Current order · 30 December 2026.** [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) merged at `9e1f735`. R0 requested changes. [H33–H39](04-postmerge.md) are implemented locally. Review at 7d90602 requested [P57 and P58 corrections](04-postmerge.md#follow-up-after-review-of-7d90602). **5A remains blocked.** The [Phase 5 plan](05-website.md) is documentation only. Real collection, external operations and launch remain separately gated.
 
 Joy accepted [3D.1 offline rehearsal](03D-review.md), merged at `98d5675`. [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. The 3B, 3C and 3D.1 handoffs are historical. The real 3D.2 trial is pending.
 
@@ -34,7 +34,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 | [3D.1 · Offline lifecycle](03D-offline.md) | PR #4 merged and Joy assigns 3D.1 | Independent review, then Joy accepts offline work | Reviewed with corrections, merge authorized | [Register](03D-acceptance.md) · CLI, tests and runbook only, including shared correctness fixes |
 | [3D.2 · Real lifecycle](03D-live.md) | 3D.1 accepted and separate live authorization | Joy accepts one prospective mainboard cycle and recorded interventions | Pending | May run alongside approved local 4 and 5. Required before launch |
 | [4 · Local hosting design and rehearsal](04-hosting.md) | 3D.1 accepted and separate approval | Further review before local acceptance | Merged 2026-12-30 | [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) · [Review evidence](04-closure-review.md) · [Register](04-acceptance.md) |
-| [R0 · Review merged Phase 4](05-continuity.md#r0--review-only) | PR #6 merged | Resolve review findings and record Joy's local acceptance | [P52–P56 ready for retest](04-postmerge-review.md) | [Review prompt](05-continuity.md#copyable-prompt-for-the-immediate-review) · [Entry decisions](05-acceptance.md#entry-decisions) |
+| [R0 · Review merged Phase 4](05-continuity.md#r0--review-only) | PR #6 merged | Resolve review findings and record Joy's local acceptance | [Follow-up corrections assigned](04-postmerge.md#follow-up-after-review-of-7d90602) | [Review prompt](05-continuity.md#copyable-prompt-for-the-immediate-review) · [Entry decisions](05-acceptance.md#entry-decisions) |
 | [5A · Clickable prototype](05A-prototype.md) | R0 complete, Phase 4 accepted and 5A separately assigned | Joy reviews the mobile and desktop design SHA | Blocked | [Screen contract](05-website.md) · [Register](05-acceptance.md) |
 | [5B · Static website](05B-website.md) | Design approved and functional assignment | Approve specific tooling before installation | Blocked | React and TypeScript local preview only |
 | [5C · Integrated verification](05C-verification.md) | 5B delivered and assignment covers 5C | Independent review and Joy's functional acceptance | Blocked | [Continuation](05-continuity.md) |
@@ -45,7 +45,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 
 ## Prompt for the next agent
 
-> Independently review the Phase 4 [P52–P56 corrective pass](04-postmerge-review.md) on phase-4-postmerge-corrections, tested at c5e703e. Check the [register](04-acceptance.md) and challenge the five findings in temporary fictional roots. Report blockers and stop for Joy. No implementation, remote changes, live collection, packages, deployment, ML or Phase 5A.
+> Follow [H40–H44](04-postmerge.md#follow-up-after-review-of-7d90602) and [continuity](04-continuity.md). Stop for review before any external action or 5A.
 
 ## Keeping progress across sessions
 
