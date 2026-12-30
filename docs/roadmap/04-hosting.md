@@ -1,6 +1,6 @@
 # Phase 4 · Persistent storage and zero-cost hosting
 
-Independent review requested P29–P43 corrections. [H15–H25](04-corrections.md) supersede the original execution order. Joy separately authorized Astra to implement locally. Phase 5 remains blocked.
+H15–H25 implemented locally. [Correction evidence](04-corrections-review.md) awaits independent review. [H15–H25](04-corrections.md) supersede the original execution order. Joy separately authorized Astra to implement locally. Phase 5 remains blocked.
 
 **Observation-only milestone.** Require accepted [3D.1 offline evidence](03D-acceptance.md) and separate authorization. [3D.2](03D-live.md) may remain pending during local work. Compare designs, simulate staging locally and rehearse recovery with synthetic data. External resources, credentials, real transfers, scheduled jobs and deployment require separate authorization. Keep remote claims unverified until measured. Forecast and accuracy fields must support unavailable states. Do not provision models or run ML jobs. [Restart rules](02-ml-deferred.md)
 

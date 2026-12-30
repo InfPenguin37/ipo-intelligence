@@ -1,6 +1,6 @@
 # Phase 4 continuity
 
-Independent review requested P29–P43 corrections. [H15–H25](04-corrections.md) supersede the original execution order. Joy separately authorized Astra to implement locally. Phase 5 remains blocked.
+H15–H25 completed locally, 30 December 2026. Stop for independent review of [731bd15](04-corrections-review.md). [H15–H25](04-corrections.md) supersede the original execution order. Joy separately authorized Astra to implement locally. Phase 5 remains blocked.
 
 **Historical checkpoint** H0–H14 implemented on phase-4-hosting. Final code and tests at db7189d. Stop for Astra's independent review. The first review command is `git diff --stat 98d5675...HEAD`. Then read the [review packet](04-review.md) and rerun the focused tests in the existing Conda environment.
 
@@ -45,3 +45,24 @@ H22 · After 5d0df0d · P34 P42 · C02–11. Stored capture order, calendar and 
 H23 · After affc12a · P43 · C16 D12 E05. Historical publication, activation, warning and backup cutoffs. Twelve tests passed in 5.07s. CLI checks unavailability before corrected publication and count at activation. Next H24 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py
 
 H24 · After dcf48e8 · K01–K20 and F01–F36 · E01–05. dcf48e8 added interaction and populated historical checks. Measured-traffic helper and recovery measurements land here. Sixteen integration/lifecycle cases passed in 3.63s. Loopback required sandbox exception and passed, restricted fallback uses HTTP parser. Next verify exact source SHA. Next H25 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py
+
+
+## H25 · Review handoff
+
+Joy separately confirmed implementation with Astra. Independent approval and owner acceptance remain outstanding. No external activation, PR or merge is authorized. The original H0–H14 checkpoint and the intermediate next-section notes above are historical.
+
+| Section | Implementation commit | Result |
+|---|---|---|
+| H15 | b629d2d | Baseline and reopened register |
+| H16 | a877c1a | 20 expected failures |
+| H17 | 581c500 | P38, P41 |
+| H18 | b0c72f4 | P29, P39 |
+| H19 | 2c2a1a0 | P32, P33, P36, P37 |
+| H20 | 5f1031b | P31, P35 |
+| H21 | 5d0df0d | P30, P40 |
+| H22 | affc12a | P34, P42 |
+| H23 | b3a2b0a | P43 |
+| H24 | dcf48e8 and 731bd15 | Combined rehearsals and measured profiles |
+| H25 | Tested 731bd15, documentation from 375f28a | 747 passed in 53.45s, strict guard passed. Five rounds of 45. All 62 local rows evidenced. |
+
+Next command for an independent reviewer is `git diff --stat 01dc862...HEAD`. Read [the packet](04-corrections-review.md) and use its isolated commands. No known local failing tests. Keep the seven external gates pending.
