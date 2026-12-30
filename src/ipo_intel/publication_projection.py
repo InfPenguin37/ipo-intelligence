@@ -34,12 +34,8 @@ def calendar_fields(db, key, at, rules):
             if known and (label := label_for(rules, source, "calendar"))}
 
 
-def outcome_view(db, key, listing, at, rules, allowed_exchanges):
-    facts, venue = ops.settlement_state(db, key, at, capture=True)
-    latest = max((v["_capture"] for v in facts.values() if "_capture" in v), default=None)
+def outcome_view(db, key, listing, at, rules, facts, venue):
     row, state = ops.settlement_at(db, key, at)
-    if venue != ops.benchmark(allowed_exchanges):
-        venue = None
     receipts = {}
     raw = {}
     for name, field in (("final_issue_price", "final_issue_price"),
@@ -48,7 +44,7 @@ def outcome_view(db, key, listing, at, rules, allowed_exchanges):
             raw[name] = fact
             if label := label_for(rules, fact["source"], "outcome"):
                 receipts[name] = dict(value=fact["value"], unit="INR/share", observed_at=fact["observed_at"],
-                                      source=label, availability="available", carried=fact.get("_capture") != latest)
+                                      source=label, availability="available", carried=fact["carried"])
     issue = receipts.get("final_issue_price", {}).get("value")
     opening = receipts.get("listing_open_price", {}).get("value")
     verified = bool(row and venue and len(receipts) == 2 and
@@ -151,7 +147,10 @@ def project(db, at, published, rules):
         scoped = {name: approved(name) for name in ("opening_date", "closing_date", "listing_date", "source_status")}
         exchanges = approved("exchanges") or ""
         receipts = {k: row[1] for k, row in fields.items() if k in CALENDAR_FIELDS}
-        facts, _ = ops.settlement_state(db, key, at, capture=True)
+        facts, venue = ops.settlement_state(db, key, at, capture=True)
+        latest = max((v["_capture"] for v in facts.values() if "_capture" in v), default=None)
+        for fact in facts.values():
+            fact["carried"] = fact.get("_capture") != latest
         for name in ("listing_date", "exchanges"):
             fact = facts.get(name)
             if not fact or (name == "exchanges" and "_capture" not in fact):
@@ -168,8 +167,10 @@ def project(db, at, published, rules):
                 exchanges = fact["value"] if label else ""
             if label:
                 receipts[name] = dict(source=label, observed_at=fact["observed_at"],
-                                      ingested_at=fact.get("ingested_at"), carried=False)
-        outcome = outcome_view(db, key, scoped["listing_date"], at, rules, exchanges)
+                                      ingested_at=fact.get("ingested_at"), carried=fact["carried"])
+        if venue != ops.benchmark(exchanges):
+            venue = None
+        outcome = outcome_view(db, key, scoped["listing_date"], at, rules, facts, venue)
         if outcome["status"] == "verified":
             scoped["source_status"] = "listed"
         schedule = schedule_at(db, key, at)

@@ -295,3 +295,37 @@ def test_p56_sealed_initial_backup_and_repeated_handoff(fixture):
     with pytest.raises(PublicationError, match="writer_fenced"):
         with writer(root, "recovered", 2):
             pass
+
+
+def test_p54_same_revision_separate_captures_and_retry(fixture):
+    root, policy = fixture
+    policy["sources"][EXCHANGE]["categories"].append("subscription")
+    assert confirm(root, "one", {"sub_qib": 8, "sub_nii": 5}) == 2
+    assert confirm(root, "one", {"sub_retail": 7, "sub_overall": -1}) == 2
+    assert confirm(root, "one", {"sub_nii": 5, "sub_qib": 8}) == 0
+    publish(root, AT, AT, policy)
+    row = issue(current(root))
+    for fields in (row["subscriptions"], row["milestones"][-1]["fields"]):
+        assert {k for k, v in fields.items() if v["carried"]} == {"sub_qib", "sub_nii"}
+        assert all(v["source"] == EXCHANGE and v["observed_at"] == stamp(CLOSE) for v in fields.values())
+    # A new tied receipt is distinguishable even if only one value changes.
+    assert confirm(root, "two", {"sub_nii": 5, "sub_qib": 0}, known=LATER) == 2
+    publish(root, LATER, LATER, policy)
+    row = issue(current(root))
+    for fields in (row["subscriptions"], row["milestones"][-1]["fields"]):
+        assert {k for k, v in fields.items() if not v["carried"]} == {"sub_qib", "sub_nii"}
+        assert fields["sub_qib"]["value"] == 0
+
+
+def test_p54_tied_venue_and_new_explicit_venue(fixture):
+    root, policy = fixture
+    opening(root, exchanges="BSE", final_issue_price=100, bse_open=103)
+    opening(root, bse_open=99)
+    publish(root, AT, AT, policy)
+    assert issue(current(root))["calendar_receipts"]["exchanges"]["carried"]
+    opening(root, exchanges="NSE,BSE", nse_open=101)
+    publish(root, AT, AT, policy)
+    row = issue(current(root))
+    assert not row["calendar_receipts"]["exchanges"]["carried"]
+    assert row["outcome"]["listing_open_exchange"] == "NSE"
+    assert row["outcome"]["listing_open_gain_rupees"] == 1
