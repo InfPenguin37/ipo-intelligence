@@ -1,6 +1,8 @@
 # Phase 4 continuity
 
-**Current checkpoint:** H0–H14 implemented on phase-4-hosting. Final code and tests at db7189d. Stop for Astra's independent review. The first review command is `git diff --stat 98d5675...HEAD`. Then read the [review packet](04-review.md) and rerun the focused tests in the existing Conda environment.
+Independent review requested P29–P43 corrections. [H15–H25](04-corrections.md) supersede the original execution order. Joy separately authorized Astra to implement locally. Phase 5 remains blocked.
+
+**Historical checkpoint** H0–H14 implemented on phase-4-hosting. Final code and tests at db7189d. Stop for Astra's independent review. The first review command is `git diff --stat 98d5675...HEAD`. Then read the [review packet](04-review.md) and rerun the focused tests in the existing Conda environment.
 
 Joy accepted Phase 3D.1 and assigned H0–H14 to Sol. Phase 3D.2 remains pending. Branch phase-4-hosting starts at merge 98d5675. Use the existing ipo-intel Conda environment.
 
@@ -21,3 +23,7 @@ Joy accepted Phase 3D.1 and assigned H0–H14 to Sol. Phase 3D.2 remains pending
 | H12 | Complete | Tested db7189d with 666 passing tests, four focused matrices and three passing contention runs. Strict Phase 3B and diff checks passed. |
 | H13 | Complete | Separate plan, implementation, fixture and evidence commits. |
 | H14 | Ready for independent review | Review packet with measured workloads, F01–F36 and ten combinations. All external gates pending. |
+
+## Correction log
+
+H15 · 01dc862 on phase-4-hosting from 98d5675. Isolated ipo-intel Conda baseline with copied seed, python -m pytest -q --tb=short -p no:cacheprovider passed 666 in 45.67s. Strict 3B guard passed. Next H16, run python -m pytest -q tests/test_4_*corrections.py.
