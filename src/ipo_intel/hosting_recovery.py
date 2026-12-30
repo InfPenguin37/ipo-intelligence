@@ -390,18 +390,25 @@ def restore(root, generation, destination, *, handoff=False, recover_lost=False,
     parent = safe(root, "restore")
     target = safe(parent, destination)
     with lock(safe(root, "private", "writer.lock")), lock(safe(root, "private", "backup.lock")):
-        legacy = not (handoff or recover_lost)
-        manifest = verify(original, generation, legacy=legacy)
-        handoff = handoff or recover_lost
-        pending = safe(root, "private", "handoff.json")
+        transfer = handoff or recover_lost
+        manifest = verify(original, generation, legacy=not transfer)
         state = writer_state(root)
-        if (handoff and state.get("binding_pending") and state["owner"] == destination
+        pending = safe(root, "private", "handoff.json")
+        if not transfer:
+            # Only the destination needs protection. Inspecting a sealed
+            # archive does not require a healthy or bound live database.
+            reserved = read_control(pending).get("destination") if pending.exists() else None
+            if destination in (state["owner"], reserved):
+                raise PublicationError("unsafe_directory")
+            return _install_copy(original, target, manifest, hook)
+
+        if (state.get("binding_pending") and state["owner"] == destination
                 and state["generation"] == generation):
             finish_binding(root, state, hook)
         old = authority(root, allow_lost=recover_lost)
         if old["owner"] == destination:
             check_store(db_path(root, destination), full=True)
-            if (handoff and writer_state(root)["generation"] == generation
+            if (writer_state(root)["generation"] == generation
                     and load(safe(target, "manifest.json")) == manifest):
                 pending.unlink(missing_ok=True)
                 return dict(status="unchanged", generation=generation)
@@ -409,33 +416,38 @@ def restore(root, generation, destination, *, handoff=False, recover_lost=False,
         active = db_path(root, old["owner"])
         if recover_lost and active.exists():
             raise PublicationError("authoritative_store_present")
-        if handoff and not recover_lost and db_evidence(active, sealed=True) != manifest["evidence"]:
+        if not recover_lost and db_evidence(active, sealed=True) != manifest["evidence"]:
             raise PublicationError("source_changed_since_backup")
-        if handoff:
-            save_control(pending, dict(previous=old, destination=destination, generation=generation))
-        if target.exists():
-            if verify(target, generation, legacy=legacy)["generation"] != generation:
-                raise PublicationError("unsafe_directory")
-            if handoff:
-                commit_handoff(root, pending, hook)
-            return dict(status="unchanged", generation=generation)
-        with tempfile.TemporaryDirectory(dir=parent) as work:
-            stage = Path(work) / "copy"
-            stage.mkdir(mode=0o700)
-            for file in sorted({*manifest["files"], "manifest.json"}):
-                shutil.copyfile(safe(original, file), stage / file)
-                with (stage / file).open("rb") as stream:
-                    os.fsync(stream.fileno())
-            verify(stage, generation, legacy=legacy)
-            sync_dir(stage)
-            hook("before_restore_commit")
-            os.rename(stage, target)
-            sync_dir(parent)
-        hook("after_restore_commit")
-        verify(target, generation, legacy=legacy)
-        if handoff:
-            commit_handoff(root, pending, hook)
-        return dict(status="restored", generation=generation, cutoff_at=manifest["cutoff_at"] if manifest["schema_version"] == 2 else None)
+        save_control(pending, dict(previous=old, destination=destination, generation=generation))
+        result = _install_copy(original, target, manifest, hook)
+        commit_handoff(root, pending, hook)
+        return result
+
+
+def _install_copy(original, target, manifest, hook):
+    """Install or verify one isolated copy under the writer and backup locks."""
+    generation = manifest["generation"]
+    legacy = manifest["schema_version"] == 1
+    parent = target.parent
+    if target.exists():
+        if verify(target, generation, legacy=legacy)["generation"] != generation:
+            raise PublicationError("unsafe_directory")
+        return dict(status="unchanged", generation=generation)
+    with tempfile.TemporaryDirectory(dir=parent) as work:
+        stage = Path(work) / "copy"
+        stage.mkdir(mode=0o700)
+        for file in sorted({*manifest["files"], "manifest.json"}):
+            shutil.copyfile(safe(original, file), stage / file)
+            with (stage / file).open("rb") as stream:
+                os.fsync(stream.fileno())
+        verify(stage, generation, legacy=legacy)
+        sync_dir(stage)
+        hook("before_restore_commit")
+        os.rename(stage, target)
+        sync_dir(parent)
+    hook("after_restore_commit")
+    verify(target, generation, legacy=legacy)
+    return dict(status="restored", generation=generation, cutoff_at=None if legacy else manifest["cutoff_at"])
 
 
 def commit_handoff(root, pending, hook):

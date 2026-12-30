@@ -87,3 +87,66 @@ def test_p58_confirmed_nse_cannot_omit_benchmark(fixture, version, exchanges):
     assert read_codes(root, doc) == [200, 200, 304]
     outcome.update(listing_open_exchange=None, reason="unconfirmed_venue")
     assert read_codes(root, doc) == [503, 503, 503]
+
+
+@pytest.mark.parametrize("stage", ["before_restore_commit", "after_restore_commit", "before_binding"])
+def test_p57_comparison_cannot_take_pending_or_active_destination(fixture, stage):
+    root, _ = fixture
+    gen = backup(root, AT)["generation"]
+
+    def interrupt(step):
+        if step == stage:
+            raise OSError("simulated interruption")
+
+    with pytest.raises(OSError, match="simulated interruption"):
+        restore(root, gen, "moving", handoff=True, hook=interrupt)
+    controls = [root / "private" / name for name in ("writer.json", "handoff.json")]
+    before = [path.read_bytes() for path in controls]
+    with pytest.raises(PublicationError, match="unsafe_directory"):
+        restore(root, gen, "moving")
+    assert restore(root, gen, "separate")["status"] == "restored"
+    assert [path.read_bytes() for path in controls] == before
+    restore(root, gen, "moving", handoff=True)
+    assert authority(root) == {"owner": "moving", "epoch": 2}
+    target = root / "restore/moving"
+    target.rename(root / "displaced")
+    with pytest.raises(PublicationError, match="unsafe_directory"):
+        restore(root, gen, "moving")
+    assert not target.exists()
+
+
+@pytest.mark.parametrize("damaged", ["archive", "destination", "control"])
+def test_p57_missing_writer_does_not_relax_verification(fixture, damaged):
+    root, _ = fixture
+    gen = backup(root, AT)["generation"]
+    (root / "operational/ipo.db").rename(root / "displaced.db")
+    target = root / "restore/check"
+    if damaged == "destination":
+        restore(root, gen, "check")
+        path = target / "ipo.db"
+    elif damaged == "archive":
+        path = root / "backup" / gen / "ipo.db"
+    else:
+        path = root / "private/writer.json"
+    path.write_bytes(b"invalid fictional data")
+    with pytest.raises(PublicationError, match="invalid_control_state|invalid_backup"):
+        restore(root, gen, "check")
+    assert path.read_bytes() == b"invalid fictional data"
+    assert target.exists() == (damaged == "destination")
+    assert not (root / "operational/ipo.db").exists()
+
+
+def test_p57_legacy_comparison_after_loss_does_not_allow_recovery(fixture):
+    root, _ = fixture
+    archive = root / "backup" / backup(root, AT)["generation"]
+    manifest = verify(archive)
+    del manifest["sequence"]
+    gen = digest(encode({k: manifest[k] for k in ("kind", "trigger", "files", "evidence")}))
+    manifest.update(schema_version=1, generation=gen, application_revision="phase4-v1")
+    (archive / "manifest.json").write_bytes(encode(manifest))
+    archive.rename(root / "backup" / gen)
+    (root / "operational/ipo.db").rename(root / "displaced.db")
+    assert restore(root, gen, "legacy")["cutoff_at"] is None
+    with pytest.raises(PublicationError, match="invalid_backup"):
+        restore(root, gen, "legacy", recover_lost=True)
+    assert not (root / "operational/ipo.db").exists()

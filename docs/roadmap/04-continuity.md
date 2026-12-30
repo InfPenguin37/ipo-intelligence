@@ -118,3 +118,5 @@ H39 · [Independent review packet](04-postmerge-review.md). Tested c5e703e91be72
 H40 · Review at 7d90602 reproduced a comparison restore failure with missing and pre-upgrade databases and accepted an absent benchmark despite explicit NSE. Joy assigned [H40–H44](04-postmerge.md#follow-up-after-review-of-7d90602). Next run tests/test_4_followup.py on unchanged source.
 
 H41 · Seven regression cases failed on cf33e75 before production changes. Two absent databases returned missing_store and one pre-binding writer returned unverified_store_identity for comparison. Both v1 and v2 served NSE and dual cases with no benchmark through GET, HEAD and ETag. Next H42, run the P57 restore and handoff matrix.
+
+H42 · P57, D03 and D10. Phase 4 selection 'p57 or p56 or p45 or handoff or restore or legacy or historical or migration or backup' passed 55 in 9.59 s. A real temporary archive generated with 1cf5f2a restored for comparison before and after simulated loss. Active and pending targets remain protected. Explicit loss and normal handoffs retain their identity requirements. Next H43, test P58 in both public contracts.
