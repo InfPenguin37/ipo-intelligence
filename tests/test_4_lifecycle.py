@@ -81,6 +81,17 @@ def test_april_cli_lifecycle_publishes_and_restores(rehearsal, tmp_path, capsys)
     generation = backup(root, last)["generation"]
     restore(root, generation, "independent")
     assert build(root / "restore/independent/ipo.db", last, last, policy) == seen["corrected"]
+    from ipo_intel.tracking import record_outcome
+    from datetime import timedelta
+    copy = root / "restore/independent/ipo.db"
+    later = last + timedelta(minutes=1)
+    with closing(sqlite3.connect(copy)) as restored:
+        frozen = restored.execute("SELECT * FROM checkpoint_decision_revisions ORDER BY rowid").fetchall()
+        record_outcome(restored, dict(issue_id=KEYS[0], outcome_source="Synthetic exchange",
+                       listing_date=seen["corrected"]["issues"][0]["listing_date"], nse_open=123), later)
+        assert restored.execute("SELECT * FROM checkpoint_decision_revisions ORDER BY rowid").fetchall() == frozen
+    assert build(copy, later, later, policy)["issues"][0]["outcome"]["listing_open_gain_rupees"] == 25
+    assert build(root / "operational/ipo.db", later, later, policy)["issues"][0]["outcome"]["listing_open_gain_rupees"] == 23
     with closing(Store().con) as db:
         assert db.execute("SELECT COUNT(*) FROM checkpoint_decision_revisions").fetchone()[0] == 4
         assert db.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] == 0

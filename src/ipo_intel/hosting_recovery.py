@@ -51,6 +51,7 @@ def db_evidence(path):
     with closing(read_db(path)) as db:
         if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or db.execute("PRAGMA foreign_key_check").fetchone():
             raise PublicationError("integrity_failed")
+        db.execute("SELECT id,data,observed_at,active FROM ipos LIMIT 0")
         schema = inventory(db)
         counts = {row["name"]: db.execute('SELECT count(*) FROM "' + row["name"].replace('"', '""') + '"').fetchone()[0]
                   for row in schema if row["kind"] == "table"}
@@ -216,8 +217,16 @@ def backup(root, at, *, kind="daily", trigger=None, include=(), budget=None, hoo
         old = generations(root)
         if found := next((v for v in reversed(old) if v["kind"] == kind and v["trigger"] == trigger
                           and set(include) <= v["files"].keys()), None):
-            warn(root, identity, at)
-            return dict(status="unchanged", generation=found["generation"], cutoff_at=found["cutoff_at"])
+            result = dict(status="unchanged", generation=found["generation"], cutoff_at=found["cutoff_at"])
+            try:
+                prune(root, old)
+                verify(safe(root, "backup", found["generation"]), found["generation"])
+                warn(root, identity, at)
+            except (OSError, ValueError):
+                verify(safe(root, "backup", found["generation"]), found["generation"])
+                warn(root, identity, at, "retention_failed")
+                result["warning"] = "retention_failed"
+            return result
         counter = safe(root, "private", "backup-sequence.json")
         last = read_control(counter) if counter.exists() else None
         if ((last and at < cutoff(last["at"])) or (old and at < cutoff(old[-1]["completed_at"]))):

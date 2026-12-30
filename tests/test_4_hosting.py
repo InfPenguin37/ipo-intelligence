@@ -454,13 +454,28 @@ def test_historical_schema_restore(fixture, sql):
     source = root / "private/legacy.db"
     with closing(sqlite3.connect(source)) as db, db:
         db.executescript(sql.read_text())
+        db.execute("INSERT INTO ipos VALUES (?,?,?,1)", (KEY, '{"name":"Synthetic legacy"}', stamp(AT)))
+        db.execute("INSERT INTO history(name,listing_date) VALUES ('Legacy',NULL)")
+        db.execute("INSERT INTO predictions(forecast_id,issue_id,origin,payload) VALUES (?,?,?,?)",
+                   ("legacy-private", KEY, "legacy", "PRIVATE_RECORD"))
+        db.commit()
+    before = db_evidence(source)
     with closing(sqlite3.connect(source)) as orig, closing(sqlite3.connect(path)) as dest:
         orig.backup(dest)
     saved = backup(root, AT)
     restore(root, saved["generation"], "legacy")
     legacy = root / "restore/legacy/ipo.db"
-    assert db_evidence(legacy) == db_evidence(path)
+    assert db_evidence(legacy) == db_evidence(path) == before
+    program = """import sys,json
+from pathlib import Path
+from ipo_intel.hosting_recovery import db_evidence
+print(json.dumps(db_evidence(Path(sys.argv[1]))))
+"""
+    child = subprocess.run([sys.executable, "-c", program, legacy], capture_output=True,
+                           check=True, text=True, timeout=10)
+    assert json.loads(child.stdout) == before
     assert build(legacy, AT, AT, rules([]))["issues"] == []
+    assert db_evidence(source) == db_evidence(legacy) == before
 
 
 def test_operator_cli(tmp_path):

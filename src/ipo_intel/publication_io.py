@@ -82,11 +82,11 @@ def reconcile(current, meta, previous, private):
 def switch(paths_, state, target, candidate, prior, hook):
     current, meta, previous, private = paths_
     save_control(meta, dict(state, pending=dict(state=target, previous=prior)))
-    hook("after_intent")
     if candidate is None:
         remove(current)
         hook("after_withdrawal")
     else:
+        hook("after_intent")
         hook("before_switch")
         replace(current, encode(candidate), private)
         hook("after_switch")
@@ -100,6 +100,14 @@ def switch(paths_, state, target, candidate, prior, hook):
     hook("after_finalize")
 
 
+def covers(allowed, required):
+    return (set(required["issues"]) <= set(allowed["issues"]) and
+            all(source in allowed["sources"]
+                and rule["label"] == allowed["sources"][source]["label"]
+                and set(rule["categories"]) <= set(allowed["sources"][source]["categories"])
+                for source, rule in required["sources"].items()))
+
+
 def prepare(paths_, rules, when, hook, *, reverting=False):
     current, meta, previous, private = paths_
     state, old = reconcile(*paths_)
@@ -110,7 +118,17 @@ def prepare(paths_, rules, when, hook, *, reverting=False):
     changed = active and fingerprint(active) != fingerprint(rules)
     if changed or state.get("blocked"):
         conflict = rules["epoch"] == active["epoch"]
+        # Rollback accepts restrictions only. A mixed grant/withdrawal must
+        # remove serving eligibility until a later explicit publication.
+        if reverting and not covers(active, rules):
+            conflict = True
         denied = dict(rules=rules, active=None, watermark=state["watermark"], blocked=conflict)
+        if not conflict and not reverting and covers(rules, active):
+            # Existing bytes remain permitted while a wider build is attempted.
+            denied["active"] = state["active"]
+            save_control(meta, denied)
+            remove(previous)
+            return denied, old, None
         switch(paths_, state, denied, None, None, hook)
         if conflict:
             raise PublicationError("policy_epoch_conflict")
@@ -141,7 +159,7 @@ def installed(state, doc, when, floor):
 
 
 def publish(root, at, published, rules, builder=None, *, budget=None, hook=lambda _: None):
-    from .hosting_recovery import authority, db_path
+    from .hosting_recovery import authority, db_path, check_store
     from .publication_projection import build
     root = checked(root)
     files = paths(root)
@@ -152,6 +170,7 @@ def publish(root, at, published, rules, builder=None, *, budget=None, hook=lambd
             raise PublicationError("newer_revision_exists")
         hook("before_validation")
         src = db_path(root, authority(root)["owner"])
+        check_store(src)
         candidate = validate(build(src, at, published, state["rules"]))
         if builder and validate(builder(src, at, published, state["rules"])) != candidate:
             raise PublicationError("stale_candidate")
