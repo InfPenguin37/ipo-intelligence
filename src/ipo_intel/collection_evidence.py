@@ -4,7 +4,8 @@ from contextlib import contextmanager
 import json
 import math
 
-from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpoint_event, decision_digest, documented_times, instant, session_window
+from .checkpoints import (CHECKPOINTS, available_times, bidding_sessions, checkpoint_event,
+                          decision_digest, documented_times, instant, milestone_roles, session_window)
 from .feature_availability import BASES, CORE, SUBSCRIPTIONS, select_features, valid_frozen_decision
 from .operations import canonical_issue, issue_aliases, present_fields, review_job, save_subscription, stamp, supplied_number, tracked_issue, tracked_issues
 
@@ -189,9 +190,7 @@ def accept_subscription_milestone(db, record, at):
     sessions = bidding_sessions(schedule) if schedule else None
     if not sessions:
         raise ValueError("Milestone requires a documented schedule")
-    opening, closes = sessions
-    supported = {"opening": (opening,), "daily_close": closes, "final": closes[-1:]}
-    if not isinstance(milestone, str) or event not in supported.get(milestone, ()):
+    if not isinstance(milestone, str) or milestone not in milestone_roles(event, *sessions):
         raise ValueError("Milestone does not match the documented schedule")
     raw = record.get("values")
     if not isinstance(raw, dict) or not raw.keys() <= SUBSCRIPTIONS:

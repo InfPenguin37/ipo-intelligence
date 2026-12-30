@@ -10,28 +10,11 @@ from bs4 import BeautifulSoup
 
 from .fetchers.base import FetchError
 from .fetchers import tables as T
-from .observation_time import IST
+from .observation_time import IST, calendar_status as status
 
 
 def now():
     return datetime.now(timezone.utc)
-
-
-def status(issue, instant):
-    day = instant.astimezone(IST).date().isoformat()
-    state = issue.get("source_status", "")
-    if state in ("withdrawn", "postponed", "suspended", "listed"):
-        return state
-    start, end = issue.get("opening_date"), issue.get("closing_date")
-    if start and start > day:
-        return "upcoming"
-    if end and end < day:
-        return "closed"
-    if not start or not end:
-        return "awaiting dates"
-    if end == day:
-        return "closing today"
-    return "open"
 
 
 def detail_url(href):

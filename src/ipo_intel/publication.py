@@ -7,14 +7,14 @@ from pathlib import Path
 import re
 import statistics
 
-from .observation_time import instant, opening_eligible
+from .checkpoints import milestone_roles
+from .observation_time import IST, calendar_status, instant, opening_eligible
 from .venues import benchmark
 
 CALENDAR_FIELDS = {"name", "opening_date", "closing_date", "listing_date", "source_status",
                    "exchanges", "price_band_low", "price_band_high", "issue_size_cr"}
 SUBSCRIPTIONS = ("sub_overall", "sub_qib", "sub_nii", "sub_retail")
 FINANCIALS = ("latest_total_income_cr", "latest_annual_pat_cr", "latest_net_worth_cr")
-ROLES = {"opening", "daily_close", "final"}
 CATEGORIES = {"calendar", "schedule", "subscription", "financial", "milestone", "outcome", "gain"}
 LABELS = {"Fictional calendar", "Fictional issuer", "Fictional exchange"}
 WITHHELD = dict(availability="withheld", reason="ml_deferred", values=None)
@@ -98,6 +98,8 @@ def field_value(value, kind, documented=False):
         require(value["availability"] in {"missing", "rights_withheld"}
                 and all(value[k] is None for k in ("value", "observed_at", "source")) and not value["carried"])
     if kind == "financial":
+        if value["availability"] != "available":
+            require(all(value[k] is None for k in ("unit", "period", "basis")))
         require(nullable(lambda x: isinstance(x, str) and re.fullmatch(r"(?:FY)?\s*\d{2,4}(?:[- /]\d{2,4})?", x), value["period"]))
         require(value["basis"] in {"standalone", "consolidated", None})
     if documented:
@@ -153,7 +155,13 @@ def _validate(doc):
     require(keys(f, {"calendar_full_at", "calendar_attempt_at", "calendar_attempt_result"}))
     require(all(nullable(lambda x: instant(x) and instant(x) <= at, f[k])
                 for k in ("calendar_full_at", "calendar_attempt_at")))
-    require(f["calendar_attempt_result"] in {None, "failed", "partial", "complete"})
+    result = f["calendar_attempt_result"]
+    full, attempt = instant(f["calendar_full_at"]), instant(f["calendar_attempt_at"])
+    require(result in {None, "failed", "partial", "complete"})
+    require((result is None) == (attempt is None))
+    require(full is None or (attempt and full <= attempt))
+    if result == "complete":
+        require(full == attempt)
     require(isinstance(doc["issues"], list))
     for issue in doc["issues"]:
         _validate_issue(issue, at, labels, v2)
@@ -193,24 +201,9 @@ def _validate_issue(i, at, labels, v2):
         for v in i[name].values():
             field_value(v, kind)
             require(v["source"] is None or (v["source"] in labels and instant(v["observed_at"]) <= at))
-    if (schedule := i["schedule"]) is not None:
-        require(keys(schedule, {"source", "observed_at", "sessions"}) and schedule["source"] in labels
-                and instant(schedule["observed_at"]) <= at and isinstance(schedule["sessions"], list))
-        for session in schedule["sessions"]:
-            require(keys(session, {"opens_at", "closes_at"}) and instant(session["closes_at"])
-                    and nullable(lambda x: instant(x) < instant(session["closes_at"]), session["opens_at"]))
-    require(isinstance(i["milestones"], list))
-    for milestone in i["milestones"]:
-        require(keys(milestone, {"event_at", "roles", "fields"}) and instant(milestone["event_at"]) <= at
-                and isinstance(milestone["roles"], list) and milestone["roles"] == sorted(set(milestone["roles"]))
-                and bool(milestone["roles"]) and set(milestone["roles"]) <= ROLES
-                and keys(milestone["fields"], (), SUBSCRIPTIONS) and bool(milestone["fields"]))
-        for v in milestone["fields"].values():
-            field_value(v, "subscription", documented=True)
-            require(v["source"] in labels and instant(v["ingested_at"]) <= at)
-    require(len({m["event_at"] for m in i["milestones"]}) == len(i["milestones"]))
-    _validate_outcome(i["outcome"], at, labels)
+    _validate_milestones(i["schedule"], i["milestones"], at, labels)
     outcome = i["outcome"]
+    _validate_outcome(outcome, at, labels)
     require(outcome["listing_date"] == i["listing_date"])
     if outcome["listing_open_exchange"]:
         require(outcome["listing_open_exchange"] == benchmark(" ".join(i["exchanges"])))
@@ -220,10 +213,60 @@ def _validate_issue(i, at, labels, v2):
             receipt = outcome["field_receipts"]["listing_open_price"]
             require(opening_eligible(instant(receipt["observed_at"]), i["listing_date"]))
     if outcome["status"] == "verified":
-        from .observation_time import IST
+        require(i["status"] == "listed")
         require(i["listing_date"] and i["listing_date"] <= instant(outcome["verified_at"]).astimezone(IST).date().isoformat())
         require(all(instant(v["observed_at"]) <= instant(outcome["verified_at"])
                     for v in outcome["field_receipts"].values()))
+    elif i["status"] in {"withdrawn", "postponed", "suspended", "listed"}:
+        require(not v2 or "source_status" in i["calendar_receipts"])
+    else:
+        require(i["status"] == calendar_status(i, at))
+
+
+def _validate_milestones(schedule, milestones, at, labels):
+    opening, closes = None, []
+    if schedule is not None:
+        require(keys(schedule, {"source", "observed_at", "sessions"}) and schedule["source"] in labels
+                and instant(schedule["observed_at"]) <= at and isinstance(schedule["sessions"], list)
+                and schedule["sessions"])
+        for session in schedule["sessions"]:
+            require(keys(session, {"opens_at", "closes_at"}))
+            end = cutoff(session["closes_at"])
+            day = end.astimezone(IST).date()
+            require(not closes or closes[-1].astimezone(IST).date() < day)
+            if session["opens_at"] is not None:
+                start = cutoff(session["opens_at"])
+                require(start < end and start.astimezone(IST).date() == day)
+                if not closes:
+                    opening = start
+            closes.append(end)
+    require(isinstance(milestones, list))
+    previous = None
+    for milestone in milestones:
+        require(keys(milestone, {"event_at", "roles", "fields"}))
+        event = cutoff(milestone["event_at"])
+        require((previous is None or previous < event) and event <= at
+                and isinstance(milestone["roles"], list) and milestone["roles"] == sorted(set(milestone["roles"]))
+                and bool(milestone["roles"]) and set(milestone["roles"]) <= milestone_roles(event, opening, closes)
+                and keys(milestone["fields"], (), SUBSCRIPTIONS) and bool(milestone["fields"]))
+        for v in milestone["fields"].values():
+            field_value(v, "subscription", documented=True)
+            require(v["source"] in labels and event <= instant(v["published_at"]) and instant(v["ingested_at"]) <= at)
+        previous = event
+
+
+def pending_reason(at, listing, venue, opening, issue, state):
+    if not listing:
+        return "missing_listing_date"
+    if listing > at.astimezone(IST).date().isoformat():
+        return "not_due"
+    if not venue:
+        return "unconfirmed_venue"
+    if opening is None:
+        return f"missing_{venue.lower()}_open"
+    if issue is None:
+        return "missing_final_issue_price"
+    return state
 
 
 def _validate_outcome(o, at, labels):
@@ -249,6 +292,11 @@ def _validate_outcome(o, at, labels):
                 and o["reason"] == (None if issue else "undefined_percentage"))
     else:
         require(all(o[k] is None for k in (*gains, "verified_at", "revision")) and o["reason"] in REASONS)
+        # Only the publisher knows the private permission decision.
+        if o["reason"] != "rights_withheld":
+            expected = pending_reason(at, o["listing_date"], o["listing_open_exchange"],
+                                      o["listing_open_price"], o["final_issue_price"], o["status"])
+            require(o["reason"] == expected)
 
 
 def policy(value):

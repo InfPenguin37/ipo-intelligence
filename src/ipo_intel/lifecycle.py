@@ -4,7 +4,7 @@ from itertools import groupby
 
 from . import operations as ops
 from .calendar import IST, status
-from .checkpoints import available_times, bidding_sessions, decision_digest, instant
+from .checkpoints import available_times, bidding_sessions, decision_digest, instant, milestone_roles
 from .collection_evidence import records, schedule_at, selected_at
 from .feature_availability import CORE
 from .observation_jobs import (calendar_activity, checkpoint_reason, daily_source_quality,
@@ -90,22 +90,9 @@ def milestone_rows(db, key, at, schedule, *, source_reference=source_label, capt
             entry["values"].update({field: row["values"][field] for field in ops.SUB_COLS if field in row["values"]})
         else:
             entry["values"][row["feature"]] = row["value"]
-    def applicable_roles(event, roles):
-        if not sessions:
-            return []
-        opening, closes = sessions
-        expected = set()
-        if event == opening:
-            expected.add("opening")
-        if event in closes:
-            expected.add("daily_close")
-        if event == closes[-1]:
-            expected.add("final")
-        return sorted(expected.intersection(roles))
-
     result = []
     for (event, *_), entry in sorted(grouped.items()):
-        applicable = applicable_roles(event, entry["roles"])
+        applicable = sorted(entry["roles"] & milestone_roles(event, *sessions)) if sessions else []
         result.append(dict(entry, roles=sorted(entry["roles"]), unit="multiple",
                            applicable=bool(applicable), applicable_roles=applicable))
     return result

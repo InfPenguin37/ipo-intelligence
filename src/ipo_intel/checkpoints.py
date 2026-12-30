@@ -44,6 +44,18 @@ def bidding_sessions(record):
     return bid_open, closes
 
 
+def milestone_roles(event, opening, closes):
+    """Roles supported by the documented sessions at this exact instant."""
+    roles = set()
+    if event == opening:
+        roles.add("opening")
+    if event in closes:
+        roles.add("daily_close")
+        if event == closes[-1]:
+            roles.add("final")
+    return roles
+
+
 def session_window(record, cutoff, actual_day):
     """Use an evidenced issue session list, including holidays and revisions."""
     times = available_times(record, cutoff, allow_legacy=True)

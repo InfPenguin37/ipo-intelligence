@@ -6,7 +6,7 @@ from .checkpoints import bidding_sessions, instant
 from .collection_evidence import schedule_at
 from .lifecycle import milestone_rows
 from .publication import (CALENDAR_FIELDS, FINANCIALS, SUBSCRIPTIONS, WITHHELD, PublicationError, digest, encode,
-                          label_for, policy, project_fields, semantic, stamp, summarize, validate)
+                          label_for, pending_reason, policy, project_fields, semantic, stamp, summarize, validate)
 from .store import Store
 from .venues import public_venues
 
@@ -61,18 +61,8 @@ def outcome_view(db, key, listing, at, rules, facts, venue):
         gain = None
         if row or len(raw) != len(receipts):
             reason = "rights_withheld"
-        elif not listing:
-            reason = "missing_listing_date"
-        elif listing > at.astimezone(calendar.IST).date().isoformat():
-            reason = "not_due"
-        elif not venue:
-            reason = "unconfirmed_venue"
-        elif opening is None:
-            reason = f"missing_{venue.lower()}_open"
-        elif issue is None:
-            reason = "missing_final_issue_price"
         else:
-            reason = state
+            reason = pending_reason(at, listing, venue, opening, issue, state)
     return dict(status="verified" if verified else "invalid_latest_outcome"
                 if state == "invalid_latest_outcome" else "outcome_pending",
                 reason=reason, listing_date=listing, listing_open_exchange=venue,

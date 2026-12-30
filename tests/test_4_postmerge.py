@@ -329,3 +329,74 @@ def test_p54_tied_venue_and_new_explicit_venue(fixture):
     assert not row["calendar_receipts"]["exchanges"]["carried"]
     assert row["outcome"]["listing_open_exchange"] == "NSE"
     assert row["outcome"]["listing_open_gain_rupees"] == 1
+
+
+@pytest.mark.parametrize("case", ["no_attempt", "no_result", "old_full", "status", "no_schedule",
+                                  "clock", "duplicate", "session_order", "scope", "not_due", "missing_price"])
+def test_p55_adjacent_contradictions(fixture, case):
+    root, policy = fixture
+    publish(root, AT, AT, policy)
+    doc = current(root)
+    row = issue(doc)
+    latest = row["milestones"][-1]
+    if case == "no_attempt":
+        doc["freshness"]["calendar_attempt_at"] = None
+    elif case == "no_result":
+        doc["freshness"]["calendar_attempt_result"] = None
+    elif case == "old_full":
+        doc["freshness"]["calendar_attempt_at"] = stamp(AT)
+    elif case == "status":
+        row["status"] = "closing today"
+    elif case == "no_schedule":
+        row["schedule"] = None
+    elif case == "clock":
+        event = cutoff(latest["event_at"])
+        latest["fields"]["sub_retail"]["published_at"] = stamp(event - timedelta(microseconds=1))
+    elif case == "duplicate":
+        row["milestones"].append(dict(latest, event_at="2026-04-09T17:00:00+05:30"))
+    elif case == "session_order":
+        row["schedule"]["sessions"].reverse()
+    elif case == "scope":
+        row["financials"]["latest_total_income_cr"].update(availability="missing", period=None,
+            basis=None, value=None, observed_at=None, source=None, carried=False)
+    elif case == "not_due":
+        row["outcome"]["reason"] = "not_due"
+    else:
+        row["outcome"]["reason"] = "missing_final_issue_price"
+    doc["revision_id"] = digest(encode(semantic(doc)))
+    reader(root).write_bytes(encode(doc))
+    code, headers, body = response(reader(root), "GET", "/current.json")
+    assert code == 503 and not body and "ETag" not in headers
+
+
+def test_p55_partial_calendar_unknown_session_and_withheld_scope(fixture):
+    from ipo_intel import operations as ops
+    from ipo_intel.collection_evidence import add_record
+    from ipo_intel.hosting_demo import CALENDAR, ISSUER
+    from ipo_intel.publication_io import inspect
+
+    root, policy = fixture
+    policy["sources"][ISSUER]["categories"].remove("financial")
+    first = cutoff("2026-04-09T07:05:00+05:30")
+    second = first + timedelta(days=1)
+    with writer(root, "operational", 1) as db:
+        ops.log(db, "calendar", first, CALENDAR)
+        ops.log(db, "calendar", second, CALENDAR, "partial", success=True)
+        add_record(db, "schedule", dict(issue_id=KEY, revision="short", source=CALENDAR,
+            listing_date="2026-04-10", observed_at=stamp(first), published_at=stamp(first),
+            bid_open="2026-04-06T10:00:00+05:30",
+            session_closes=["2026-04-06T17:00:00+05:30", "2026-04-09T17:00:00+05:30"]), first)
+    publish(root, first, first, policy)
+    assert issue(current(root))["schedule"]["sessions"][-1]["opens_at"] is None
+    assert KEY not in inspect(current(root), first + timedelta(hours=4))["stale_subscription_fields"]
+    publish(root, second, second, policy)
+    doc = current(root)
+    boundary = second + timedelta(minutes=25)
+    assert not inspect(doc, boundary - timedelta(microseconds=1))["calendar_overdue"]
+    assert inspect(doc, boundary)["calendar_overdue"]
+    assert inspect(doc, boundary)["calendar"] == "partial"
+    assert issue(doc)["milestones"][-1]["roles"] == ["daily_close", "final"]
+    for field in issue(doc)["financials"].values():
+        assert field["availability"] == "rights_withheld"
+        assert all(field[k] is None for k in ("period", "basis", "source", "unit", "value"))
+    assert response(reader(root), "GET", "/current.json")[0] == 200
