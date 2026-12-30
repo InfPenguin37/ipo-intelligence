@@ -47,12 +47,21 @@ def sqlite_value(value):
     return type(value).__name__, str(value)
 
 
-# Only evidence/receipt clocks. A bidding deadline, future listing date,
-# scheduled opportunity or lease expiry does not date the snapshot.
+# Common receipt names also cover older schemas. Qualify nonstandard clocks
+# by table. A future session, availability window, retry or lease expiry
+# does not date the snapshot.
 EVIDENCE_CLOCKS = {
     "observed_at", "ingested_at", "attempted_at", "verified_at", "recorded_at",
     "known_at", "first_known_at", "received_at", "refreshed_at", "changed_at",
     "resolved_at", "forecasted_at", "outcome_verified_at", "created_at", "ended_at",
+}
+TABLE_CLOCKS = {
+    "snapshots": {"ts"},
+    "refresh_attempt_context": {"started_at"},
+    "alias_calendar_holds": {"through_observation"},
+    "calendar_conflict_resolutions": {"latest_conflict_at"},
+    # This legacy column stores when the revision became known.
+    "opportunity_transitions": {"effective_at"},
 }
 
 
@@ -62,7 +71,7 @@ def require_snapshot_cutoff(path, at):
     with closing(read_db(path)) as db:
         for table, column in db.execute("""SELECT m.name, p.name FROM sqlite_master m
                 JOIN pragma_table_info(m.name) p WHERE m.type='table'"""):
-            if column not in EVIDENCE_CLOCKS:
+            if column not in EVIDENCE_CLOCKS and column not in TABLE_CLOCKS.get(table, ()):
                 continue
             quoted = '"' + table.replace('"', '""') + '"'
             for (raw,) in db.execute(f'SELECT "{column}" FROM {quoted} WHERE "{column}" IS NOT NULL'):

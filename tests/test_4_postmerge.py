@@ -204,3 +204,48 @@ def test_p52_suspension_is_scoped_and_durable(fixture):
     with pytest.raises(PublicationError, match="expired_dispatch_grant"):
         reopened.transition(both, "dispatching", at=now)
     reopened.settle(both, dispatched=False)
+
+
+def test_p53_verification_rechecks_snapshot_time(fixture):
+    from ipo_intel.hosting_recovery import verify
+    from ipo_intel.publication import load
+
+    root, _ = fixture
+    with writer(root, "operational", 1) as db:
+        db.execute("INSERT INTO snapshots VALUES (?,?,?)", (KEY, stamp(LATER), "{}"))
+    saved = backup(root, LATER)
+    folder = root / "backup" / saved["generation"]
+    manifest = load(folder / "manifest.json")
+    del manifest["generation"]
+    manifest["cutoff_at"] = stamp(LATER - timedelta(microseconds=1))
+    gen = digest(encode(manifest))
+    target = root / "backup" / gen
+    folder.rename(target)
+    (target / "manifest.json").write_bytes(encode(dict(manifest, generation=gen)))
+    with pytest.raises(PublicationError, match="invalid_backup"):
+        verify(target, gen)
+    assert status(root, LATER)["last_verified_backup"] is None
+    assert backup(root, LATER)["status"] == "backed_up"
+
+
+def test_p53_classify_operational_clocks(fixture):
+    # Make adding a new timestamp an explicit cutoff decision.
+    from ipo_intel.hosting_recovery import EVIDENCE_CLOCKS, TABLE_CLOCKS
+
+    with writer(fixture[0], "operational", 1) as db:
+        clocks = db.execute("""SELECT m.name,p.name FROM sqlite_master m
+            JOIN pragma_table_info(m.name) p WHERE m.type='table'""")
+        excluded = {(t, c) for t, c in clocks if (c.endswith("_at") or c == "ts")
+                    and c not in EVIDENCE_CLOCKS and c not in TABLE_CLOCKS.get(t, ())}
+        assert excluded == {
+            ("collection_jobs", "expires_at"), ("collection_jobs", "retry_at"),
+            ("collection_source_limits", "next_at"), ("checkpoint_decision_revisions", "event_at"),
+            ("opportunity_transition_evidence", "event_at"), ("opportunity_transitions", "event_at"),
+            ("opportunity_transition_evidence", "replacement_event_at"),
+            ("artifact_availability_evidence", "available_at"),
+            ("artifact_availability_evidence", "unavailable_at"),
+        }
+        db.execute("CREATE TABLE unrelated (ts TEXT)")
+        db.execute("INSERT INTO unrelated VALUES (?)", (stamp(LATER),))
+        db.execute("INSERT INTO snapshots VALUES (?,?,?)", (KEY, None, "{}"))
+    assert backup(fixture[0], AT)["status"] == "backed_up"

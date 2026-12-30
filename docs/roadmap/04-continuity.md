@@ -102,3 +102,5 @@ H33 · 1cf5f2a on phase-4-postmerge-corrections. Full isolated baseline passed 7
 H33 reproduction · All 24 new cases failed at bab15d3 with unchanged production code in 2.26 s. Four grants dispatched, one CLI backup succeeded too early, five archive substitutions escaped detection, two carry checks disagreed and twelve reader cases returned 200/200/304. Next H34, run the Phase 4 selection for p52, quota, budget and p47.
 
 H34 · P52, B07–B10. Phase 4 selection 'p52 or quota or budget or p47' passed 32 in 4.29 s. Two independent connections stopped the paused publisher in all four cases. Mixed requests update valid periods without partial allocations. Reopening preserves the stop, unrelated resources and in-flight settlement. Next H35, test p53 and p46.
+
+H35 · P53, D02 and D12. P53/P46 plus archive, historical and manifest tests passed 30 in 4.62 s. P56 backup substitution failed as expected in the first overlapping selection. A pinned WAL snapshot now fails early, succeeds at equality and reopens unchanged. Verification rejects a recomputed backdated manifest. Next H36, run P45/P56 and handoff, migration, lifecycle and archival checks.
