@@ -22,12 +22,14 @@ def rounded(n, d):
 
 def workload(profile, snapshot_bytes=65536, backup_bytes=413696, runtime_seconds=60,
              retained_monthly_bytes=1048576, installed_bytes=210000000, base_bytes=380928,
-             wal_peak_bytes=1610952):
+             wal_peak_bytes=1610952, build_seconds=60):
     for value in (snapshot_bytes, backup_bytes, runtime_seconds, retained_monthly_bytes,
-                  installed_bytes, base_bytes, wal_peak_bytes):
+                  installed_bytes, base_bytes, wal_peak_bytes, build_seconds):
         count(value)
     profile_inputs = PROFILES[profile] if isinstance(profile, str) else [profile[k] for k in PROFILE_FIELDS]
     readers, visits, pages, issues, bid_days, days, bots, retry, hours = map(count, profile_inputs)
+    if not days or bid_days > days or not pages:
+        raise ValueError("invalid_profile")
     cold = readers * visits * days
     repeat = cold * max(0, pages - 1)
     checks = 132 * days
@@ -50,10 +52,13 @@ def workload(profile, snapshot_bytes=65536, backup_bytes=413696, runtime_seconds
                 source_requests=dict(calendar=calendar, subscriptions=subscriptions, financials=financials,
                                      fallback=fallback, retries=retries, robots=robots, total=data + retries + robots),
                 collector_minutes=minutes, standard_linux_usd=str(Decimal(minutes) * Decimal("0.006")),
+                build_minutes=publications * rounded(build_seconds, 60),
+                peak_day_checks=132, peak_day_egress_bytes=rounded(uncached, days)
+                + (1 + 2 * issues + 1) * backup_bytes + (1 + 2 * hours + issues) * snapshot_bytes,
                 publications=publications, backups=backups, reader_requests=traffic, remote_db_rows_per_reader=0,
                 egress_bytes=uncached + transfers, cached_egress_bytes=cached + transfers,
                 storage_bytes={str(months): installed_bytes + base_bytes + months * retained_monthly_bytes
-                               + wal_peak_bytes + 10 * backup_bytes + 2 * snapshot_bytes
+                               + wal_peak_bytes + 11 * (backup_bytes + months * retained_monthly_bytes) + 3 * snapshot_bytes
                                for months in (1, 3, 6, 12, 24)})
 
 

@@ -86,3 +86,5 @@ H21 · P30 P40 · B07–10 D07. UTC windows, atomic multi-resource tickets, mono
 H22 · P34 P42 · C02–11. Stored capture order, calendar and price provenance, v1/v2 fixtures. Initial run exposed 20 failures from a stored Calendar venue losing attribution. Matching its original receipt resolved these. 175 passed in 24.38s excluding P43. Unsupported-version probe uses 99.
 
 H23 · P43 · C16 D12 E05. Historical publication, activation, warning and backup cutoffs. Twelve tests passed in 5.07s. CLI checks unavailability before corrected publication and count at activation.
+
+H24 · K01–K20 and F01–F36 · E01–05. dcf48e8 added interaction and populated historical checks. Measured-traffic helper and recovery measurements land here. Sixteen integration/lifecycle cases passed in 3.63s. Loopback required sandbox exception and passed, restricted fallback uses HTTP parser. Next verify exact source SHA.

@@ -43,3 +43,5 @@ H21 · After 5f1031b · P30 P40 · B07–10 D07. UTC windows, atomic multi-resou
 H22 · After 5d0df0d · P34 P42 · C02–11. Stored capture order, calendar and price provenance, v1/v2 fixtures. Initial run exposed 20 failures from a stored Calendar venue losing attribution. Matching its original receipt resolved these. 175 passed in 24.38s excluding P43. Unsupported-version probe uses 99. Next H23 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py
 
 H23 · After affc12a · P43 · C16 D12 E05. Historical publication, activation, warning and backup cutoffs. Twelve tests passed in 5.07s. CLI checks unavailability before corrected publication and count at activation. Next H24 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py
+
+H24 · After dcf48e8 · K01–K20 and F01–F36 · E01–05. dcf48e8 added interaction and populated historical checks. Measured-traffic helper and recovery measurements land here. Sixteen integration/lifecycle cases passed in 3.63s. Loopback required sandbox exception and passed, restricted fallback uses HTTP parser. Next verify exact source SHA. Next H25 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py
