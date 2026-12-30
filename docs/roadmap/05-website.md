@@ -1,6 +1,6 @@
 # Phase 5 · IPO Intelligence website
 
-**Planning only · 30 December 2026.** [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) merged at `9e1f735`. Joy requires a further review before 5A. The next assignment is a read-only review of the merged Phase 4 work. A merge, previous test result or planning approval does not authorize a prototype, package installation, public preview or deployment.
+**Planning only · 30 December 2026.** [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) merged at `9e1f735`. R0 requested corrections. [Independent review of the local fixes](04-postmerge-review.md) and Joy's acceptance are pending. A merge, previous test result or planning approval does not authorize a prototype, package installation, public preview or deployment.
 
 ## 1 · Execution order
 

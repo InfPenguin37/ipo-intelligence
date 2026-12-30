@@ -1,6 +1,6 @@
 # Phase 4 continuity
 
-**Merged 30 December 2026.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) preserved 29 commits at `9e1f735`. The merged tree matched the tested PR head `34c1815` with 780 tests passed locally. R0 requested [P52–P56 corrections](04-postmerge.md). See H33 onward below. No 5A, live operation or ML. Earlier handoff instructions below describe historical stages.
+**Merged 30 December 2026.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) preserved 29 commits at `9e1f735`. The merged tree matched the tested PR head `34c1815` with 780 tests passed locally. R0 requested [P52–P56 corrections](04-postmerge.md). [H39 handoff](04-postmerge-review.md) ready at c5e703e. Independent review next. See H33 onward below. No 5A, live operation or ML. Earlier handoff instructions below describe historical stages.
 
 **Historical checkpoint** H0–H14 implemented on phase-4-hosting. Final code and tests at db7189d. Stop for Astra's independent review. The first review command is `git diff --stat 98d5675...HEAD`. Then read the [review packet](04-review.md) and rerun the focused tests in the existing Conda environment.
 
@@ -112,3 +112,5 @@ H37 · P54, C06 and C08. Confirmation, milestone, venue, carry, receipt, P42, P4
 H38 · P55, C02, C03, C10, C16 and E09. Initial Phase 4 run passed 199 in 25.81 s. After adjacent cases, 56 focused checks passed in 7.55 s. Both versions reject recomputed contradictions before GET/HEAD/ETag. Valid partial evidence, withheld scope, null session open and exact 07:30 boundary survive. Next H39, run the combined recovery case, full suite and H32 matrices.
 
 H39 combined · All 44 post-merge cases passed in 2.79 s including a stopped backup, invalidated publication grant, backdated copy refusal, corrected ₹23 on a promoted database, preserved joint evidence and rights withdrawal during another spending stop. Next run the full H39 matrix on this test revision.
+
+H39 · [Independent review packet](04-postmerge-review.md). Tested c5e703e91be72ad69388c76b33c851d688833fd4. Full Conda 824 passed, Phase 4 212, migrations 10, concurrent recovery 81 × 3, loopback 1, strict guard and diff clean. All 62 locally evidenced. Four local profiles completed 1,285 reads without failures or reader writes. X01–X07 remain open. Start independent review with git diff --stat 1cf5f2a..HEAD. Stop for Joy before 5A or any external operation.

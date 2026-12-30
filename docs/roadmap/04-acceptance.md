@@ -1,6 +1,6 @@
 # Phase 4 acceptance register
 
-**Post-merge status · 30 December 2026.** PR #6 merged at `9e1f735`. R0 requested [H33–H39](04-postmerge.md). Reopen 13 criteria and extend two from promoted stores to the first managed store. Retain 47 local results and all prior evidence. Keep the following local evidence intact. Neither 5A nor an external operation is authorized by the merge.
+**Post-merge status · 30 December 2026.** PR #6 merged at `9e1f735`. R0 requested [H33–H39](04-postmerge.md). [H39](04-postmerge-review.md) provides new local evidence for 13 reopened criteria and two extended to the initial store. The other 47 local results and prior evidence are retained. Independent retest and Joy’s acceptance are pending. Keep the following local evidence intact. Neither 5A nor an external operation is authorized by the merge.
 
 **H32 · [Closure verification](04-closure-review.md) at bed39b1.** The review of bbf9ac1 reopened 31 rows. H32 evidence supplements the [731bd15 packet](04-corrections-review.md) and original db7189d evidence retained below. All statuses are local only. Independent approval and Joy’s acceptance are pending.
 
@@ -122,3 +122,5 @@ H37 · P54, C06 and C08. Confirmation, milestone, venue, carry, receipt, P42, P4
 H38 · P55, C02, C03, C10, C16 and E09. Initial Phase 4 run passed 199 in 25.81 s. After adjacent cases, 56 focused checks passed in 7.55 s. Both versions reject recomputed contradictions before GET/HEAD/ETag. Valid partial evidence, withheld scope, null session open and exact 07:30 boundary survive. Next H39, run the combined recovery case, full suite and H32 matrices.
 
 H39 combined · All 44 post-merge cases passed in 2.79 s including a stopped backup, invalidated publication grant, backdated copy refusal, corrected ₹23 on a promoted database, preserved joint evidence and rights withdrawal during another spending stop. Next run the full H39 matrix on this test revision.
+
+H39 · [Independent review packet](04-postmerge-review.md). Tested c5e703e91be72ad69388c76b33c851d688833fd4. Full Conda 824 passed, Phase 4 212, migrations 10, concurrent recovery 81 × 3, loopback 1, strict guard and diff clean. All 62 locally evidenced. Four local profiles completed 1,285 reads without failures or reader writes. X01–X07 remain open. Start independent review with git diff --stat 1cf5f2a..HEAD. Stop for Joy before 5A or any external operation.
