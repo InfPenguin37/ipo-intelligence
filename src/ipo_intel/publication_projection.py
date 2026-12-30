@@ -123,10 +123,13 @@ def milestones(db, key, at, schedule, rules):
 
 def field_clock(db, key, job, at):
     aliases = ops.issue_aliases(db, key, at)
-    captures = [instant(raw) for alias in aliases for raw, known in db.execute(
-        "SELECT observed_at,ingested_at FROM detail_receipts WHERE issue_id=? AND job=?", (alias, job))
-        if instant(raw) and instant(known) and max(instant(raw), instant(known)) <= at]
-    return max(captures, default=None)
+    import json
+    # A later partial response may share the earlier observation clock.
+    captures = ((instant(raw), seq, fields) for alias in aliases for seq, raw, known, fields in db.execute(
+        "SELECT id,observed_at,ingested_at,fields FROM detail_receipts WHERE issue_id=? AND job=?", (alias, job))
+        if instant(raw) and instant(known) and max(instant(raw), instant(known)) <= at)
+    when, _, fields = max(captures, default=(None, None, "[]"))
+    return when, set(json.loads(fields))
 
 
 def project(db, at, published, rules):

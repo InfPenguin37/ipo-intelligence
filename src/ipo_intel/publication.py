@@ -289,7 +289,8 @@ def label_for(rules, source, category):
     return None
 
 
-def project_fields(rows, names, kind, rules, latest):
+def project_fields(rows, names, kind, rules, clock):
+    latest, supplied = clock
     result = {}
     for name in names:
         row = rows.get(name)
@@ -299,7 +300,9 @@ def project_fields(rows, names, kind, rules, latest):
                      availability="rights_withheld" if row else "missing")
         if label:
             value.update(value=row["value"], observed_at=row["observed_at"], source=label,
-                         availability="available", carried=bool(latest and instant(row["observed_at"]) < latest))
+                         availability="available", carried=bool(latest and
+                             (instant(row["observed_at"]) < latest or
+                              (instant(row["observed_at"]) == latest and name not in supplied))))
         if kind == "financial":
             scope = row if label else {}
             period = scope.get("period")

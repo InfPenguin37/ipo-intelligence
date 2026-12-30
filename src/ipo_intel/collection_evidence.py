@@ -173,7 +173,7 @@ def accept_confirmation(db, record, values, at, *, correct=False, reason=None):
                if add_record(db, "observation", dict(record, feature=field, value=value), at)}
     if written:
         save_subscription(db, item, {field: normalized[field] for field in written},
-                          times[1], record["source"], checkpoint, ingested=at)
+                          times[1], record["source"], checkpoint, ingested=at, event=("confirmation", record))
     return len(written)
 
 
@@ -207,7 +207,8 @@ def accept_subscription_milestone(db, record, at):
                       published_at=stamp(times[0]), observed_at=stamp(times[1]), values=values)
     inserted = add_record(db, "subscription_milestone", normalized, at)
     if inserted:
-        save_subscription(db, item, values, times[1], normalized["source"], ingested=at)
+        save_subscription(db, item, values, times[1], normalized["source"], ingested=at,
+                          event=("milestone", normalized))
     return inserted
 
 

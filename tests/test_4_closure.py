@@ -172,3 +172,17 @@ def test_p51_opening_requires_listing_day(fixture):
         reader(root).write_bytes(body)
         for method, tag in [("GET", None), ("HEAD", None), ("GET", '"' + digest(body) + '"')]:
             assert response(reader(root), method, "/current.json", tag)[0] == (503 if us else 304 if tag else 200)
+
+
+def test_p49_explicit_venue_between_calendar_receipts(fixture):
+    root, _ = fixture
+    with writer(root, "operational", 1) as db:
+        calendar_row(db, KEY, {"exchanges": "BSE"}, AT)
+    assert opening(root, exchanges="NSE", final_issue_price=100, nse_open=111)["exchange"] == "NSE"
+    with writer(root, "operational", 1) as db:
+        calendar_row(db, KEY, {"price_band_low": 0}, AT)
+        assert ops.settlement_state(db, KEY, AT)[1] == "NSE"
+        calendar_row(db, KEY, {"exchanges": "bse"}, AT)
+        assert ops.settlement_state(db, KEY, AT)[1] == "BSE"
+    assert opening(root, exchanges="NSE", final_issue_price=100, nse_open=111) == "Unchanged"
+    assert issue(view(fixture))["outcome"]["reason"] == "missing_bse_open"
