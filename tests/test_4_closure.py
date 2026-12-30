@@ -186,3 +186,31 @@ def test_p49_explicit_venue_between_calendar_receipts(fixture):
         assert ops.settlement_state(db, KEY, AT)[1] == "BSE"
     assert opening(root, exchanges="NSE", final_issue_price=100, nse_open=111) == "Unchanged"
     assert issue(view(fixture))["outcome"]["reason"] == "missing_bse_open"
+
+
+def test_p44_ambiguous_rollback_needs_fresh_activation(fixture):
+    root, policy = fixture
+    old = publish(root, AT, AT, policy)["revision_id"]
+    opening(root, LATER, final_issue_price=98, nse_open=121)
+    publish(root, LATER, LATER, policy)
+    active = LATER + timedelta(minutes=10)
+    crash(root, active, policy, operation="rollback", revision=old)
+    reader(root).write_bytes(b"broken")
+    with pytest.raises(PublicationError, match="rollback_unavailable"):
+        rollback(root, old, policy, active)
+    with pytest.raises(PublicationError, match="newer_revision_exists"):
+        publish(root, LATER, LATER, policy)
+    assert not reader(root).exists()
+    publish(root, LATER, active, policy)
+    assert current(root)["activated_at"] == stamp(active)
+
+
+def test_p44_no_success_on_damage_before_finalize(fixture):
+    root, policy = fixture
+    def damage(step):
+        if step == "before_finalize":
+            reader(root).write_bytes(b"broken")
+    with pytest.raises(PublicationError, match="installation_failed"):
+        publish(root, AT, AT, policy, hook=damage)
+    assert not reader(root).exists()
+    assert publish(root, AT, AT, policy)["status"] == "published"

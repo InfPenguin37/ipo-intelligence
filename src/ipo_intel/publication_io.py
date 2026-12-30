@@ -51,6 +51,11 @@ def fingerprint(rules):
     return digest(encode({k: v for k, v in rules.items() if k != "epoch"}))
 
 
+def activation_floor(state):
+    # Older control files keep this clock only inside the active entry.
+    return state.get("activation_floor") or (state["active"] or {}).get("activated_at")
+
+
 def reconcile(current, meta, previous, private):
     """Resolve the durable intent by the installed bytes, even after os._exit."""
     try:
@@ -68,6 +73,12 @@ def reconcile(current, meta, previous, private):
                 else:
                     remove(previous)
                 state = target
+            elif not state["active"] or installed != state["active"]["digest"]:
+                # Neither set of bytes proves what was last served. Keep both
+                # ordering fences from the intent, but no rollback eligibility.
+                remove(current)
+                remove(previous)
+                state = dict(target, active=None, activation_floor=activation_floor(target))
             save_control(meta, state)
         if installed and state["active"] and installed == state["active"]["digest"]:
             return state, validate(decode(raw))
@@ -96,7 +107,9 @@ def switch(paths_, state, target, candidate, prior, hook):
         validate(load(current))
         hook("after_verification")
     hook("before_finalize")
-    reconcile(*paths_)
+    final, _ = reconcile(*paths_)
+    if final != target:
+        raise PublicationError("installation_failed")
     hook("after_finalize")
 
 
@@ -122,7 +135,8 @@ def prepare(paths_, rules, when, hook, *, reverting=False):
         # remove serving eligibility until a later explicit publication.
         if reverting and not covers(active, rules):
             conflict = True
-        denied = dict(rules=rules, active=None, watermark=state["watermark"], blocked=conflict)
+        denied = dict(rules=rules, active=None, watermark=state["watermark"], blocked=conflict,
+                      activation_floor=activation_floor(state))
         if not conflict and not reverting and covers(rules, active):
             # Existing bytes remain permitted while a wider build is attempted.
             denied["active"] = state["active"]
@@ -166,7 +180,9 @@ def publish(root, at, published, rules, builder=None, *, budget=None, hook=lambd
     _, meta, _, private = files
     with lock(safe(private, "publication.lock")), lock(safe(private, "writer.lock")):
         state, old, _ = prepare(files, rules, published, hook)
-        if state["watermark"] and at < cutoff(state["watermark"]):
+        floor = activation_floor(state)
+        if ((state["watermark"] and at < cutoff(state["watermark"]))
+                or (floor and published < cutoff(floor))):
             raise PublicationError("newer_revision_exists")
         hook("before_validation")
         src = db_path(root, authority(root)["owner"])
@@ -194,7 +210,9 @@ def rollback(root, revision, rules, at, *, hook=lambda _: None):
     private = files[-1]
     with lock(safe(private, "publication.lock")), lock(safe(private, "writer.lock")):
         state, _, prior = prepare(files, rules, at, hook, reverting=True)
-        if not prior or prior["document"]["revision_id"] != revision or at < cutoff(state["watermark"]):
+        floor = activation_floor(state)
+        if (not prior or prior["document"]["revision_id"] != revision or at < cutoff(state["watermark"])
+                or (floor and at < cutoff(floor))):
             raise PublicationError("rollback_unavailable")
         doc = prior["document"]
         if doc["schema_version"] == 2:

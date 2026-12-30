@@ -84,3 +84,5 @@ Next run the new cases on unchanged product code with python -m pytest -q tests/
 H26 · On cb713ad all 17 new tests failed in 3.65 s as expected across P44–P51. Baseline review passed 747 tests on bbf9ac1. Next run tests/test_4_closure.py -k 'p48 or p49 or p50'.
 
 H27 · P48–P50 C06–C10. Sourced revision identity, calendar order at explicit venue capture, tied partial field flags. First run exposed a legacy alias tie. Rerun of closure, review corrections, owner collection and tracking excluding pending findings passed 283 with 13 deselected in 17.36 s. Next test P44.
+
+H28 · P44 C13 C15–C17. Ambiguous switch and rollback retain cutoff and activation fences, require a fresh build and cannot claim installation success. Phase 4 crash, rollback, withdrawal, concurrency, newer and P43–44 selection passed 36 in 11.15 s. Next test P45–46.
