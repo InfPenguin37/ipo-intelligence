@@ -1,0 +1,224 @@
+"""Independent Phase 4 reproductions, using the same isolated operator as H0–H14."""
+import copy
+from datetime import timedelta
+import sqlite3
+import subprocess
+import sys
+
+import pytest
+
+from test_4_hosting import (AT, KEY, EXCHANGE, cli, current, fixture, issue, offline,
+                            opening, reader, view)
+from ipo_intel.collection_evidence import accept_subscription_milestone
+from ipo_intel.hosting_budget import QuotaJournal
+from ipo_intel.hosting_cli import status
+from ipo_intel.hosting_demo import quota
+from ipo_intel.hosting_recovery import authority, backup, restore, verify, writer
+from ipo_intel.publication import PublicationError, digest, encode, load, semantic, stamp
+from ipo_intel.publication_io import publish, response, rollback
+
+LATER = AT + timedelta(minutes=5)
+
+
+def crash(root, at, rules, stage="after_switch", operation="publish", revision=""):
+    path = root / "private/trial.json"
+    path.write_bytes(encode(rules))
+    program = """
+import os,sys
+from ipo_intel.publication_io import publish,rollback
+from ipo_intel.publication import cutoff, load
+root, when, path, stage, op, rev = sys.argv[1:]
+def stop(step):
+    if step == stage:
+        os._exit(73)
+at = cutoff(when)
+if op == 'publish':
+    publish(root, at, at, load(path), hook=stop)
+else:
+    rollback(root, rev, load(path), at, hook=stop)
+"""
+    assert subprocess.run([sys.executable, "-c", program, root, stamp(at), path, stage, operation, revision],
+                          timeout=15).returncode == 73
+
+
+def test_p29_k11_withdrawal_after_crash(fixture):
+    root, policy = fixture
+    opening(root, final_issue_price=98, nse_open=120)
+    restricted = copy.deepcopy(policy)
+    restricted["sources"][EXCHANGE]["categories"].remove("gain")
+    rev = publish(root, AT, AT, restricted)["revision_id"]
+    crash(root, LATER, policy)
+    tag = response(reader(root), "GET", "/current.json")[1]["ETag"]
+    assert issue(current(root))["outcome"]["listing_open_gain_rupees"] == 22
+    with pytest.raises(PublicationError, match="rollback_unavailable"):
+        rollback(root, rev, restricted, LATER)
+    for method, etag in (("GET", None), ("HEAD", None), ("GET", tag)):
+        assert response(reader(root), method, "/current.json", etag)[0] == 503
+
+
+def test_p30_k13_equivalent_quota_periods(fixture):
+    root, _ = fixture
+    q = QuotaJournal(root / "private/q.db")
+    limits, meter, _ = quota(AT, used=95)
+    assert q.reserve("a", limits, meter, {"operations": 2}, AT)["reserved"]
+    row = meter["operations"]
+    row["period_start"] = row["period_start"].replace("+00:00", "Z")
+    assert not q.reserve("b", limits, meter, {"operations": 2}, AT)["reserved"]
+
+
+def test_p31_reserved_destination(fixture):
+    root, _ = fixture
+    gen = backup(root, AT)["generation"]
+    (root / "operational").rename(root / "detached")
+    with pytest.raises(PublicationError, match="unsafe_directory"):
+        restore(root, gen, "operational", recover_lost=True)
+    assert not (root / "restore/operational").exists()
+
+
+def test_p32_k16_wrong_generation_handoff(fixture):
+    root, _ = fixture
+    opening(root, final_issue_price=98, nse_open=120)
+    old = backup(root, AT)["generation"]
+    opening(root, LATER, nse_open=121)
+    new = backup(root, LATER, kind="important", trigger=digest(b"new"))["generation"]
+    (root / "backup" / new).rename(root / "detached")
+    (root / "backup" / old).rename(root / "backup" / new)
+    (root / "operational").rename(root / "lost")
+    with pytest.raises(PublicationError):
+        restore(root, new, "candidate", recover_lost=True)
+    assert authority(root)["epoch"] == 1
+
+
+def test_p33_k15_timestamp_corruption(fixture):
+    root, _ = fixture
+    gen = backup(root, AT)["generation"]
+    manifest = root / "backup" / gen / "manifest.json"
+    altered = dict(load(manifest), completed_at=stamp(LATER), cutoff_at=stamp(LATER))
+    manifest.write_bytes(encode(altered))
+    assert status(root, LATER)["last_verified_backup"] is None
+    (root / "operational").rename(root / "lost")
+    with pytest.raises(PublicationError):
+        restore(root, gen, "lost-copy", recover_lost=True)
+
+
+def milestone(db, rev, value, source=EXCHANGE, known=AT):
+    return accept_subscription_milestone(db, dict(issue_id=KEY, milestone="final",
+        event_at="2026-04-09T17:00:00+05:30", source=source, revision=rev,
+        values={"sub_retail": value}, published_at=stamp(AT), observed_at=stamp(AT)), known)
+
+
+def test_p34_milestone_order(fixture):
+    root, rules = fixture
+    rules["sources"][EXCHANGE]["categories"].append("subscription")
+    with writer(root, "operational", 1) as db:
+        assert milestone(db, "z", 12) and milestone(db, "a", 0)
+    row = issue(view(fixture))
+    assert row["subscriptions"]["sub_retail"]["value"] == 0
+    assert row["milestones"][-1]["fields"]["sub_retail"]["value"] == 0
+
+
+@pytest.mark.parametrize("replay", [True, False])
+def test_p35_k17_missing_active_db(fixture, replay):
+    root, _ = fixture
+    gen = backup(root, AT)["generation"]
+    restore(root, gen, "active", handoff=True)
+    db = root / "restore/active/ipo.db"
+    db.rename(root / "lost")
+    with pytest.raises(PublicationError):
+        if replay:
+            restore(root, gen, "active", handoff=True)
+        else:
+            with writer(root, "active", 2):
+                pass
+    assert not db.exists()
+
+
+def test_p36_backdated_retention(fixture):
+    root, _ = fixture
+    for h in (3, 4):
+        backup(root, AT + timedelta(hours=h), kind="important", trigger=digest(bytes(h)))
+    with pytest.raises(PublicationError, match="backdated"):
+        backup(root, AT + timedelta(hours=2), kind="important", trigger=digest(b"earlier"))
+
+
+def test_p37_corrupt_daily_retry(fixture):
+    root, _ = fixture
+    gen = backup(root, AT)["generation"]
+    (root / "backup" / gen / "ipo.db").write_bytes(b"corrupt")
+    replacement = backup(root, AT)
+    assert verify(root / "backup" / replacement["generation"])
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_p38_unsafe_json(fixture, duplicate):
+    root, rules = fixture
+    opening(root, final_issue_price=98, nse_open=120)
+    publish(root, AT, AT, rules)
+    doc = current(root)
+    if duplicate:
+        raw = b'{"issues":["PRIVATE_MARKER"],' + encode(doc)[1:]
+    else:
+        issue(doc)["outcome"]["listing_open_exchange"] = "BSE"
+        doc["revision_id"] = digest(encode(semantic(doc)))
+        raw = encode(doc)
+    reader(root).write_bytes(raw)
+    code, _, body = response(reader(root), "GET", "/current.json")
+    assert code == 503 and not body
+
+
+def test_p39_k12_rollback_watermark_after_crash(fixture):
+    root, rules = fixture
+    opening(root, final_issue_price=98, nse_open=120)
+    rev = publish(root, AT, AT, rules)["revision_id"]
+    opening(root, LATER, nse_open=121)
+    crash(root, LATER, rules)
+    rollback(root, rev, rules, LATER + timedelta(minutes=1))
+    with pytest.raises(PublicationError, match="newer_revision_exists"):
+        publish(root, AT + timedelta(minutes=2), LATER + timedelta(minutes=2), rules)
+
+
+def test_p39_reordered_policy(fixture):
+    root, rules = fixture
+    publish(root, LATER, LATER, rules)
+    with pytest.raises(PublicationError):
+        publish(root, AT, LATER, dict(rules, issues=rules["issues"][::-1]))
+    assert reader(root).exists()
+
+
+def test_p40_settlement_scope(fixture):
+    root, _ = fixture
+    q = QuotaJournal(root / "private/q.db")
+    next_day = AT + timedelta(days=1)
+    a = q.reserve("logical", *quota(AT, used=97), AT)
+    assert q.reserve("logical", *quota(next_day, used=97), next_day)["reserved"]
+    q.settle(a.get("ticket", "logical"), dispatched=False)
+    assert not q.reserve("more", *quota(next_day, used=97), next_day)["reserved"]
+
+
+def test_p40_k14_retry_budgeted_backup(fixture):
+    root, _ = fixture
+    journal = QuotaJournal(root / "private/q.db")
+    def fail(stage):
+        if stage == "before_backup_commit":
+            raise OSError
+    with pytest.raises(OSError):
+        backup(root, AT, budget=(journal, *quota(AT)), hook=fail)
+    assert backup(root, AT, budget=(journal, *quota(AT)))["status"] == "backed_up"
+
+
+@pytest.mark.parametrize("venues", ["nse,bse", "NSE/BSE"])
+def test_p41_normalize(fixture, venues):
+    opening(fixture[0], final_issue_price=98, nse_open=120, exchanges=venues)
+    assert issue(view(fixture))["exchanges"] == ["BSE", "NSE"]
+
+
+def test_p42_carried(fixture):
+    opening(fixture[0], final_issue_price=98, nse_open=120)
+    opening(fixture[0], LATER, nse_open=121)
+    assert issue(view(fixture, LATER))["outcome"]["field_receipts"]["final_issue_price"]["carried"]
+
+
+def test_p43_future_publication(fixture):
+    root, rules = fixture
+    publish(root, LATER, LATER, rules)
+    assert status(root, AT)["publication"] is None

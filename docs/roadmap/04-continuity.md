@@ -27,3 +27,5 @@ Joy accepted Phase 3D.1 and assigned H0–H14 to Sol. Phase 3D.2 remains pending
 ## Correction log
 
 H15 · 01dc862 on phase-4-hosting from 98d5675. Isolated ipo-intel Conda baseline with copied seed, python -m pytest -q --tb=short -p no:cacheprovider passed 666 in 45.67s. Strict 3B guard passed. Next H16, run python -m pytest -q tests/test_4_*corrections.py.
+
+H16 · After b629d2d · P29–P43 REPRODUCED. All 20 cases in test_4_review_corrections failed on unchanged source, 2.69s. Reopened rows remain pending. Next H17 · python -m pytest -q -p no:cacheprovider tests/test_4_*.py

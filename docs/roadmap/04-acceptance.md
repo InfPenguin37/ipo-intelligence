@@ -70,3 +70,5 @@ Independent review requested corrections at 01dc862. Original evidence from db71
 ## External decisions
 
 X01 hosting eligibility, X02 real spending controls, X03 scheduled reliability, X04 independent off-host restore, X05 upstream access and redistribution, X06 accepted real 3D.2 lifecycle and X07 activation and publication approval are all pending.
+
+H16 · P29–P43 REPRODUCED. All 20 cases in test_4_review_corrections failed on unchanged source, 2.69s. Reopened rows remain pending.
