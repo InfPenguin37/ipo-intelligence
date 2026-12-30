@@ -202,8 +202,8 @@ def writer_state(root):
 
 
 def has_binding(path, state):
-    # Only promoted fictional copies have a private identity. Business rows
-    # can advance independently, so hashing the whole live file is incorrect.
+    # Business rows can advance independently. The private identity stays
+    # constant for this writer epoch and is never usable from an archive.
     try:
         with closing(read_db(path)) as db:
             rows = db.execute("SELECT generation,owner,epoch,token FROM hosting_binding").fetchall()
@@ -214,12 +214,44 @@ def has_binding(path, state):
 
 def authority(root, *, allow_lost=False):
     state = writer_state(root)
-    if state["generation"]:
-        path = db_path(root, state["owner"])
-        if not (allow_lost and not path.exists()) and (
-                state.get("binding_pending") or not has_binding(path, state)):
-            raise PublicationError("unverified_store_identity")
+    path = db_path(root, state["owner"])
+    missing = not path.exists()
+    if missing and not allow_lost:
+        raise PublicationError("missing_store")
+    if (state.get("initializing") or state.get("binding_pending")
+            or not isinstance(state.get("token"), str) or not GENERATION.fullmatch(state["token"])
+            or (not missing and not has_binding(path, state))):
+        raise PublicationError("unverified_store_identity")
     return {k: state[k] for k in ("owner", "epoch")}
+
+
+def _bind(db, state):
+    db.execute("BEGIN IMMEDIATE")
+    db.execute("""CREATE TABLE IF NOT EXISTS hosting_binding (
+        generation TEXT, owner TEXT, epoch INTEGER, token TEXT)""")
+    db.execute("DELETE FROM hosting_binding")
+    db.execute("INSERT INTO hosting_binding VALUES (?,?,?,?)",
+               (state["generation"], state["owner"], state["epoch"], state["token"]))
+
+
+@contextmanager
+def initial_store(root):
+    """Build the first fictional store exactly once, never adopt an existing file."""
+    root = checked(root)
+    with lock(safe(root, "private", "writer.lock")):
+        state = writer_state(root)
+        path = db_path(root, "operational")
+        if state["owner"] != "operational" or not state.pop("initializing", False) or path.exists():
+            raise PublicationError("unverified_store_identity")
+        path.touch(mode=0o600, exist_ok=False)
+        state["token"] = os.urandom(32).hex()
+        with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as db:
+            yield db
+            with db:
+                _bind(db, state)
+        if not has_binding(path, state):
+            raise PublicationError("unverified_store_identity")
+        save_control(safe(root, "private", "writer.json"), state)
 
 
 def check_store(path, *, full=False):
@@ -437,12 +469,7 @@ def finish_binding(root, state, hook):
     if not has_binding(path, state):
         verify(path.parent, state["generation"])
         with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            db.execute("""CREATE TABLE IF NOT EXISTS hosting_binding (
-                generation TEXT, owner TEXT, epoch INTEGER, token TEXT)""")
-            db.execute("DELETE FROM hosting_binding")
-            db.execute("INSERT INTO hosting_binding VALUES (?,?,?,?)",
-                       (state["generation"], state["owner"], state["epoch"], state["token"]))
+            _bind(db, state)
     hook("after_binding")
     if not has_binding(path, state):
         raise PublicationError("unverified_store_identity")

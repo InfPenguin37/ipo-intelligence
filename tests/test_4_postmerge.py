@@ -249,3 +249,49 @@ def test_p53_classify_operational_clocks(fixture):
         db.execute("INSERT INTO unrelated VALUES (?)", (stamp(LATER),))
         db.execute("INSERT INTO snapshots VALUES (?,?,?)", (KEY, None, "{}"))
     assert backup(fixture[0], AT)["status"] == "backed_up"
+
+
+def test_p56_interrupted_initialization_never_adopts(fixture, tmp_path, monkeypatch):
+    from ipo_intel import hosting_recovery
+    from ipo_intel.hosting_demo import initialize
+    from ipo_intel.hosting_files import create_root
+
+    root = create_root(tmp_path / "interrupted")
+    path = root / "operational/ipo.db"
+
+    def stop(*args):
+        raise OSError("interrupted after binding")
+
+    monkeypatch.setattr(hosting_recovery, "save_control", stop)
+    with pytest.raises(OSError, match="interrupted"):
+        initialize(path)
+    with pytest.raises(PublicationError, match="unverified_store_identity"):
+        initialize(path)
+    assert cli("hosting-inventory", "--root", root, expected=1)["error"]["code"] == "unverified_store_identity"
+    other, _ = fixture
+    shutil.copyfile(path, other / "operational/ipo.db")
+    with pytest.raises(PublicationError, match="unverified_store_identity"):
+        status(other, AT)
+
+
+def test_p56_sealed_initial_backup_and_repeated_handoff(fixture):
+    from ipo_intel.hosting_demo import initialize
+    from ipo_intel.hosting_recovery import authority
+
+    root, _ = fixture
+    first = backup(root, AT)["generation"]
+    with closing(sqlite3.connect(root / "backup" / first / "ipo.db")) as db:
+        assert db.execute("SELECT * FROM hosting_binding").fetchall() == [(None, "operational", 1, None)]
+    path = root / "operational/ipo.db"
+    path.rename(root / "displaced")
+    with pytest.raises(PublicationError):
+        initialize(path)
+    assert not path.exists()
+    restore(root, first, "recovered", recover_lost=True)
+    assert restore(root, first, "recovered", handoff=True)["status"] == "unchanged"
+    second = backup(root, LATER, kind="important", trigger=digest(b"move"))["generation"]
+    restore(root, second, "moved", handoff=True)
+    assert authority(root) == {"owner": "moved", "epoch": 3}
+    with pytest.raises(PublicationError, match="writer_fenced"):
+        with writer(root, "recovered", 2):
+            pass
