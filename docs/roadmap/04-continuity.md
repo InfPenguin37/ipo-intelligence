@@ -1,6 +1,6 @@
 # Phase 4 continuity
 
-H15–H25 completed locally, 30 December 2026. Stop for independent review of [731bd15](04-corrections-review.md). [H15–H25](04-corrections.md) supersede the original execution order. Joy separately authorized Astra to implement locally. Phase 5 remains blocked.
+**Active local correction pass H26–H32.** Review of bbf9ac1 found P44–P51 after H25. Joy authorized Astra separately. Follow [continuity](04-continuity.md) and [acceptance](04-acceptance.md). Independent review and owner acceptance remain pending. No external operation, ML, Phase 3D.2 or Phase 5.
 
 **Historical checkpoint** H0–H14 implemented on phase-4-hosting. Final code and tests at db7189d. Stop for Astra's independent review. The first review command is `git diff --stat 98d5675...HEAD`. Then read the [review packet](04-review.md) and rerun the focused tests in the existing Conda environment.
 
@@ -66,3 +66,17 @@ Joy separately confirmed implementation with Astra. Independent approval and own
 | H25 | Tested 731bd15, documentation from 375f28a | 747 passed in 53.45s, strict guard passed. Five rounds of 45. All 62 local rows evidenced. |
 
 Next command for an independent reviewer is `git diff --stat 01dc862...HEAD`. Read [the packet](04-corrections-review.md) and use its isolated commands. No known local failing tests. Keep the seven external gates pending.
+
+## Second correction pass
+
+The bbf9ac1 review reproduced eight defects despite 747 passing tests. Keep the existing branch, use temporary fictional roots and the existing ipo-intel Conda Python. No deployment or user data changes.
+
+1. H26 reproduce every defect and reopen affected rows.
+2. H27 fix P48 tied subscription revisions, P49 venue amendments and P50 same-instant carry flags using persistent capture order.
+3. H28 fix P44 ambiguous crash recovery and stale activation after rollback.
+4. H29 bind the promoted database to its restore (P45) and reject snapshots containing later evidence (P46).
+5. H30 revalidate all resources when dispatching a prepared ticket (P47).
+6. H31 enforce IST opening eligibility in the independent reader (P51).
+7. H32 repeat interactions, migration, Phase 4, full suite and strict guard. Reassess the register and stop for review.
+
+Next run the new cases on unchanged product code with python -m pytest -q tests/test_4_closure.py.

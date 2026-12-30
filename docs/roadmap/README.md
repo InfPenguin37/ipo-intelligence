@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-H15–H25 implemented locally. [Correction evidence](04-corrections-review.md) awaits independent review. [H15–H25](04-corrections.md) supersede the original execution order. Joy separately authorized Astra to implement locally. Phase 5 remains blocked.
+**Active local correction pass H26–H32.** Review of bbf9ac1 found P44–P51 after H25. Joy authorized Astra separately. Follow [continuity](04-continuity.md) and [acceptance](04-acceptance.md). Independent review and owner acceptance remain pending. No external operation, ML, Phase 3D.2 or Phase 5.
 
 **Joy accepted [3D.1 offline rehearsal](03D-review.md), merged at `98d5675`. Phase 4 corrections await independent review.** [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. Use the [Sol handoff](03D-continuity.md) and [acceptance register](03D-acceptance.md). The 3B and 3C handoffs below are historical.
 
