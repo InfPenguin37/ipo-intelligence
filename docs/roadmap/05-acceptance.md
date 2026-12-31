@@ -22,12 +22,12 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | A03 | Annotated desktop and phone flows with a single visual direction | PASS | [Desktop, phone and return paths](05A-design.md#a1--layouts-and-journeys) |
 | A04 | Visual tokens, visible focus, measured contrast, components and long-name example | IN PROGRESS | [Component sheet](../../design/phase-5/sheet.html) · visual checks in A7 |
 | A05 | Separate local prototype and dated fictional scenarios, no production or external dependencies | IN PROGRESS | Local examples only. 45 busy-day records and 18 scenarios. Browser check in A7. |
-| A06 | Home prioritizes closing-today and open issues. One action to detail. S01–S03 | PENDING | — |
-| A07 | Sortable Open and chronological Upcoming with exceptions, duplicate names and reset. S11–S12 | PENDING | — |
-| A08 | Detail shows freshness, demand, retained milestones and dated financial scope. S04–S07 | PENDING | — |
-| A09 | Correct benchmark, pending, flat, signed and undefined states. S08–S10 | PENDING | — |
-| A10 | Combined Listing results including history filters and separate overall totals. S15 | PENDING | — |
-| A11 | Reserved unavailable forecast and accuracy areas plus methodology. S19 | PENDING | — |
+| A06 | Home prioritizes closing-today and open issues. One action to detail. S01–S03 | IN PROGRESS | [Local screens](../../design/phase-5/app.js) · A6 walkthrough pending |
+| A07 | Sortable Open and chronological Upcoming with exceptions, duplicate names and reset. S11–S12 | IN PROGRESS | [Local screens](../../design/phase-5/app.js) · A6 walkthrough pending |
+| A08 | Detail shows freshness, demand, retained milestones and dated financial scope. S04–S07 | IN PROGRESS | [Local screens](../../design/phase-5/app.js) · A6 walkthrough pending |
+| A09 | Correct benchmark, pending, flat, signed and undefined states. S08–S10 | IN PROGRESS | [Local screens](../../design/phase-5/app.js) · A6 walkthrough pending |
+| A10 | Combined Listing results including history filters and separate overall totals. S15 | IN PROGRESS | [Local screens](../../design/phase-5/app.js) · A6 walkthrough pending |
+| A11 | Reserved unavailable forecast and accuracy areas plus methodology. S19 | IN PROGRESS | [Local screens](../../design/phase-5/app.js) · A6 walkthrough pending |
 | A12 | Empty, stale, invalid, offline and recovery interactions with real navigation paths | PENDING | — |
 | A13 | Seven walkthroughs with observed revisions, checks and usability limitations | PENDING | — |
 | A14 | Desktop and phone galleries, 320 px and tablet evidence, keyboard and zoom | PENDING | — |
