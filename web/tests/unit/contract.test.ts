@@ -48,3 +48,21 @@ it("fails closed on mismatched identity, MIME, origin, HTTP, empty, malformed an
     await expect(verify(response, url, now)).rejects.toThrow()
   }
 })
+
+it.each([1, 2])("v%i accepts offset-aware minutes at every level without losing precision", v => {
+  const doc = JSON.parse(file(v).toString())
+  doc.published_at = "2026-04-10T10:00+05:30"
+  if (v === 2) doc.activated_at = "2026-04-10T04:30Z"
+  doc.issues[0].outcome.verified_at = "2026-04-10T00:30-04:00"
+  const next = "2026-04-10T11:30+05:30"
+  const parsed = parse({...doc, next_refresh_at:next}, now())
+  expect(parsed.doc.next_refresh_at).toBe(next)
+  expect(instant(parsed.doc.published_at)).toBe(now())
+  expect(instant(parsed.doc.issues[0]!.outcome.verified_at!)).toBe(now())
+  expect(instant(next)).toBe(instant("2026-04-10T06:00:00.000000Z"))
+  expect(instant("2026-04-10T06:00:00.000001Z")).toBe(instant(next) + 1n)
+  for (const bad of ["2026-04-10T11:30", "2026-02-29T11:30Z", "2026-04-10T11:60Z",
+    "2026-04-10T11:30+25:00", "2026-04-10T11:30:00.1234567Z"]) {
+    expect(() => parse({...doc, next_refresh_at:bad}, now())).toThrow()
+  }
+})

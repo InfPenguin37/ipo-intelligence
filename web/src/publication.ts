@@ -4,8 +4,12 @@ import { instant } from "./time"
 const obj = z.strictObject
 const amount = z.number().finite()
 const date = z.iso.date().refine(s => !s.startsWith("0000"))
-const time = z.iso.datetime({ offset: true }).refine(s =>
-  /T\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(s) && Number.isFinite(Date.parse(s)))
+// Phase 4 accepts minute precision too. Keep the original offset and text for
+// receipts, and retain the publisher's microsecond limit for fractional seconds.
+const time = z.union([
+  z.iso.datetime({offset:true, precision:-1}),
+  z.iso.datetime({offset:true}).refine(s => !/\.\d{7}/.test(s)),
+]).refine(s => !s.startsWith("0000") && Number.isFinite(Date.parse(s)))
 const hash = z.string().regex(/^[a-f0-9]{64}$/)
 const label = z.enum(["Fictional calendar", "Fictional exchange", "Fictional issuer"])
 const exchange = z.enum(["NSE", "BSE"])
