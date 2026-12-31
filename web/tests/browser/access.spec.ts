@@ -28,7 +28,11 @@ test("C3 real 200% page zoom with a disposable Chrome profile",async({site},info
       await expect(p.locator("h1")).toHaveCount(1)
       expect(await p.evaluate(()=>[outerWidth,innerWidth,devicePixelRatio,visualViewport?.scale,
         document.documentElement.scrollWidth])).toEqual([1280,640,2,1,640])
-      if(path==="results") await p.screenshot({path:info.outputPath("zoom.png")})
+      if(path==="results") {
+        const cdp=await context.newCDPSession(p)
+        const {data}=await cdp.send("Page.captureScreenshot")
+        writeFileSync(info.outputPath("zoom.png"),Buffer.from(data,"base64"))
+      }
     }
   } finally {
     await context.close()
@@ -135,4 +139,44 @@ test("C3 text, focus and essential input boundaries meet contrast thresholds",as
   console.log("Contrast on white",ratios)
   expect(Math.min(...ratios.text)).toBeGreaterThanOrEqual(4.5)
   expect(Math.min(...ratios.fields)).toBeGreaterThanOrEqual(3)
+})
+
+test("C3 keyboard changes offers, follows the calculation, returns, then recovers",async({page,site})=>{
+  const enter=async(el:Locator)=>{await tabTo(page,el);await page.keyboard.press("Enter")}
+  const update=async(mode:string)=>{
+    site.put(mode)
+    const read=page.waitForResponse(r=>r.url().endsWith("current.json"))
+    await enter(page.locator(".review button"))
+    await read
+    await expect(page.locator(".review button")).toHaveText("Check for updates")
+  }
+  const open=async(name:string)=>{
+    await page.keyboard.press("/")
+    await expect(page.getByRole("searchbox")).toBeFocused()
+    await page.keyboard.type(name)
+    await enter(page.locator(".choice").first())
+    await expect(page.locator("h1")).toContainText(name)
+  }
+  const main=page.locator("main")
+  site.put("empty")
+  await page.goto(site.url)
+  await enter(page.getByRole("link",{name:"Neelora Mobility"}))
+  await update("amended")
+  await expect(main).toContainText("16 Apr 2026")
+  await open("Pavan")
+  await enter(page.getByText("How listing gains work"))
+  await expect(page.locator("#benchmark")).toBeFocused()
+  await enter(page.getByRole("button",{name:"Back",exact:true}))
+  await expect(page.getByText("How listing gains work")).toBeFocused()
+  await update("corrected")
+  await expect(main).toContainText("+₹23.00")
+  await update("pending")
+  await expect(main).toContainText("Awaiting NSE opening price")
+  await open("Tara")
+  await expect(main).toContainText("−₹6.00")
+  await open("Aakar")
+  await update("removed")
+  await expect(page.locator("h1")).toHaveText("Page unavailable")
+  await update("reactivated")
+  await expect(page.locator("h1")).toHaveText("Aakar Ceramics")
 })

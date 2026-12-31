@@ -14,8 +14,11 @@ const pages = {home:"Home",open:"Open IPOs",upcoming:"Upcoming",results:"Listing
 const titles = {...pages,ipo:"IPO details",missing:"Page unavailable"}
 history.scrollRestoration="manual"
 
-function rememberPosition(id:string) {
-  history.replaceState({...history.state,scroll:scrollY,row:id},"")
+function rememberPosition(id:string,link?:HTMLAnchorElement) {
+  // Save only internal navigation coordinates. Multiple links can share a topic.
+  const destination = !id && link ? link.hash : undefined
+  const index = destination ? Array.from(document.links).filter(a=>a.hash===destination).indexOf(link!) : 0
+  history.replaceState({...history.state,scroll:scrollY,row:id,destination,index},"")
 }
 
 function useNavigation() {
@@ -51,8 +54,10 @@ function useNavigation() {
     if (!focus.current) return
     const action = focus.current
     focus.current = null
-    const previous: {row:string,scroll:number} | null = action==="restore" ? history.state : null
-    const anchor = previous?.row ? document.getElementById(previous.row) : null
+    const previous: {row:string,scroll:number,destination?:string,index:number} | null =
+      action==="restore" ? history.state : null
+    const anchor = previous?.row ? document.getElementById(previous.row) :
+      previous?.destination ? Array.from(document.links).filter(a=>a.hash===previous.destination)[previous.index] : null
     // The previous page or row may have disappeared in a newer publication.
     if (action==="page" || (previous?.row && (!anchor || anchor.matches(":disabled")))) {
       const first = document.querySelector<HTMLAnchorElement>("#list-page tbody a")
@@ -62,7 +67,8 @@ function useNavigation() {
         return
       }
     }
-    const target = anchor || document.getElementById(current.params.topic || "content")
+    if (anchor?.closest("details")) anchor.closest("details")!.open=true
+    const target = anchor?.getClientRects().length ? anchor : document.getElementById(current.params.topic || "content")
     target?.focus({preventScroll:true})
     if (previous) window.scrollTo(0,previous.scroll)
     else if (current.params.topic) target?.scrollIntoView()
@@ -72,7 +78,7 @@ function useNavigation() {
     const a = (e.target as Element).closest("a")
     if (!a || !a.hash.startsWith("#/") || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
     e.preventDefault()
-    rememberPosition(a.id)
+    rememberPosition(a.closest("dialog") ? (a.classList.contains("choice")?"search":"menu") : a.id,a)
     if (a.closest("dialog")) a.closest("dialog")?.close()
     focus.current="new"
     reset(n=>n+1)
@@ -123,7 +129,7 @@ function App() {
         <a className="logo" href="#/"><Mark/>IPO Intelligence</a>
         <nav aria-label="Primary" className="menu">{nav}</nav>
         <div className="flex">
-          <button className="search" aria-label="Search IPOs" aria-keyshortcuts="/" aria-haspopup="dialog" onClick={()=>open("search")}>
+          <button className="search" id="search" aria-label="Search IPOs" aria-keyshortcuts="/" aria-haspopup="dialog" onClick={()=>open("search")}>
             <Icon name="search"/><span>Search IPOs</span><kbd aria-hidden="true">/</kbd></button>
           <button id="menu" className="icon" aria-label="Open navigation" aria-haspopup="dialog" onClick={()=>open("menu")}><Icon name="menu"/></button>
         </div>

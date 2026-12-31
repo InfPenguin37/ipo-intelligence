@@ -31,6 +31,7 @@ function Change({i,pct=false}:{i:Issue,pct?:boolean}) {
 }
 const demand:Column[] = keys.map(k=>({name:categories[k],style:"num demand",render:i=><Demand i={i} k={k}/>}))
 export function Grid({rows,mode}:{rows:Issue[],mode:List|"home"}) {
+  const {old} = useView()
   const columns = mode==="results"?results:mode==="upcoming"?upcoming:mode==="open"?
     [closes,price,size,...demand]:[closes,price,size,{...demand[0]!,name:"Subscribed"}]
   return <table className={"grid "+(mode==="open"?"offers full":mode==="home"?"offers":mode)}>
@@ -39,7 +40,8 @@ export function Grid({rows,mode}:{rows:Issue[],mode:List|"home"}) {
       <th className="go" aria-label="Details"/></tr></thead>
     <tbody>{rows.map(i=><tr className="clickable" key={i.issue_id} onClick={activate}>
       <td><Issuer i={i}>{mode==="open" && "Opens "+date(i.opening_date)}</Issuer></td>{columns.map(c=><td key={c.name} className={c.style}>
-        <span className="cell-label">{c.name}</span>{c.render(i)}</td>)}
+        {!(c===closes && (old || i.status==="closing today")) && <span className="cell-label">{c.name}</span>}
+        {c.render(i)}</td>)}
       <td className="go"><Icon name="right"/></td>
     </tr>)}</tbody>
   </table>

@@ -65,12 +65,12 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | --- | --- | --- | --- |
 | C01 | Reproducible package setup and two clean builds with reviewed manifests | IN PROGRESS | Lock b80e5a2f checked. First clean build matched. Repeat in C5. |
 | C02 | Python inspector, CLI, validated bytes and rendered truth table match at fixed clocks | PASS | CLI smoke v1 and v2 passed. [10 truth journeys](05C-review.md#c1--independent-answers) passed. Combined cases next. J02, J07, J11 and J13 complete the truth comparisons. |
-| C03 | All S01–S20 and J01–J16 addressed individually with evidence, limitations recorded | IN PROGRESS | J09–J10 in truth.spec.ts. [J01–13](05C-review.md#c2--combined-journeys) passed. J14–16 pending. |
+| C03 | All S01–S20 and J01–J16 addressed individually with evidence, limitations recorded | IN PROGRESS | J09–J10 in truth.spec.ts. [J01–13](05C-review.md#c2--combined-journeys) passed. J14–16 pending. J15 passed at 320px. |
 | C04 | Three repeated race, withdrawal, revalidation and rollback rounds | PASS | 57/57 in three rounds, 19 cases each. |
-| C05 | All required widths, mobile landscape, long data and 200% actual zoom | IN PROGRESS | Native Chrome 200% passed all seven views. |
-| C06 | Matched design review, Chrome and Safari results with emulation labels | PENDING | — |
-| C07 | Accessibility scan and manual contrast, focus, keyboard and reduced motion checks | FAIL | Before fixes, input borders 1.75:1 and unchanged sort announcements. |
-| C08 | Real screen-reader journey with observed announcements and corrections | PENDING | — |
+| C05 | All required widths, mobile landscape, long data and 200% actual zoom | PASS | Native Chrome 200% passed all seven views. [Widths and native zoom](05C-evidence/README.md) including landscape. |
+| C06 | Matched design review, Chrome and Safari results with emulation labels | IN PROGRESS | Matched 5A comparison and Chrome passed. Safari refused automation. |
+| C07 | Accessibility scan and manual contrast, focus, keyboard and reduced motion checks | IN PROGRESS | Before fixes, input borders 1.75:1 and unchanged sort announcements. [Retest](05C-review.md#c3--browser-and-accessibility) passed keyboard automation, contrast, focus and reduced motion. Human walkthrough pending. |
+| C08 | Real screen-reader journey with observed announcements and corrections | PENDING | VoiceOver requires a real listening session. |
 | C09 | Controlled network inspection, privacy sentinel, error handling and no reader-triggered business activity | IN PROGRESS | J11 and J12 passed disclosure checks. Reader load isolation next. |
 | C10 | Performance sample sizes, lab results, transfer budgets and explicit field-data limitations | PENDING | — |
 | C11 | 10/25/25/50-client runs with observed request counts and ₹0 assumptions revisited | PENDING | — |
