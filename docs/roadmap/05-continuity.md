@@ -1,10 +1,10 @@
 # Phase 5 · Continuity and execution prompts
 
-**31 December 2026 · Local 5B reviewed for merge.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. Joy assigned local 5C and separately confirmed coding with Astra. This document grants no execution authority by itself.
+**31 December 2026 · Local 5C verification handed off for review.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. Joy assigned local 5C and separately confirmed coding with Astra. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · C5 · Repeat the full clean build and browser suites on the revised test SHA, verify the Python suite and publish the local report only.
+Current step · Review [fc7e203](05C-review.md#decision) independently. Use the [local preview](05B-review.md#try-the-local-preview) for Safari, manual keyboard and VoiceOver evidence. Record C06–C08 before closing C15. Stop for Joy's decision. No push, PR or Phase 6.
 
 ## R0 · Review only
 
@@ -85,6 +85,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · C4 | From 84bda08 | [Measured performance](05C-evidence/lab.md) from 84bda08. 60 lab visits passed. Highest mobile p75 LCP 2.080 s. Cold bodies 255573 bytes. Changed JSON exceeds the repeat assumption. |
 | 31 Dec · C5 recovery | From e1fb2f9 | J16 passed through real CLI. Stop 1.69 ms, rejected candidate 63.23 ms, v2 redisplayed in 251.60 ms total. Document inode, modification time and bytes unchanged. |
 | 31 Dec · C5 pager retest | From f0b3b93 | Two clean builds matched. Browser 52/54 on f0b3b93. Page text matched visible and hidden versions. Explicit pager and announcement assertions passed 9/9 across three rounds. |
+| 31 Dec · C5 local handoff | From fc7e203 | [Final verification](05C-review.md#decision) passed 857 Python tests, 30 unit tests, 54 Chrome journeys and 57 overlapping repeats. Strict guard zero open. C09, C13 and C14 passed. C06–C08 and C15 remain open. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 
@@ -99,6 +100,8 @@ Historical prompt for the completed prototype. Do not restart 5A from this instr
 > Work only on isolated prototype assets, design checks and planning evidence. No production frontend, package installs, live sources, activation, ML, user runtime data, Streamlit changes, external hosting, push, PR or merge. Use separate logical commits and update continuity and acceptance after every section. Finish all authorized checks, record blockers exactly and stop for Joy's explicit design review before 5B.
 
 ## Prompt for Sol · 5B and 5C after design approval
+
+Historical prompt. 5B merged and local C0–C5 ran. Follow the current step above for the remaining checks.
 
 > Implement Phase 5B and 5C in the order B0–B6 then C0–C5 from docs/roadmap/05B-website.md and 05C-verification.md. Read the master roadmap, continuity, product contract, acceptance register, Phase 4 publication contract and the approved 5A review first. Verify the exact approved prototype SHA and authorization for these milestones. Complete the package inventory and get separate named approval before downloading or installing anything. If permission is missing, complete independent planning work and pause before installation.
 >

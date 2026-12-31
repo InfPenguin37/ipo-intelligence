@@ -1,5 +1,7 @@
 # Phase 5C · Chrome captures
 
+All 26 captures use the final build at `fc7e203`. See the [verification record](../05C-review.md#decision) and [performance measurements](lab.md).
+
 Local fictional reader at 11:00 IST on 10 April 2026, except the older-publication check. All phones are emulated. Compare the [5A originals](../05A-evidence/README.md) at matching widths. The prototype's day chooser becomes Check for updates. Its 11:00 visitor clock becomes the actual 10:55 data cutoff in the strip.
 
 | View | 390 × 844 | 1440 × 900 | Review |
