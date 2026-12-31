@@ -10,7 +10,8 @@ export function useReader() {
   const state = useSyncExternalStore(source.subscribe, source.current)
   const [now, setTime] = useState(clock)
   useEffect(() => {
-    let hidden: number | undefined
+    // A background tab can start (or resume) hidden without an initial event.
+    let hidden = document.hidden ? Date.now() : undefined
     function visible() {
       if (document.hidden) {
         hidden ??= Date.now()
@@ -28,7 +29,7 @@ export function useReader() {
     }
     function restore(e: PageTransitionEvent) {
       if (e.persisted) {
-        hidden = undefined
+        hidden = document.hidden ? Date.now() : undefined
         setTime(clock())
         void source.check()
       }
