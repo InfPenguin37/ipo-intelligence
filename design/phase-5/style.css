@@ -9,7 +9,7 @@
 }
 * {box-sizing:border-box}
 body,h1,h2,h3,p,dl,dd,figure {margin:0}
-body {min-width:0; overflow-wrap:anywhere}
+body {container-type:inline-size;min-width:0; overflow-wrap:anywhere}
 h1,h2,h3 {line-height:1.2; text-wrap:balance}
 h1 {font-size:clamp(1.75rem,3vw,2.25rem);letter-spacing:-.025em}
 h2 {font-size:1.32rem;letter-spacing:-.024em}
@@ -186,7 +186,7 @@ label :is(input,select) {display:block;margin-top:5px;color:var(--ink);font-weig
 .grid.full .demand {width:10%}
 .grid.full .badge {display:none}
 .grid.results .pending {max-width:195px}
-.grid.results .num {width:13%}
+@media(min-width:951px) {.grid.results .num {width:13%}}
 .clickable {cursor:pointer}
 .clickable:hover {background:#f5f9ff}
 .clickable:last-child {border-radius:0 0 var(--radius) var(--radius)}
@@ -197,7 +197,7 @@ label :is(input,select) {display:block;margin-top:5px;color:var(--ink);font-weig
 .recent span {font-size:var(--small)}
 .grid.milestones th {background:white}
 .grid.milestones :is(th,td):last-child {padding-right:24px}
-.grid.milestones td:first-child {width:40%}
+@media(min-width:951px) {.grid.milestones td:first-child {width:40%}}
 .totals {display:grid;grid-template-columns:repeat(7,1fr);gap:16px;padding-block:12px}
 .totals dd {font-weight:650;font-size:1.45rem;letter-spacing:-.025em}
 .totals div + div {border-left:1px solid var(--line);padding-left:18px}
@@ -286,8 +286,6 @@ label :is(input,select) {display:block;margin-top:5px;color:var(--ink);font-weig
   kbd {display:none}
 }
 @media(max-width:640px) {
-  .heading:has(.action) .coverage summary {align-items:flex-start}
-  .heading:has(.action) .coverage summary svg {margin-top:2px}
 }
 
 .menu {align-self:stretch}
@@ -296,6 +294,7 @@ label :is(input,select) {display:block;margin-top:5px;color:var(--ink);font-weig
   .heading:has(.action) .coverage:not([open]) .full-date {display:none}
   .heading:has(.action) .coverage summary {align-items:center}
   .heading:has(.action) .coverage summary svg {margin-top:0}
+  .heading:has(.action) .coverage:not([open]) .checked {display:none}
   .grid.offers:not(.full) tr {gap:10px 8px}
   .grid.offers:not(.full) .issuer {font-size:1.03rem}
   .grid.offers:not(.full) .close-cell {font-size:var(--small)}
@@ -305,3 +304,29 @@ label :is(input,select) {display:block;margin-top:5px;color:var(--ink);font-weig
 @media(max-width:365px) {
   .toolbar label {flex-basis:100%}
 }
+@container (max-width: 65rem) {
+  .menu,.search span,kbd {display:none}
+  #menu {display:flex}
+  .search {padding:0;justify-content:center;width:44px;background:none;border:none;font-size:1.1rem}
+  .nav .flex {gap:0}
+  .logo {flex:1}
+  .totals {grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr))}
+  .totals div+div {padding-left:0;border:0}
+  .totals div:last-child {grid-column:auto}
+}
+@container (max-width: 20rem) {
+  .grid.full tr,.grid.offers:not(.full) tr,.grid.results tr,.grid.upcoming tr,.grid.milestones tr {grid-template-columns:1fr}
+  .grid.full .close-cell {grid-column:1/-1}
+  .grid.full tr .demand:nth-child(even),.grid.offers:not(.full) tr .demand {text-align:left}
+  .heading:has(.action) {display:block}
+  .nav,.review .wrap {flex-wrap:wrap}
+  .review button {max-width:none}
+  .issuer .badge {display:none}
+}
+
+@container (min-width: 20.1rem) and (max-width: 35rem) {
+  .totals {grid-template-columns:repeat(6,minmax(0,1fr))}
+  .totals div,.totals div:last-child {grid-column:span 3}
+  .totals div:nth-child(n+3):nth-child(-n+5) {grid-column:span 2}
+}
+.close-cell .cell-label:empty {display:none!important}

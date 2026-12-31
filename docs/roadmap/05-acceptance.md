@@ -20,8 +20,8 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | A01 | A0 branch, approved base, isolated baseline, no real data or packages | PASS | [Baseline and branch](05A-design.md#a0--inventory-before-styling) · 56a50a1, 848 passed |
 | A02 | Field, source, timing, unit, availability and action inventory | PASS | [Field and action inventory](05A-design.md#a0--inventory-before-styling) |
 | A03 | Annotated desktop and phone flows with a single visual direction | PASS | [Desktop, phone and return paths](05A-design.md#a1--layouts-and-journeys) |
-| A04 | Visual tokens, visible focus, measured contrast, components and long-name example | IN PROGRESS | [Component sheet](../../design/phase-5/sheet.html) · visual checks in A7 |
-| A05 | Separate local prototype and dated fictional scenarios, no production or external dependencies | IN PROGRESS | Local examples only. 45 busy-day records and 18 scenarios. Browser check in A7. |
+| A04 | Visual tokens, visible focus, measured contrast, components and long-name example | PASS | [Tokens and components](../../design/phase-5/sheet.html), [focus and contrast checks](../../design/checks/phase5.mjs) and [long name](05A-evidence/long-detail-320x740.png) |
+| A05 | Separate local prototype and dated fictional scenarios, no production or external dependencies | PASS | [18 isolated states](../../design/phase-5/examples.js) · headless browser requests confined to 127.0.0.1, no production imports |
 | A06 | Home prioritizes closing-today and open issues. One action to detail. S01–S03 | PASS | [S01–03 · Home, closing priority and empty view](05A-design.md#a6--developer-walkthrough) |
 | A07 | Sortable Open and chronological Upcoming with exceptions, duplicate names and reset. S11–S12 | PASS | [S11–12 · Sort, exceptions, rename and reset](05A-design.md#a6--developer-walkthrough) |
 | A08 | Detail shows freshness, demand, retained milestones and dated financial scope. S04–S07 | PASS | [S04–07 · Aakar, Aruna and Pavan receipts](05A-design.md#a6--developer-walkthrough) |
@@ -30,7 +30,7 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | A11 | Reserved unavailable forecast and accuracy areas plus methodology. S19 | PASS | [S19 · Visible unavailable sections and formula](05A-design.md#a6--developer-walkthrough) |
 | A12 | Empty, stale, invalid, offline and recovery interactions with real navigation paths | PASS | [S03, S16–17 · Clear, fail and recover](05A-design.md#a6--developer-walkthrough) |
 | A13 | Seven walkthroughs with observed revisions, checks and usability limitations | PASS | [Seven developer journeys passed after corrections](05A-design.md#a6--developer-walkthrough) |
-| A14 | Desktop and phone galleries, 320 px and tablet evidence, keyboard and zoom | PENDING | — |
+| A14 | Desktop and phone galleries, 320 px and tablet evidence, keyboard and zoom | PASS | [30 screenshots](05A-evidence/README.md) · 110 viewport checks, keyboard focus and 200% root text. [Driver](../../design/checks/phase5.mjs) |
 | A15 | Reproducible prototype SHA, preview command, review packet and regression checks | PENDING | — |
 | A16 | Joy approves specified design revision, identity, hierarchy, navigation, mobile and unavailable sections | BLOCKED | A01–A15 |
 

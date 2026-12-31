@@ -97,8 +97,8 @@ function search() {
   field.oninput(); field.focus();
 }
 function coverage() {
-  const status=data.calendar==='complete'?'Calendar checked':'Calendar '+data.calendar;
-  return `<details class="coverage"><summary>${icon('clock')} <span>${status} <span class="full-date">${date(day)}, </span>${data.attempt} IST</span> ${icon('down')}</summary>
+  const status=isLate()?'Last check':data.calendar==='complete'?'Calendar <span class="checked">checked</span>':'Calendar '+data.calendar;
+  return `<details class="coverage"><summary>${icon('clock')} <span>${status} <span class="${isLate()?'':'full-date'}">${date(day)}, </span>${data.attempt} IST</span> ${icon('down')}</summary>
     <p>Last complete calendar · ${when(data.complete,'07:05')} · ${calendar}</p>
     <p>Data as of ${when(day,data.asOf)} · Published ${when(day,data.published)}</p>
     <p>Activation · ${data.activated?when(day,data.activated):'Unverified in this format'}</p>
@@ -144,7 +144,7 @@ function offers(rows,full=false) {
   const header=[['Company',key('name')],['Closes',key('end')],['Price band',key('low'),'num'],['Issue size',key('size'),'num'],
     ...categories.slice(0,full?4:1).map((c,i)=>[i===0?(full?'Overall':'Subscribed'):c,key('d'+i),'num'])];
   return grid(full?'offers full':'offers',header,rows.map(x=>row(x,
-    cell('Closes',closing(x),'close-cell')+cell('Price band',band(x),'num')+cell('Issue size',amount(x),'num size-cell')+
+    cell(isLate()?'':'Closes',closing(x),'close-cell')+cell('Price band',band(x),'num')+cell('Issue size',amount(x),'num size-cell')+
     categories.slice(0,full?4:1).map((c,i)=>cell(i===0?'Subscribed':c,demandCell(x,i,true),'num demand')).join(''))));
 }
 function strip(title,page,symbol,content) {
@@ -187,11 +187,14 @@ function exception(x) {
 
 const openKeys = {end:'Closing date',name:'Company',low:'Lower price',size:'Issue size',d0:'Overall',d1:'Retail',d2:'QIB',d3:'NII'};
 const resultKeys = {listing:'Listing date',name:'Company',price:'Issue price',opening:'Open price',gain:'Gain per share',pct:'Gain %'};
+function priceFact(x,n) {
+  return x.reason==='Not available for publication' ? 'Withheld' : rupee(n);
+}
 function resultsGrid(rows) {
   return grid('results',[['Company','name'],['Listing date','listing'],['Issue price','price','num'],['Open price','opening','num'],['Gain / share','gain','num'],['Gain %','pct','num']],
-    rows.map(x=>row(x,cell('Listing date',date(x.listing))+cell('Issue price',rupee(x.price),'num')+
-      cell('Open price',rupee(x.opening),'num')+
-      (x.verified?cell('Gain / share',signed(x.gain),'num strong '+tone(x.gain))+cell('Gain %',signed(x.pct,true),'num strong '+tone(x.gain)):
+    rows.map(x=>row(x,cell('Listing date',date(x.listing))+cell('Issue price',priceFact(x,x.price),'num')+
+      cell('Open price',priceFact(x,x.opening),'num')+
+      (x.verified?cell('Gain / share',signed(x.gain),'num strong '+tone(x.gain))+cell('Gain %',signed(x.pct,true),'num strong '+tone(x.pct)):
         `<td colspan="2" class="num warn pending">${x.reason}</td>`),x.venue||'Unconfirmed venue')));
 }
 function summary() {
@@ -205,7 +208,7 @@ function summary() {
   return `<section class="panel pad stack"><div class="spread"><h2>All published results</h2>
       <span class="sub">${date(verified.at(-1).listing)} – ${date(verified[0].listing)}</span></div>
     <dl class="totals">${figures.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-    <p class="sub">As of ${when(day,data.asOf)} · Mean and median use ${n} defined percentages. Pending results and zero issue prices are excluded from these averages. Filters only change the history below.</p></section>`;
+    <p class="sub">As of ${when(day,data.asOf)} · Mean and median use ${n} defined percentages, excluding pending results and zero issue prices. Filters affect history only.</p></section>`;
 }
 function withheld(forecast) {
   return `<section class="panel pad block stack"><h2>${forecast?'Listing gain forecast':'Forecast accuracy'}</h2>
@@ -303,7 +306,8 @@ function calculation(x) {
     <p class="sub">Opening price minus final issue price · Verified ${when(x.listing,x.verifiedTime)}</p>${help}</section>`;
   const reason=x.reason||(!x.listing?'Listing date not reported':'Listing not due at this cutoff');
   return `<section class="panel pad stack"><h2>Opening result</h2><p class="warn">${reason}</p>
-    ${x.venue?`<p>${x.venue} benchmark · Issue price ${rupee(x.price)} · Open ${rupee(x.opening)}</p>`:''}
+    ${x.venue?`<p>${x.venue} benchmark · Issue price ${priceFact(x,x.price)} · Open ${priceFact(x,x.opening)}</p>`:
+      x.price!=null?`<p>Final issue price · ${rupee(x.price)} per share</p>`:''}
     ${x.venues==='NSE, BSE'?'<p>Dual listing. Only the NSE opening price counts.</p>':''}${help}</section>`;
 }
 function termSources(x) {
@@ -316,7 +320,7 @@ function termSources(x) {
 }
 function terms(x) {
   return `<section class="panel pad stack"><h2>Offer timeline</h2>
-    ${facts([['Opens',date(x.start)],['Closes',date(x.end)],[x.verified?'Listed':'Expected listing',date(x.listing)],
+    ${facts([['Opens',date(x.start)],[isLate()?'Scheduled close':'Closes',date(x.end)],[x.verified?'Listed':'Expected listing',date(x.listing)],
       ['Price band per share',band(x)],['Issue size',amount(x)],['Exchanges',x.venues||'Unconfirmed']])}
     ${termSources(x)}</section>`;
 }
@@ -352,7 +356,7 @@ function detail(id) {
   const x=data.all.find(x=>x.id===id);
   if(!x) return unavailable('IPO unavailable','This ID is absent from this publication.');
   const live=data.active.includes(x);
-  return `<div class="spread">${previous(live?'open':x.verified?'results':'upcoming')}<button class="action" id="switch">Change IPO ${icon('search')}</button></div>
+  return `<div class="spread">${previous(live?'open':x.verified||x.reason?'results':'upcoming')}<button class="action" id="switch">Change IPO ${icon('search')}</button></div>
     <div class="detail-head stack"><div class="flex">${tag(state(x),live && !isLate()?'amber':'grey')}${caption(x.venues||'Venue unconfirmed')}</div>
     <h1>${x.name}${idSuffix(x)}</h1>
     ${live?`<p class="lead">${isLate()?'Scheduled close':'Closes'} <b>${date(x.end)}</b> · Overall subscription <b>${demandCell(x,0)}</b></p>`:''}

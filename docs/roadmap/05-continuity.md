@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · A7. Capture and check responsive, keyboard and zoom evidence.
+Current step · A8. Confirm exact SHA with the C0 guard, document results and await design decision.
 
 ## R0 · Review only
 
@@ -51,6 +51,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | A4 · 31 Dec 2026 | From bf83f83 | Home, Open, Upcoming, detail, results and methodology routes assembled. node --check design/phase-5/app.js passed. A06–11 await interaction checks. |
 | A5 · 31 Dec 2026 | From dafcc29 | Added partial, overdue, calendar failure, unavailable, invalid and bounded loading states. Confirmed JavaScript syntax. A12 awaits browser exercises. |
 | A6 · 31 Dec 2026 | From e68e1ea | Chrome developer walkthrough starting at e68e1ea. Fixed menu glyph, cell widths and scenario transition. node design/checks/phase5.mjs passed all seven. A06–13. Next capture and check layouts. |
+| A7 · 31 Dec 2026 | From 25a87de | From 25a87de. Fixed narrow result cells, enlarged navigation, stale wording and pending return. Seven walkthroughs, 110 layout checks and 30 screenshots passed. [Evidence](05A-evidence/README.md) · A04, A05, A14. Next run C0 guard and prepare review. |
 | B0–B6 | Blocked | [Website guide](05B-website.md). Dependencies require separate approval. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 

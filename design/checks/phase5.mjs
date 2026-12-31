@@ -65,7 +65,7 @@ const text=()=>js('document.body.innerText');
 const click=async s=>{await js(`document.querySelector('${s}').click()`);await wait(35)};
 const input=async (s,v)=>js(`(()=>{const f=document.querySelector('${s}');f.value=${JSON.stringify(v)};f.dispatchEvent(new Event("input",{bubbles:true}))})()`);
 async function key(key,code,shift=false) {
-  for(const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:code,modifiers:shift?8:0});
+  for(const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:code,text:key==='Enter'&&type==='keyDown'?String.fromCharCode(13):'',modifiers:shift?8:0});
   await wait(30);
 }
 async function shot(name,dir='/private/tmp',full=false) {
@@ -83,7 +83,9 @@ async function main() {
     for(const [w,h] of [[1440,900],[390,844]]) {
       await viewport(w,h);await visit(process.argv[3]);await shot('sample-'+w);
     }
-  } else await walkthrough();
+  } else if(process.argv[2]==='gallery') await gallery();
+  else if(process.argv[2]==='layouts') await layouts();
+  else await walkthrough();
   assert.deepEqual(errors,[]);
   // Chrome reports its built-in calendar glyph as a data URL.
   const network=events.filter(url=>!url.startsWith('data:image/svg+xml;base64,'));
@@ -137,7 +139,7 @@ async function walkthrough() {
   await input('#result','Flat');await has('3 matching','0.00%','₹0.00');await absent('Pavan Solar');
   await input('#result','Undefined %');await has('1 matching','Aerova','+₹10.00','Unavailable');
   await click('#row-aero');await has('Percentage undefined');await click('.return');
-  await click('#reset');await input('#from',dayString());await input('#to',dayString());await has('3 matching');
+  await click('#reset');await input('#from','2026-04-10');await input('#to','2026-04-10');await has('3 matching');
   assert.equal(await js('document.querySelector(".totals").innerText'),totals);
   await click('#reset');await input('#q','no such issuer');await has('No matching');await click('#clear');
   await click('[data-page="1"]');await has('Page 2 of 3');
@@ -149,7 +151,8 @@ async function walkthrough() {
   await click('.guide nav a:nth-of-type(2)');await click('.return');await has('Pavan Solar');
   await scenario('corrected');await has('+₹23.00','+23.47%');await absent('+₹22.00','₹120.00');
   await scenario('pending');await has('Awaiting NSE opening price');await absent('+₹23.00');
-  await visit('issue/suri');await has('Awaiting NSE opening price','Only the NSE');
+  await visit('issue/suri');await has('Awaiting NSE opening price','Only the NSE','Back to Listing results');
+  await visit('issue/amaltas');await has('Not available for publication','Issue price Withheld');
   await visit('issue/tara');await has('BSE opening result','−₹6.00','−6.00%');
   console.log('5. Formula, benchmark, single current result, milestone gap and pending passed');
   await viewport(1440,900);await visit('open');await input('#q','a');await input('#closes','day');
@@ -175,4 +178,84 @@ async function walkthrough() {
   await visit('issue/pavan?mode=legacy');await click('summary');await has('Unverified in this format');
   console.log('7. Stale, failed, partial, missing ID, bounded wait, offline and recovery passed');
 }
-function dayString(){return '2026-04-10'}
+
+
+async function layouts() {
+  await viewport(390,844);await visit();
+  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  assert.ok(await js('matchMedia("(prefers-reduced-motion: reduce)").matches'));
+  const active=()=>js('document.activeElement.id');
+  await js('document.querySelector("#menu").focus()');await key('Enter',13);
+  assert.equal(await active(),'dismiss');
+  await key('Tab',9);assert.equal(await js('document.activeElement.textContent'),'Home');
+  await key('Escape',27);assert.equal(await active(),'menu');
+  await key('Enter',13);await key('Tab',9);await key('Tab',9);await key('Enter',13);
+  await until('location.hash==="#open"');
+  await key('Tab',9);
+  assert.ok(await js('document.activeElement.matches("summary:focus-visible")'));
+  assert.ok(await js('parseInt(getComputedStyle(document.activeElement).outlineWidth)>=2'));
+  await key('Enter',13);await until('!!document.querySelector("details[open]")');
+  await key('Tab',9);assert.equal(await active(),'q');
+  console.log('Keyboard menu, Escape, navigation, visible focus, disclosure and search passed');
+  await visit('issue/aruna?mode=loading');await click('main button');await wait(3100);
+  assert.ok((await text()).includes('Aruna Grid Systems'));
+  console.log('Interrupted wait cannot replace the recovered issuer');
+  const problems=[];
+  for(const [w,h,scale] of [[320,740,1],[390,844,1],[768,1024,1],[844,390,1],[1024,768,1],[1060,900,1],[1152,900,1],[1440,900,1],[390,844,2],[1440,900,2]]) {
+    await viewport(w,h);
+    for(const hash of ['home','open','upcoming','results','issue/aruna','issue/pavan','method','home?mode=long','open?page=2','issue/aakar','issue/aruna?mode=long']) {
+      await visit(hash);
+      if(scale===2) await js('document.documentElement.style.fontSize="200%"');
+      const checks=await js(`(()=>{
+        const report=[];
+        if(document.documentElement.scrollWidth>innerWidth+1) report.push('page '+document.documentElement.scrollWidth);
+        for(const el of document.querySelectorAll('td,.issuer a,.navlink,button,.caption,.tag,.logo,.toolbar label,.cell-label')) {
+          const box=el.getBoundingClientRect();
+          if(!box.width || !el.innerText.trim())continue;
+          if(el.scrollWidth>el.clientWidth+3 && el.clientWidth>0)report.push('overflow '+el.tagName+' '+el.innerText.slice(0,16));
+          if(el.matches('td.demand,.cell-label') && box.width<60 && getComputedStyle(el).display!=='inline') report.push('cramped '+el.innerText.slice(0,14));
+        }
+        return [...new Set(report)];
+      })()`);
+      if(checks.length)problems.push([w,scale,hash,checks]);
+    }
+  }
+  if(problems.length) console.log(problems.slice(0,18));
+  assert.equal(problems.length,0);
+  console.log('110 viewport / text size checks passed');
+  const luminance=hex=>hex.match(/../g).map(pair=>parseInt(pair,16)/255)
+    .map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+    .reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+  for(const [ink,bg] of [['142236','f7f8fa'],['4b5c70','f7f8fa'],['174ea6','eaf0f9'],['805000','fff4db'],['ab2936','ffffff'],['12643b','f1f6ff'],['185dc8','eaf0f9'],['354f75','eaf0f9']]) {
+    const ratio=(luminance(bg)+.05)/(luminance(ink)+.05);
+    console.log(ink,bg,ratio.toFixed(2));
+    assert.ok(ratio>=4.5);
+  }
+}
+
+async function gallery() {
+  const dir=process.argv[3]||'docs/roadmap/05A-evidence';
+  mkdirSync(dir,{recursive:true});
+  const screens={'home':'home','open':'open','upcoming':'upcoming','open-detail':'issue/aruna',
+    'verified-detail':'issue/pavan','results':'results','methodology':'method'};
+  const capture=async (name,path,w,h,full=false)=>{
+    await viewport(w,h);
+    await visit(path);
+    assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
+    const file=name+'-'+w+'x'+h;
+    await shot(file,dir,full);
+    console.log(file);
+  };
+  for(const [w,h] of [[390,844],[1440,900]]) {
+    for(const [name,path] of Object.entries(screens)) await capture('busy-'+name,path,w,h);
+    for(const [name,path] of Object.entries({'busy-home':'home','busy-results':'results','busy-verified-detail':'issue/pavan'}))
+      await capture(name+'-full',path,w,h,true);
+  }
+  for(const [name,path,w,h] of [
+    ['stale-home','home?mode=stale',390,844],['pending-detail','issue/suri',390,844],
+    ['empty-home','home?mode=empty',390,844],['long-detail','issue/aruna?mode=long',320,740],
+    ['corrected-detail','issue/pavan?mode=corrected',1440,900],['busy-home','home',768,1024],
+    ['busy-open','open?page=2',844,390],['busy-home','home',320,740],
+    ['busy-demand','issue/aakar',390,844],['failed-home','home?mode=offline',390,844]
+  ]) await capture(name,path,w,h,name==='busy-demand');
+}
