@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local Phase 5 tooling and browser artifacts
+/web/node_modules/
+/web/test-results/
+/web/playwright-report/
+/web/.vite/
+/web/.profiles/
