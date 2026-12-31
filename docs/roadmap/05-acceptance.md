@@ -1,6 +1,6 @@
 # Phase 5 · Acceptance register
 
-**31 December 2026.** Joy accepted local Phase 4 following the corrective retest and [approved the prototype](05A-review.md#design-decision) at `8a63979`. The mark can change later. Next is 5B tooling and baseline review. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
+**31 December 2026.** Joy accepted local Phase 4 following the corrective retest and [approved the prototype](05A-review.md#design-decision) at `8a63979`. The mark can change later. B01–B19 retain evidence from [a5d2c39](05B-review.md). The [merge review at a063e49](05B-corrections-review.md#merge-review) rechecked the P1–P5 fixes at `7d22426`. B20 remains blocked. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
 
 Each row has one primary proof. Add a link to the command, screenshot, decision or review entry and identify the tested SHA, scenario and observed result. Record failures before fixes. Use PENDING, IN PROGRESS, BLOCKED, PASS or FAIL. Only the owner may mark a decision ACCEPTED or DEFERRED. A partial result stays open. A passing suite cannot substitute for visual, assistive technology or approval evidence. Preserve prior findings when a row is reopened.
 
@@ -38,25 +38,25 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
-| B01 | Explicit 5B assignment, approved design and baseline ancestry | IN PROGRESS | Verified `56a50a1` and `8a63979` are ancestors of `bc28ef0`. No design or screenshot changes. Confirm implementation scope before coding. |
-| B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | PENDING | [Proposal for Joy](05B-tooling.md). No installation approved. |
-| B03 | Standalone React and strict TypeScript project, locked dependencies, clean static build | PENDING | — |
-| B04 | Allowlisted loopback server with no private paths, writes, upstream calls or directory listing | PENDING | — |
-| B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PENDING | — |
-| B06 | Reader-backed malformed input, ETag integrity, conditional responses and fail-closed errors. S16/S18 | PENDING | — |
-| B07 | One active document, request generation and memory-only recovery. J04–J08 | PENDING | — |
-| B08 | Calendar grace, session cutoff, carried fields and IST rollover parity. S13 | PENDING | — |
-| B09 | Six route families, stable IDs, direct links, refresh, Back and focus restoration. S11/S17 | PENDING | — |
-| B10 | URL filters, null-last numeric sort, range validation, tie order and pagination. J03 | PENDING | — |
-| B11 | Responsive open-first Home, next opening, recent results and missing-feed treatment | PENDING | — |
-| B12 | Open and Upcoming discovery respect visible membership, amendments and paused states | PENDING | — |
-| B13 | Detail clears prior issuer, preserves source/time and displays actual or pending result | PENDING | — |
-| B14 | Signed values, Indian formatting, category and financial scope parity. S04–S07 | PENDING | — |
-| B15 | Milestone grouping, gaps and no intraday archive. J10 | PENDING | — |
-| B16 | Searchable results reconcile verified and due counts, dates, denominator and unfiltered summary. S08–S10/S15 | PENDING | — |
-| B17 | Accessible methodology, forecast and accuracy areas without output or operator instructions | PENDING | — |
-| B18 | Approved prototype comparison, no demo controls in build and no unauthorized changes | PENDING | — |
-| B19 | Local commands verified, operator runbook, candidate SHA and continuation recorded | PENDING | — |
+| B01 | Explicit 5B assignment, approved design and baseline ancestry | PASS | Local 5B assigned. PR #8 merge 9473003 contains 8a63979 and approved gallery unchanged. [B0](05-continuity.md). |
+| B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | PASS | Joy continued after the scoped request. [Exact scope and lock review](05B-tooling.md). |
+| B03 | Standalone React and strict TypeScript project, locked dependencies, clean static build | PASS | [Clean build and lock hashes](05B-review.md#reproduction-and-measurements) · 61 packages installed offline, strict TypeScript, matching builds. [Corrected build 7d22426](05B-corrections-review.md) reproduced offline. |
+| B04 | Allowlisted loopback server with no private paths, writes, upstream calls or directory listing | PASS | `tests/test_5_preview.py` exercises the exact allowlist, symlinks, host and method handling. Loopback journeys follow in B5. |
+| B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PASS | `web/tests/unit/contract.test.ts` covers both formats, optional refresh, strict nested fields, future times and nulls. Reopened after review of a5d2c39 for P3 minute timestamp. P3 · Both contracts and real GET, 304 and removal of optional time passed. |
+| B06 | Reader-backed malformed input, ETag integrity, conditional responses and fail-closed errors. S16/S18 | PASS | `contract.test.ts`, `test_5_preview.py` and `failures.spec.ts` reject damaged, conditional, mismatched, redirected and unauthorized responses. |
+| B07 | One active document, request generation and memory-only recovery. J04–J08 | PASS | `reader.test.ts` and `failures.spec.ts` cover transport loss, cold start, old responses, concealment, revalidation and rollback. Reopened after review of a5d2c39 for P2 initially hidden. P2 · Initially hidden at 29, 30 and 90 minutes, denial and recovery, and persisted restore all passed. |
+| B08 | Calendar grace, session cutoff, carried fields and IST rollover parity. S13 | PASS | `reader.test.ts` covers exact inspector cutoffs. `failures.spec.ts` advances time without requests. `read.spec.ts` shows carried plus stale. Reopened after review of a5d2c39 for P1 delayed clock. P1 · Five delayed loads, 304 and clock-only checks passed. |
+| B09 | Six route families, stable IDs, direct links, refresh, Back and focus restoration. S11/S17 | PASS | `read.spec.ts` and `failures.spec.ts` cover filtered Back focus, reload, direct IDs, search, invalid navigation and replacement. Reopened after review of a5d2c39 for P4 Back focus. P4 · 390 and 1440 px Back and Forward focus and scroll verified. |
+| B10 | URL filters, null-last numeric sort, range validation, tie order and pagination. J03 | PASS | `navigation.test.ts` and `read.spec.ts` cover range errors, nulls, sorting, page two and a shrinking history. Reopened after review of a5d2c39 for P4 pagination. P4 · Both directions and a shrinking publication passed. |
+| B11 | Responsive open-first Home, next opening, recent results and missing-feed treatment | PASS | `read.spec.ts` covers six offers, five shown, two closing, three openings, recent listings, missing and failed calendars. Reopened after review of a5d2c39 for P1 stale closing. P1 · Midnight removes expired labels immediately and through a later 304. |
+| B12 | Open and Upcoming discovery respect visible membership, amendments and paused states | PASS | `navigation.test.ts` checks visibility and groups. `read.spec.ts` verifies a renamed issuer and duplicate names. |
+| B13 | Detail clears prior issuer, preserves source/time and displays actual or pending result | PASS | `read.spec.ts` replaces prices and pending states. `failures.spec.ts` switches issuer during timeout and verifies v1/v2 disclosure. Reopened after review of a5d2c39 for P5 price equation. P5 · Both sides of the equation retain quote precision. |
+| B14 | Signed values, Indian formatting, category and financial scope parity. S04–S07 | PASS | `format.test.ts` and `read.spec.ts` verify signs, grouped amounts, sub-cent values, zeros, category aging and unscoped statements. Reopened after review of a5d2c39 for P5 sub-paise display. P5 · Tiny, signed, zero and grouped prices passed. |
+| B15 | Milestone grouping, gaps and no intraday archive. J10 | PASS | `read.spec.ts` verifies three events with a combined daily and final close, delayed receipt and no intervening rows. |
+| B16 | Searchable results reconcile verified and due counts, dates, denominator and unfiltered summary. S08–S10/S15 | PASS | `read.spec.ts` reconciles 4 verified, 2 due and 3 percentages with a one-loss filter, inclusive dates and 28-row separate sample. Reopened after review of a5d2c39 for P5 results precision. P5 · Fractional prices and changes agree between history, Home and detail. |
+| B17 | Accessible methodology, forecast and accuracy areas without output or operator instructions | PASS | `layout.spec.ts` checks accessible routes. `read.spec.ts` checks both unavailable areas. Methodology also opens after denial. |
+| B18 | Approved prototype comparison, no demo controls in build and no unauthorized changes | PASS | [Screen comparison](05B-evidence/README.md) and [asset inspection](05B-review.md) · 14 captures, 42 layout probes, no 5A changes or scenario launcher. Layout and automated accessibility checks repeated on 7d22426. Gallery retained from a5d2c39. |
+| B19 | Local commands verified, operator runbook, candidate SHA and continuation recorded | PASS | [Runbook and evidence](05B-review.md#try-the-local-preview) · a5d2c39. Both original inspections and fictional loopback smoke passed. B20 stays gated. [Corrected candidate and limits](05B-corrections-review.md). |
 | B20 | Assignment covers 5C or Joy separately assigns verification | BLOCKED | B01–B19 |
 
 ## 5C · Integrated evidence
