@@ -76,11 +76,15 @@ def busy(mode):
         ("Indus Valley Textiles", 24, 28, None, None, 318, None, []),
     ]
     for num, (name, start, end, listing, low, high, size, demand) in enumerate(offers, 1):
-        if num == 7 and mode == "amended":
+        if num == 7 and mode in ("amended", "moved"):
             name, start, end, listing = name + " India", 16, 20, 23
         if num == 1 and mode == "long":
             name = "Fictional" + "x" * 141
         i = row(num, name, apr(start), apr(end), apr(listing))
+        if mode == "moved" and num == 8:
+            i["name"] = "Neelora Mobility India"
+        if mode == "large" and num == 1:
+            size = 1234567.89
         i.update(price_band_low=low, price_band_high=high, issue_size_cr=size)
         if demand:
             sessions = [dict(opens_at=None if num == 5 else apr(d) + "T10:00:00+05:30",
@@ -93,6 +97,8 @@ def busy(mode):
             i["subscriptions"][k].update(value=val, availability="available", source="Fictional exchange",
                                          carried=carried, observed_at=EARLY if carried else LATER)
         if num == 6:
+            if mode == "returned":
+                i["subscriptions"]["sub_qib"].update(value=12, observed_at=AS_OF)
             if mode == "withheld":
                 i["subscriptions"]["sub_qib"].update(MISSING, availability="rights_withheld")
             i["financials"]["latest_annual_pat_cr"].update(value=-3.5, period="FY2025")
@@ -124,8 +130,12 @@ def busy(mode):
                 field = dict(value=7, unit="multiple", source="Fictional exchange", availability="available",
                              carried=False, published_at=event, observed_at=event, ingested_at=LATER)
                 i["milestones"].append(dict(event_at=event, roles=roles, fields=dict(sub_retail=field)))
-            if mode == "pending":
+            if mode in ("pending", "dual-pending"):
                 opening = None
+            if mode == "nse":
+                i["exchanges"] = ["NSE"]
+                price, opening = 5, -1
+                i["milestones"].pop()
         if mode == "fractional" and n < 2:
             price, opening = [(98, 98.004), (100.012, 99.999)][n]
         yield result(i, price, opening, "BSE" if n == 1 else "NSE")
@@ -134,7 +144,7 @@ def busy(mode):
 def scenario(mode):
     doc = deepcopy(BASE)
     doc.update(as_of=AS_OF, published_at="2026-04-10T10:57:00+05:30", activated_at="2026-04-10T10:58:00+05:30")
-    if mode in ("reactivated", "corrected", "pending", "removed", "withheld", "amended"):
+    if mode in ("reactivated", "corrected", "pending", "removed", "withheld", "amended", "moved", "returned"):
         doc["activated_at"] = "2026-04-10T10:59:00+05:30"
     doc["freshness"] = dict(calendar_full_at=FULL, calendar_attempt_at=FULL, calendar_attempt_result="complete")
     if mode in ("partial", "failed"):
@@ -155,7 +165,15 @@ def scenario(mode):
         issues = [i for i in issues if i["status"] == "upcoming"]
     if mode == "removed":
         issues = [i for i in issues if i["issue_id"] != "fictional:6"]
-    doc.update(issues=issues, results=summarize(issues, cutoff(AS_OF)))
+    if mode == "year-end":
+        # Keep one approved result. A due unresolved issue stays due across the rollover.
+        issues = [i for i in issues if i["issue_id"] in ("fictional:16", "fictional:20")]
+        issues[0]["outcome"]["listing_date"] = issues[0]["listing_date"] = "2026-12-31"
+        final = "2026-12-31T23:59:00+05:30"
+        doc.update(as_of=final, published_at=final, activated_at=final)
+        for key in ("calendar_full_at", "calendar_attempt_at"):
+            doc["freshness"][key] = "2026-12-31T07:05:00+05:30"
+    doc.update(issues=issues, results=summarize(issues, cutoff(doc["as_of"])))
     doc["revision_id"] = digest(encode(semantic(doc)))
     return validate(doc)
 
@@ -163,4 +181,10 @@ def scenario(mode):
 if __name__ == "__main__":
     doc = scenario(sys.argv[1])
     at = cutoff(sys.argv[2] if len(sys.argv) > 2 else NOW)
-    sys.stdout.buffer.write(encode(dict(raw=encode(doc).decode(), inspector=inspect(doc, at))))
+    # The oracle is built before JavaScript receives any bytes. Keep the original
+    # serialized value separate so the UI cannot validate its own expectations.
+    truth = dict(results=doc["results"], names={i["issue_id"]: i["name"] for i in doc["issues"]},
+                 prices={i["issue_id"]: [i["outcome"][k] for k in
+                         ("listing_open_exchange", "final_issue_price", "listing_open_price",
+                          "listing_open_gain_rupees", "listing_open_gain_pct")] for i in doc["issues"]})
+    sys.stdout.buffer.write(encode(dict(raw=encode(doc).decode(), inspector=inspect(doc, at), truth=truth)))

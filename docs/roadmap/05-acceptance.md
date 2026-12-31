@@ -64,8 +64,8 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
 | C01 | Reproducible package setup and two clean builds with reviewed manifests | IN PROGRESS | Lock b80e5a2f checked. First clean build matched. Repeat in C5. |
-| C02 | Python inspector, CLI, validated bytes and rendered truth table match at fixed clocks | IN PROGRESS | CLI smoke v1 and v2 passed. |
-| C03 | All S01–S20 and J01–J16 addressed individually with evidence, limitations recorded | PENDING | — |
+| C02 | Python inspector, CLI, validated bytes and rendered truth table match at fixed clocks | IN PROGRESS | CLI smoke v1 and v2 passed. [10 truth journeys](05C-review.md#c1--independent-answers) passed. Combined cases next. |
+| C03 | All S01–S20 and J01–J16 addressed individually with evidence, limitations recorded | IN PROGRESS | J09–J10 in truth.spec.ts. |
 | C04 | Three repeated race, withdrawal, revalidation and rollback rounds | PENDING | — |
 | C05 | All required widths, mobile landscape, long data and 200% actual zoom | PENDING | — |
 | C06 | Matched design review, Chrome and Safari results with emulation labels | PENDING | — |

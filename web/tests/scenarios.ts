@@ -8,8 +8,8 @@ export function publication(name = "busy", at = reference) {
   const bytes = execFileSync("python", ["tests/scenarios.py", name, at], {
     env: {...process.env, PYTHONPATH:resolve("../src"), PYTHONDONTWRITEBYTECODE:"1"},
   })
-  const {raw, inspector} = JSON.parse(bytes.toString("utf8"))
-  return {inspector, bytes: Buffer.from(raw)}
+  const {raw, inspector, truth} = JSON.parse(bytes.toString("utf8"))
+  return {inspector, truth, bytes: Buffer.from(raw)}
 }
 
 export function scenario(name = "busy", at = reference) {
