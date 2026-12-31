@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · C5 · Exercise J16 with a stopped local server and preserved publication. Run two clean builds, full Conda checks and browser matrices.
+Current step · C5 · Re-run C0 on the committed tree. Verify clean source archives, gallery, repeated corrections, isolation scans and strict guard, then record manual limits.
 
 ## R0 · Review only
 
@@ -83,6 +83,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · C4 load reproduction | From f9eb8e5 | Native lab passed on f9eb8e5. J14 failed twice with ECONNRESET during the 25-client burst. Python accept backlog was 5. |
 | 31 Dec · C4 concurrency fix | From a9236f1 | 25 clients then exposed an unlinked descriptor during replacement. Deterministic test failed 503 before remedy. Raised accept backlog, bounded reopening and tested denial. 9 Python and three 1285-read J14 runs passed. |
 | 31 Dec · C4 | From 84bda08 | [Measured performance](05C-evidence/lab.md) from 84bda08. 60 lab visits passed. Highest mobile p75 LCP 2.080 s. Cold bodies 255573 bytes. Changed JSON exceeds the repeat assumption. |
+| 31 Dec · C5 recovery | From e1fb2f9 | J16 passed through real CLI. Stop 1.69 ms, rejected candidate 63.23 ms, v2 redisplayed in 251.60 ms total. Document inode, modification time and bytes unchanged. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 
