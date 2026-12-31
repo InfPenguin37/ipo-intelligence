@@ -1,8 +1,10 @@
 # Phase 5 · Continuity and execution prompts
 
-**31 December 2026 · R0 complete. Await R04.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) after a fresh implementer retest. Verify the corrective merge and wait for a separate 5A assignment. Design approval, package approval, 5B and 5C remain pending. This document grants no execution authority by itself.
+**31 December 2026 · R04 assigned. Local prototype only.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) after a fresh implementer retest. Joy assigned 5A and separately confirmed Astra. PR #7 merged at `56a50a1` with both parents verified. Design approval, package approval, 5B and 5C remain pending. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
+
+Current step · A1. Annotate mobile and desktop journeys.
 
 ## R0 · Review only
 
@@ -41,7 +43,8 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | --- | --- | --- |
 | Planning | 1cf5f2a | Phase 5 documents only. This branch predates the corrective pass. |
 | R0 | Locally accepted 31 December 2026 | [H33–H39](04-postmerge-review.md) tested at c5e703e. [H40–H44](04-followup-review.md#local-acceptance) tested at 1d1b9c9 and retested at 46eaca0. Joy accepted the local result. R04 pending. |
-| A0–A8 | Blocked | [Prototype guide](05A-prototype.md). Keep 5B blocked until Joy approves the exact design. |
+| R04 | Assigned 31 Dec 2026 | Fresh branch `phase-5a-prototype` from `56a50a1`. Only [A0–A8](05A-prototype.md). Stop for design review. |
+| A0 · 31 Dec 2026 | From 56a50a1 | Verified base, full pytest 848 passed, strict guard passed. [Inventory](05A-design.md). A01–02. Next annotate layouts. |
 | B0–B6 | Blocked | [Website guide](05B-website.md). Dependencies require separate approval. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 

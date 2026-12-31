@@ -1,6 +1,6 @@
 # Phase 5 · IPO Intelligence website
 
-**Planning only · 31 December 2026.** After [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6), Joy accepted the [local corrections](04-followup-review.md#local-acceptance). A separate [R04 assignment](05-acceptance.md#entry-decisions) is required for 5A. Package installation, public preview and deployment remain unapproved.
+**Prototype assigned · 31 December 2026.** After [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6), Joy accepted the [local corrections](04-followup-review.md#local-acceptance). The [R04 assignment](05-acceptance.md#entry-decisions) covers only the isolated design. Package installation, public preview and deployment remain unapproved.
 
 ## 1 · Execution order
 
@@ -27,7 +27,7 @@ The eventual site is a public, anonymous, read-only guide to Indian mainboard IP
 | One Listing results destination | Combine history, search, sorting, inclusive date and outcome filters, an overall summary and a separate forecast accuracy section. |
 | Visible withheld sections | Every issue detail reserves a forecast area. Results reserves an accuracy area. All numbers in these areas remain withheld. |
 | Static React and TypeScript site | Compile static assets independently of the data. Keep Streamlit private and usable. Explicitly approve tools before installing. |
-| Phase 4 merged, further review required | Local acceptance remains open. No 5A work until the review and owner decision. |
+| Phase 4 merged, further review required | Joy accepted local Phase 4 after review and assigned 5A separately. |
 
 ### What stays private or parked
 

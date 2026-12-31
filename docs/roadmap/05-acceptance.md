@@ -1,6 +1,6 @@
 # Phase 5 · Acceptance register
 
-**31 December 2026.** Joy accepted local Phase 4 following the corrective retest. R04 requires a separate assignment. No Phase 5 implementation criteria or design approvals are granted. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
+**31 December 2026.** Joy accepted local Phase 4 following the corrective retest. Joy assigned A0–A8. Design approval and functional implementation remain pending. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
 
 Each row has one primary proof. Add a link to the command, screenshot, decision or review entry and identify the tested SHA, scenario and observed result. Record failures before fixes. Use PENDING, IN PROGRESS, BLOCKED, PASS or FAIL. Only the owner may mark a decision ACCEPTED or DEFERRED. A partial result stays open. A passing suite cannot substitute for visual, assistive technology or approval evidence. Preserve prior findings when a row is reopened.
 
@@ -11,14 +11,14 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | R01 | Further review of merged Phase 4 including 62 rows, P44–P51 and website dependencies | PASS | Review performed at 9e1f735. [P52–P56](04-postmerge.md) require changes under R02 |
 | R02 | Blocking findings resolved and independently retested or explicitly dispositioned | PASS | [Owner disposition of P52–P58](04-followup-review.md#local-acceptance) after the implementer retested `46eaca0`. No separate reviewer sign-off. |
 | R03 | Joy accepts local Phase 4 with residual external boundaries recorded | ACCEPTED | 31 December 2026 · Joy accepted the local rehearsal with [X01–X07](04-acceptance.md#external-decisions) pending. |
-| R04 | Joy specifically assigns local 5A | PENDING | Await an explicit prototype assignment. Verify the accepted base before A0. |
+| R04 | Joy specifically assigns local 5A | ACCEPTED | 31 December 2026 · Joy confirmed local 5A and Astra coding separately after PR #7. Verified `56a50a1` contains `46eaca0` and matches `fc3dd01`. |
 
 ## 5A · Prototype
 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
-| A01 | A0 branch, approved base, isolated baseline, no real data or packages | PENDING | — |
-| A02 | Field, source, timing, unit, availability and action inventory | PENDING | — |
+| A01 | A0 branch, approved base, isolated baseline, no real data or packages | PASS | [Baseline and branch](05A-design.md#a0--inventory-before-styling) · 56a50a1, 848 passed |
+| A02 | Field, source, timing, unit, availability and action inventory | PASS | [Field and action inventory](05A-design.md#a0--inventory-before-styling) |
 | A03 | Annotated desktop and phone flows with a single visual direction | PENDING | — |
 | A04 | Visual tokens, visible focus, measured contrast, components and long-name example | PENDING | — |
 | A05 | Separate local prototype and dated fictional scenarios, no production or external dependencies | PENDING | — |

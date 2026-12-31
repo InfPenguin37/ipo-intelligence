@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Current order · 31 December 2026.** Joy accepted local Phase 4 after the [P52–P58 corrective retest](04-followup-review.md#local-acceptance) and authorized the corrective PR and merge. **5A awaits a separate assignment.** Start from the verified corrective merge once assigned. The [Phase 5 plan](05-website.md) is documentation only. Real collection, external operations and launch remain separately gated.
+**Current order · 31 December 2026.** Joy accepted local Phase 4 after the [P52–P58 corrective retest](04-followup-review.md#local-acceptance) and authorized the corrective PR and merge. **5A assigned.** [PR #7](https://github.com/InfPenguin37/ipo-intelligence/pull/7) merged at `56a50a1`. [Phase 5A](05A-prototype.md) covers the isolated fictional design only. Real collection, external operations and launch remain separately gated.
 
 Joy accepted [3D.1 offline rehearsal](03D-review.md), merged at `98d5675`. [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. The 3B, 3C and 3D.1 handoffs are historical. The real 3D.2 trial is pending.
 
@@ -35,7 +35,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 | [3D.2 · Real lifecycle](03D-live.md) | 3D.1 accepted and separate live authorization | Joy accepts one prospective mainboard cycle and recorded interventions | Pending | May run alongside approved local 4 and 5. Required before launch |
 | [4 · Local hosting design and rehearsal](04-hosting.md) | 3D.1 accepted and separate approval | Further review before local acceptance | Accepted locally 2026-12-31 | [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) · [Review evidence](04-closure-review.md) · [Register](04-acceptance.md) |
 | [R0 · Review merged Phase 4](05-continuity.md#r0--review-only) | PR #6 merged | Resolve review findings and record Joy's local acceptance | Completed 2026-12-31 | [Retest and owner disposition](04-followup-review.md#local-acceptance) · [Entry decisions](05-acceptance.md#entry-decisions) |
-| [5A · Clickable prototype](05A-prototype.md) | R0 complete, Phase 4 accepted and 5A separately assigned | Joy reviews the mobile and desktop design SHA | Blocked | [Screen contract](05-website.md) · [Register](05-acceptance.md) |
+| [5A · Clickable prototype](05A-prototype.md) | R0 complete, Phase 4 accepted and 5A separately assigned | Joy reviews the mobile and desktop design SHA | Assigned 31 December 2026 | [Screen contract](05-website.md) · [Register](05-acceptance.md) |
 | [5B · Static website](05B-website.md) | Design approved and functional assignment | Approve specific tooling before installation | Blocked | React and TypeScript local preview only |
 | [5C · Integrated verification](05C-verification.md) | 5B delivered and assignment covers 5C | Independent review and Joy's functional acceptance | Blocked | [Continuation](05-continuity.md) |
 | [6 · Release](06-release.md) | 5B–5C approved and separate readiness authorization | Research-only readiness, separate go/no-go and launch authorization | TBD / — | Block public launch until accepted 3D.2, target hosting and release evidence |
@@ -45,7 +45,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 
 ## Prompt for the next agent
 
-> Wait for [R04](05-acceptance.md#entry-decisions). Once Joy explicitly assigns 5A, verify the corrective merge includes `46eaca0` and the local acceptance record. Follow the [5A execution prompt](05-continuity.md#prompt-for-sol--5a-only-after-r0-acceptance-and-assignment) on a fresh branch. Stop for design review. No functional website, package installation, live data, external operation or ML.
+> Read the [current 5A checkpoint](05-continuity.md) first. R04 covers the fictional prototype on `phase-5a-prototype` from `56a50a1`. Stop for design review. No functional website, package installation, live data, external operation or ML.
 
 ## Keeping progress across sessions
 
