@@ -1,6 +1,6 @@
 # Phase 4 continuity
 
-**Merged 30 December 2026.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) preserved 29 commits at `9e1f735`. The merged tree matched the tested PR head `34c1815` with 780 tests passed locally. R0 requested [P52–P56 corrections](04-postmerge.md). [H39 handoff](04-postmerge-review.md) ready at c5e703e. Independent review next. See H33 onward below. No 5A, live operation or ML. Earlier handoff instructions below describe historical stages.
+**Merged 30 December 2026.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) preserved 29 commits at `9e1f735`. The merged tree matched the tested PR head `34c1815` with 780 tests passed locally. R0 requested [P52–P56 corrections](04-postmerge.md). The [H39 handoff](04-postmerge-review.md) led to P57 and P58. [H44](04-followup-review.md) is ready at 1d1b9c9. Independent review next. See H33 onward below. No 5A, live operation or ML. Earlier handoff instructions below describe historical stages.
 
 **Historical checkpoint** H0–H14 implemented on phase-4-hosting. Final code and tests at db7189d. Stop for Astra's independent review. The first review command is `git diff --stat 98d5675...HEAD`. Then read the [review packet](04-review.md) and rerun the focused tests in the existing Conda environment.
 
@@ -122,3 +122,5 @@ H41 · Seven regression cases failed on cf33e75 before production changes. Two a
 H42 · P57, D03 and D10. Phase 4 selection 'p57 or p56 or p45 or handoff or restore or legacy or historical or migration or backup' passed 55 in 9.59 s. A real temporary archive generated with 1cf5f2a restored for comparison before and after simulated loss. Active and pending targets remain protected. Explicit loss and normal handoffs retain their identity requirements. Next H43, test P58 in both public contracts.
 
 H43 · P58, C02, C09 and C10. Corrected a missing test-only import, then 58 focused publication and exchange tests passed in 2.70 s. Explicit NSE requires NSE in v1 and v2 even with missing or withheld results. Confirmed BSE and BSE with an unknown venue remain distinct. Next H44, run both suites, repeated recovery, loopback and strict checks.
+
+H44 · 31 December 2026. [Review packet](04-followup-review.md) for 1d1b9c9dc534dba887c981d7c3eb96f9bea63aba. Full Conda 848, Phase 4 236, follow-up 24, migration selection 11, recovery 91 × 3 and loopback 1 passed. Strict guard and diffs clean. All 62 criteria locally evidenced. Earlier archive byte comparison passed before and after simulated loss. Four profiles completed 1,285 reads without failures. Next independent review starts with git diff --stat 7d90602..HEAD. No owner acceptance or 5A.

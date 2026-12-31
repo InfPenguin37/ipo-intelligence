@@ -6,7 +6,7 @@ Start at [the master order](README.md). Then read [owner decisions](03B-owner-de
 
 ## R0 · Review only
 
-**Original review completed.** R0 requested changes. The next review is [independent retesting of P52–P56](04-postmerge-review.md). The following merged-baseline checks are retained for reference.
+**Original review completed.** R0 requested changes. The next review is [independent retesting through P58](04-followup-review.md). The following merged-baseline checks are retained for reference.
 
 ```sh
 git status --short --branch
@@ -40,7 +40,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | Step | Revision / state | Evidence and exact next action |
 | --- | --- | --- |
 | Planning | 1cf5f2a | Phase 5 documents only. This branch predates the corrective pass. |
-| R0 | Changes requested at 9e1f735 | [H33–H39](04-postmerge-review.md) locally tested at c5e703e. No 5A until independently retested, accepted and separately assigned. |
+| R0 | Changes requested at 9e1f735 | [H33–H39](04-postmerge-review.md) locally tested at c5e703e. [H40–H44](04-followup-review.md) tested at 1d1b9c9. No 5A until independently retested, accepted and separately assigned. |
 | A0–A8 | Blocked | [Prototype guide](05A-prototype.md). Keep 5B blocked until Joy approves the exact design. |
 | B0–B6 | Blocked | [Website guide](05B-website.md). Dependencies require separate approval. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |

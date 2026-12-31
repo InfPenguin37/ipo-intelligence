@@ -1,4 +1,6 @@
-# Phase 4 · R0 corrections ready for independent review
+# Phase 4 · R0 corrections through H39
+
+**Historical handoff.** Review at 7d90602 found P57 and P58. Use [H44](04-followup-review.md) for the current revision and reviewer instructions.
 
 **30 December 2026 · Local implementation evidence only.** Tested on phase-4-postmerge-corrections at `c5e703e91be72ad69388c76b33c851d688833fd4`. Production changes end at dee77e5. Base 1cf5f2a contains planning documents above PR #6 merge 9e1f735. Start with `git diff --stat 1cf5f2a..HEAD` and `git diff --exit-code c5e703e..HEAD -- src tests scripts`. Review the [assignment](04-postmerge.md), [register](04-acceptance.md), [prior evidence](04-closure-review.md) and [operating limits](04-operations.md#h33h39--operating-after-the-r0-corrections).
 

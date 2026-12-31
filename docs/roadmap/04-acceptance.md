@@ -1,6 +1,6 @@
 # Phase 4 acceptance register
 
-**H40 · Follow-up to R0.** Review at 7d90602 found P57 and P58. Reopen D03, D10, C02, C09 and C10. Keep 57 local results and all previous evidence. No acceptance or Phase 5A is implied.
+**H44 · 31 December 2026.** Review at 7d90602 identified P57 and P58. [New local evidence](04-followup-review.md) for D03, D10, C02, C09 and C10 supplements 57 retained results. All 62 have local evidence. Independent review and Joy’s decision are pending.
 
 **Post-merge status · 30 December 2026.** PR #6 merged at `9e1f735`. R0 requested [H33–H39](04-postmerge.md). [H39](04-postmerge-review.md) provides new local evidence for 13 reopened criteria and two extended to the initial store. The other 47 local results and prior evidence are retained. Independent retest and Joy’s acceptance are pending. Keep the following local evidence intact. Neither 5A nor an external operation is authorized by the merge.
 
@@ -134,3 +134,5 @@ H41 · Seven regression cases failed on cf33e75 before production changes. Two a
 H42 · P57, D03 and D10. Phase 4 selection 'p57 or p56 or p45 or handoff or restore or legacy or historical or migration or backup' passed 55 in 9.59 s. A real temporary archive generated with 1cf5f2a restored for comparison before and after simulated loss. Active and pending targets remain protected. Explicit loss and normal handoffs retain their identity requirements. Next H43, test P58 in both public contracts.
 
 H43 · P58, C02, C09 and C10. Corrected a missing test-only import, then 58 focused publication and exchange tests passed in 2.70 s. Explicit NSE requires NSE in v1 and v2 even with missing or withheld results. Confirmed BSE and BSE with an unknown venue remain distinct. Next H44, run both suites, repeated recovery, loopback and strict checks.
+
+H44 · 31 December 2026. [Review packet](04-followup-review.md) for 1d1b9c9dc534dba887c981d7c3eb96f9bea63aba. Full Conda 848, Phase 4 236, follow-up 24, migration selection 11, recovery 91 × 3 and loopback 1 passed. Strict guard and diffs clean. All 62 criteria locally evidenced. Earlier archive byte comparison passed before and after simulated loss. Four profiles completed 1,285 reads without failures. Next independent review starts with git diff --stat 7d90602..HEAD. No owner acceptance or 5A.
