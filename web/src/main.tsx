@@ -122,7 +122,8 @@ function App() {
     <header>
       <div className="review"><div className="wrap spread">
         <div className="flex"><strong><Icon name="eye"/> Fictional preview</strong>
-          {data && <span className="clock">As of <Stamp at={data.doc.as_of}/></span>}</div>
+          {data ? <span className="clock">As of <Stamp at={data.doc.as_of}/></span> :
+            phase==="checking" && <span className="clock">Awaiting data cutoff</span>}</div>
         <button onClick={check} aria-disabled={phase==="checking"}>{phase==="checking"?"Checking…":phase==="unavailable"?"Retry":"Check for updates"}</button>
       </div></div>
       <div className="mast"><div className="nav wrap">
@@ -137,7 +138,7 @@ function App() {
     </header>
     <div role="status" className="sr">{phase==="ready"?"Publication checked":phase==="checking"?"Checking publication":
       phase==="offline"?"Offline. Showing the last accepted data.":"Publication unavailable"}</div>
-    <main className="wrap" id="content" tabIndex={-1}>
+    <main className="wrap" id="content" tabIndex={-1} aria-busy={!data && phase==="checking" && page!=="methodology"}>
       {phase==="offline" && <aside className="notice">Offline or timed out. Showing the last accepted data in this tab. Check again when connected.</aside>}
       <Context.Provider value={view??null}>
         {view && <Warnings/>}

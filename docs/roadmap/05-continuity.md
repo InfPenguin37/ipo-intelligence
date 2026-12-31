@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · C4 · Compress eligible static assets, reserve loading space and run IPO_PREVIEW_LAB=full npm run test:e2e -- lab.spec.ts. Then concurrency.
+Current step · C4 · Run full lab, four traffic profiles and measured budget comparison.
 
 ## R0 · Review only
 
@@ -79,6 +79,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · C3 findings | From 2d2a838 | npm run test:e2e -- access.spec.ts on 2d2a838. Native zoom and keyboard passed. Field edges measured 1.75:1. Sorting left the live summary unchanged. |
 | 31 Dec · C3 | From eedcebf | [Chrome and keyboard evidence](05C-review.md#c3--browser-and-accessibility). Fixed contrast, announcement, duplicate close and Back focus. 7/7 including zoom. SafariDriver permission and human review pending. |
 | 31 Dec · C4 pilot | From bcf6fbc | Pilot at bcf6fbc. Mobile cold Home LCP measured footer at 2240 ms, useful list 3237 ms. CLS 0.202. Compression and loading stability tests failed as expected. |
+| 31 Dec · C4 remedy | From f9e554d | Preview now compresses the static shell once per start and reserves space while loading. JSON bytes and tag unchanged. Five HTTP checks and the loading regression passed. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 

@@ -1,6 +1,7 @@
 """Loopback-only preview of one local static build and one Phase 4 publication."""
 import argparse
 from contextlib import ExitStack
+import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -78,6 +79,9 @@ def preview(dist, publication):
             or not publication.parent.is_dir() or (publication.exists() and not publication.is_file())):
         raise ValueError("Expected separate dist and current.json")
     routes, source = assets(dist), RegularFile(publication)
+    # Only immutable shell assets are compressed, once per server start.
+    # The reader's exact-byte ETag contract for current.json stays untouched.
+    compressed = {path: gzip.compress(body, mtime=0) for path, (_, body) in routes.items()}
 
     class Handler(BaseHTTPRequestHandler):
         def handle_request(self, method, target):
@@ -88,8 +92,15 @@ def preview(dist, publication):
             if target not in routes:
                 return 404, {}, b""
             mime, body = routes[target]
-            return 200, {"Content-Type": mime + "; charset=utf-8", "Content-Length": str(len(body))}, (
-                body if method == "GET" else b"")
+            headers = {"Content-Type": mime + "; charset=utf-8", "Vary": "Accept-Encoding"}
+            # Be conservative. Only select explicitly requested gzip at full preference.
+            encodings = self.headers.get("Accept-Encoding", "").lower().split(",")
+            if (len(compressed[target]) < len(body) and
+                    any(re.fullmatch(r"gzip(?:\s*;\s*q=1(?:\.0{0,3})?)?", item.strip()) for item in encodings)):
+                body = compressed[target]
+                headers["Content-Encoding"] = "gzip"
+            headers["Content-Length"] = str(len(body))
+            return 200, headers, body if method == "GET" else b""
 
         def serve(self):
             # Use the original target. BaseHTTPRequestHandler collapses leading slashes.

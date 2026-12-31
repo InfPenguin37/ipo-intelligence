@@ -76,6 +76,7 @@ svg {width:1.18em;height:1.18em;flex:none;vertical-align:-.21em}
 kbd {font:inherit;line-height:1.35;min-width:20px;text-align:center;background:white;border:1px solid var(--line);border-radius:4px;margin-left:16px}
 #menu {display:none}
 main {padding-block:36px 48px;min-height:65vh}
+main[aria-busy=true] {min-height:100vh}
 .heading {margin-bottom:22px;align-items:flex-end}
 .heading h1 {margin-bottom:6px}
 .heading .action {margin-bottom:-4px}
