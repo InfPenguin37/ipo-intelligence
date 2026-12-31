@@ -13,7 +13,7 @@ const icons = {
   check:'m4 12 5 5L20 6', sort:'M8 20V4L4 8m12-4v16l4-4',
   info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5M12 8v.2'
 };
-const icon = name => `<svg class="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
+const icon = name => `<svg class="i-${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const date = (value,short=false) => value ? new Date(value+'T00:00:00+05:30').toLocaleDateString('en-IN',
   {timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:short?undefined:'numeric'}) : 'Not reported';
@@ -32,7 +32,7 @@ function signed(n,pct=false) {
   const sign=n>0?'+':n<0?'−':'';
   const val=Math.abs(n);
   const small=val>0 && val<.01;
-  return sign+(small?'&lt;':'')+(pct?'':'₹')+fmt(small?.01:val)+(pct?'%':'');
+  return sign+(pct?'':'₹')+fmt(val,small?Math.min(12,Math.ceil(-Math.log10(val))+1):2)+(pct?'%':'');
 }
 const tone = n => n>0?'gain':n<0?'loss':'';
 const outcome = x => !x.verified?'Pending':x.gain>0?'Gain':x.gain<0?'Loss':'Flat';
@@ -45,8 +45,8 @@ let data,route,filters,loadTimer;
 let opener;
 const isLate = () => data.today>data.cutoff;
 const link = (page,params={})=>{
-  const query=new URLSearchParams({...params,mode:data.mode});
-  if(data.mode==='busy') query.delete('mode');
+  const query=new URLSearchParams({mode:data.mode,...params});
+  if(query.get('mode')==='busy') query.delete('mode');
   for(const [k,v] of [...query]) if(!v) query.delete(k);
   return '#'+page+(query.size?'?'+query:'');
 };
@@ -98,7 +98,7 @@ function search() {
 }
 function coverage() {
   const status=data.calendar==='complete'?'Calendar checked':'Calendar '+data.calendar;
-  return `<details class="coverage"><summary>${icon('clock')} ${status} ${when(day,data.attempt)} ${icon('down')}</summary>
+  return `<details class="coverage"><summary>${icon('clock')} <span>${status} <span class="full-date">${date(day)}, </span>${data.attempt} IST</span> ${icon('down')}</summary>
     <p>Last complete calendar · ${when(data.complete,'07:05')} · ${calendar}</p>
     <p>Data as of ${when(day,data.asOf)} · Published ${when(day,data.published)}</p>
     <p>Activation · ${data.activated?when(day,data.activated):'Unverified in this format'}</p>
@@ -126,7 +126,7 @@ function demandCell(x,i,compact=false) {
   const value=d.hidden?'Not available for publication':multi(d.value);
   const flags=[d.carried?'Carried':'',d.stale?'Stale':'',!d.session?'Last reported':''].filter(Boolean);
   return `<span class="${d.value==null?'sub':'strong'}">${value}</span>`+(d.value==null?'':caption(
-      (compact?'':date(d.date)+' · ')+d.time+' IST')+(flags.length?caption(`<span class="warn">${flags.join(' · ')}</span>`):''));
+      (compact && !isLate()?'':date(d.date)+' · ')+d.time+' IST')+(flags.length?caption(`<span class="warn">${flags.join(' · ')}</span>`):''));
 }
 function cell(name,body,style='') {
   return `<td class="${style}">${label(name)}${body}</td>`;
@@ -142,7 +142,7 @@ const row=(x,body,sub='')=>`<tr class="clickable"><td>${company(x,sub)}</td>${bo
 function offers(rows,full=false) {
   const key=k=>full?k:null;
   const header=[['Company',key('name')],['Closes',key('end')],['Price band',key('low'),'num'],['Issue size',key('size'),'num'],
-    ...categories.slice(0,full?4:1).map((c,i)=>[i===0?'Subscribed':c,key('d'+i),'num'])];
+    ...categories.slice(0,full?4:1).map((c,i)=>[i===0?(full?'Overall':'Subscribed'):c,key('d'+i),'num'])];
   return grid(full?'offers full':'offers',header,rows.map(x=>row(x,
     cell('Closes',closing(x),'close-cell')+cell('Price band',band(x),'num')+cell('Issue size',amount(x),'num size-cell')+
     categories.slice(0,full?4:1).map((c,i)=>cell(i===0?'Subscribed':c,demandCell(x,i,true),'num demand')).join(''))));
@@ -251,7 +251,7 @@ function sorted(rows) {
     const l=val(a),r=val(b);
     if((l==null)!==(r==null)) return l==null?1:-1;
     const delta=typeof l==='string'?l.localeCompare(r):(l??0)-(r??0);
-    return (dir==='desc'?-delta:delta)||a.id.localeCompare(b.id);
+    return (dir==='desc'?-delta:delta)||data.all.indexOf(a)-data.all.indexOf(b);
   });
 }
 function fillRows() {
@@ -410,8 +410,8 @@ history.scrollRestoration='manual';
 function move(url,focus) {
   const from={url:location.hash||'#home',y:scrollY,focus};
   history.replaceState({...history.state,...from},'');
-  const returning=route==='method' && url.startsWith('#method')?history.state.from:from;
-  history.pushState({from:returning},'',url);
+  if(route==='method' && url.startsWith('#method')) history.replaceState({from:history.state.from},'',url);
+  else history.pushState({from},'',url);
   render();
 }
 function changeScenario(mode) {

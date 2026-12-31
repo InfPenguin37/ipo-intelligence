@@ -46,3 +46,19 @@ Methodology · scope                         Methodology · scope
 - No open issues → next opening → Upcoming → announced dates before exceptions. No future dates means an explicit absence. A renamed issuer retains its link.
 - Home → Listing results → global population → history controls → pending reason or calculation → benchmark explanation → return. Use compact grouped rows on phones and numerical columns on desktop. Keep accuracy separate below history.
 - From any destination the review launcher can change conditions. Failed navigation clears the previous issuer. Retry on a valid fictional day or use Home. The phone menu collapses after selection and returns focus on Escape.
+
+## A6 · Developer walkthrough
+
+From `e68e1ea` with the walkthrough corrections. Used Chrome's headless mode through [the local test driver](../../design/checks/phase5.mjs). The first visual check found wrapped masthead labels, an invisible phone menu glyph and compressed demand cells. The first scenario transition stayed on Busy day. Narrowed style selectors, fixed compact widths and let explicit scenario selection replace the current mode in the link. The driver treats Chrome's embedded data-URL calendar glyph as an in-memory image. All network requests are still confined to loopback. The final [review](05A-review.md) identifies the exact retested tree.
+
+| Task and start | Action | Expected and observed in the passing run |
+| --- | --- | --- |
+| 1 · S01 Home | Open first issuer, return | Aruna visible in the first phone screen, 8.42× and 10 Apr close on detail, focus back on row. Menu glyph corrected in this pass |
+| 2 · S02 No open | Follow next opening, switch to amended then no dates | Neelora opens 13 Apr, same ID becomes 16 Apr. No dates explicitly says none. Initial scenario selection defect corrected and retested |
+| 3 · S04–07 | Inspect Aakar, replace demand, revoke, inspect Aruna and switch to Meridian | Carried stale 5× at 10:00, QIB 12× then 0×, NII −1×, hidden retail absent, dated negative PAT, unknown unit and session. Corrected compact cells |
+| 4 · S19, S15 | Read forecast, filter flat and undefined, restrict to 10 Apr, search and reset | No projections. Three flat and one undefined. Three rows due or settled on 10 Apr. All-published totals unchanged |
+| 5 · S08–10 | Open Pavan, follow formula, return, correct, switch to pending, check Tara | +₹22.00 and +22.45%, then only +₹23.00 and +23.47%, then no gain. Dual listing waits for NSE. BSE-only loss ₹6. One dual-role final close, one gap |
+| 6 · S01, S17 | Search a, restrict closing date, sort by size, open Prism, return and paginate | Two results, Prism first. Focus, query and order survive. Range reduces to one. Page two survives reload and history traversal |
+| 7 · S03, S16, S17 | Change stale to failed and partial, remove Aruna, invalidate, wait and restore | Older date shown without closing-today language. Partial and failed messages differ. Missing ID clears facts. Loading exits after three seconds. Local recovery reopens Aruna |
+
+No human usability study was conducted. These are developer observations of simulated states.
