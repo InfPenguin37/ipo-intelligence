@@ -1,6 +1,7 @@
 """Exercise raw HTTP without requiring a listening socket or a Node install."""
 from io import BytesIO
 import gzip
+import os
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -60,6 +61,39 @@ def test_static_compression_keeps_document_identity_and_head_parity(site):
     for accept in ("", "br", "gzip;q=0, *", "gzip;q=0.000", "gzip;q=no"):
         _, headers, data = request(handler, path, accept=accept)
         assert b"Content-Encoding" not in headers and data == raw
+
+
+@pytest.mark.parametrize("change", ["replace", "withdraw", "link", "twice"])
+def test_publication_changes_between_open_and_stat(site, monkeypatch, change):
+    dist, doc = site
+    handler = preview(dist, doc)
+    old = request(handler)[1].split(b"ETag: ")[1].split(b"\r")[0].decode()
+    replacement = (FIXTURES / "publication-v1.json").read_bytes()
+    fstat = os.fstat
+    calls = 0
+
+    def during_check(fd):
+        nonlocal calls
+        calls += 1
+        if calls == 1 or change == "twice":
+            if change in ("replace", "twice"):
+                tmp = doc.with_suffix(".tmp")
+                tmp.write_bytes(replacement)
+                tmp.replace(doc)
+            else:
+                doc.unlink()
+                if change == "link":
+                    doc.symlink_to(dist / "secret")
+        return fstat(fd)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fstat", during_check)
+        code, _, body = request(handler, tag=old)
+    assert 1 <= calls <= 2
+    if change == "replace":
+        assert code == 200 and body == replacement
+    else:
+        assert code == 503 and not body
 
 
 def test_allowlist(site):

@@ -43,6 +43,15 @@ class RegularFile:
         self.path = path
 
     def read_bytes(self):
+        # An atomic rename can unlink our open descriptor before fstat.
+        # Reopen the complete path once. Never serve the unlinked bytes.
+        for _ in range(2):
+            data = self._read_linked()
+            if data is not None:
+                return data
+        raise OSError("Preview file changed during both reads")
+
+    def _read_linked(self):
         with ExitStack() as stack:
             parent = None
             for part in self.path.parts[:-1]:
@@ -51,6 +60,8 @@ class RegularFile:
             fd = os.open(self.path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
             stack.callback(os.close, fd)
             meta = os.fstat(fd)
+            if meta.st_nlink == 0 and self.path.name == "current.json":
+                return None
             if not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1:
                 raise OSError("Unsafe preview file")
             with os.fdopen(fd, "rb", closefd=False) as file:
@@ -131,6 +142,12 @@ def preview(dist, publication):
     return Handler
 
 
+class PreviewServer(ThreadingHTTPServer):
+    # Allow one 50-reader burst plus browser traffic to queue while the
+    # existing workers validate documents. The default backlog is only five.
+    request_queue_size = 64
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dist", required=True, type=Path)
@@ -138,7 +155,7 @@ def main():
     parser.add_argument("--port", required=True, type=int)
     args = parser.parse_args()
     try:
-        server = ThreadingHTTPServer((HOST, args.port), preview(args.dist, args.publication))
+        server = PreviewServer((HOST, args.port), preview(args.dist, args.publication))
     except (ValueError, OSError, OverflowError, KeyError, TypeError, IndexError, RuntimeError):
         parser.error("Cannot open the requested loopback preview. Check build, publication path and port.")
     with server:

@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · C4 · Adjust loopback backlog, rerun IPO_PREVIEW_TRAFFIC=1 npm run test:e2e -- traffic.spec.ts and repeat. No retries.
+Current step · C4 · Recalculate the four transfer budgets. Check per-profile totals, then C5 fallback.
 
 ## R0 · Review only
 
@@ -81,6 +81,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · C4 pilot | From bcf6fbc | Pilot at bcf6fbc. Mobile cold Home LCP measured footer at 2240 ms, useful list 3237 ms. CLS 0.202. Compression and loading stability tests failed as expected. |
 | 31 Dec · C4 remedy | From f9e554d | Preview now compresses the static shell once per start and reserves space while loading. JSON bytes and tag unchanged. Five HTTP checks and the loading regression passed. |
 | 31 Dec · C4 load reproduction | From f9eb8e5 | Native lab passed on f9eb8e5. J14 failed twice with ECONNRESET during the 25-client burst. Python accept backlog was 5. |
+| 31 Dec · C4 concurrency fix | From a9236f1 | 25 clients then exposed an unlinked descriptor during replacement. Deterministic test failed 503 before remedy. Raised accept backlog, bounded reopening and tested denial. 9 Python and three 1285-read J14 runs passed. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 

@@ -1,12 +1,11 @@
 """Test process for J14. Pause one validated reply during real HTTP fan-out."""
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Lock
 import os
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.preview_phase5 import HOST, preview
+from scripts.preview_phase5 import HOST, PreviewServer, preview
 
 
 def forbid_side_effects(event, args):
@@ -41,7 +40,7 @@ def run(publication):
                     os._exit(4)
             super().reply(code, headers, body)
 
-    with ThreadingHTTPServer((HOST, 0), Instrumented) as server:
+    with PreviewServer((HOST, 0), Instrumented) as server:
         from threading import Thread
         Thread(target=server.serve_forever, daemon=True).start()
         print(f"http://{HOST}:{server.server_port}/", flush=True)
