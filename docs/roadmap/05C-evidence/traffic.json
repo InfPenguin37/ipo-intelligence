@@ -1,0 +1,6 @@
+[
+{"name":"normal","clients":10,"total":10,"ok":7,"unchanged":3,"unavailable":0,"bytes":1066807,"p50":53.284582999999884,"p95":184.11512500000003,"worst":184.11512500000003},
+{"name":"busy","clients":25,"total":25,"ok":21,"unchanged":4,"unavailable":0,"bytes":3200409,"p50":95.12625000000003,"p95":146.9934999999998,"worst":151.51366600000006},
+{"name":"stress","clients":25,"total":250,"ok":167,"unchanged":83,"unavailable":0,"bytes":25450800,"p50":81.12962499999958,"p95":134.52083299999958,"worst":155.44449999999983},
+{"name":"viral","clients":50,"total":1000,"ok":634,"unchanged":316,"unavailable":50,"bytes":96620966,"p50":144.77837499999987,"p95":266.19116600000007,"worst":281.3879999999999}
+]
