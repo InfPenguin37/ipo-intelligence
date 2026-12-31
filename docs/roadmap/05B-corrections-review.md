@@ -2,7 +2,7 @@
 
 **31 December 2026 · Local candidate for review**
 
-Branch `phase-5b-website` · tested implementation `7d224262be7d6c930e55e695e06839e31db7f1e4`. The review of [a5d2c39](05B-review.md) at handoff `291987d` withheld approval. Joy assigned the five corrections. This is implementer evidence. Independent review and Joy’s acceptance remain open. A separate assignment is required for 5C.
+Branch `phase-5b-website` · tested implementation `7d224262be7d6c930e55e695e06839e31db7f1e4`. The review of [a5d2c39](05B-review.md) at handoff `291987d` withheld approval. Joy assigned the five corrections. See the [merge review](#merge-review) for the subsequent decision. A separate assignment is required for 5C.
 
 [Run the local preview](05B-review.md#try-the-local-preview) · [Acceptance](05-acceptance.md) · [Continuity](05-continuity.md) · [Browser regressions](../../web/tests/browser/corrections.spec.ts)
 
@@ -67,6 +67,18 @@ git archive 7d22426 | tar -x -C "$temp"
 | assets/index-D8JCQHIS.css | `620d48c8dd28a28349561450c7be882358875ea1ef61bbf3ea0a211e8f83073b` |
 | assets/index-ajgULro9.js | `1cd6d2e2e16370eeda6f0b51d9728dd3d0bd5338ed83fee12af38a43564e48cf` |
 | .vite/manifest.json (unserved) | `27fc6cfbc9b7e5f27ba15de7db8f460245f90979dba29f16da65a9ec0d23c4e7` |
+
+## Merge review
+
+On 31 December Joy requested review and authorized a PR and merge if the checks passed. The implementer reviewed [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9) against `9473003` and found no remaining blocker for local 5B. This review does not claim a second reviewer, functional acceptance of 5C or release approval.
+
+The rerun used `a063e49d8358da97938eaf7c09ab029ea13702e6`. Its executable files matched `7d22426`. The commands above used a fresh source archive and the existing locked dependencies from the offline build. No new install was needed. The full Conda suite passed 852 tests in 70.50 s. The strict guard reported zero open implementation criteria. Strict TypeScript, 30 unit tests, 26 Chrome journeys in 21.0 s and 54 overlapping repeats in 24.1 s passed. All build hashes matched.
+
+- B01–B06 cover the approved baseline, lock, isolated preview and publication contract. Reviewed the allowlist, conditional reads, byte checks, v1/v2 and P3 timestamp handling. Design, operator code and fixtures were unchanged.
+- B07–B12 cover replacement, cutoff labels, tab return, routing and discovery. The P1, P2 and P4 regressions passed across delayed reads, withdrawal, restoration and shrinking history.
+- B13–B17 cover detail, financials, milestones, listing results and unavailable forecasts. P5 retained fractional gains across all three displays. The Python publisher still owns the benchmark, calculation and summary.
+- B18–B19 cover the design and handoff. The layout test checked 42 viewport combinations and 20 automated accessibility scans. Thirteen captures matched the original gallery byte for byte. The 390 px Methodology capture differed by 18 pixels with no visible layout change.
+- B20 remains blocked until Joy assigns 5C. Preserve the limits below.
 
 ### Limits and handoff
 

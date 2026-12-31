@@ -1,10 +1,10 @@
 # Phase 5 · Continuity and execution prompts
 
-**31 December 2026 · Corrected local 5B candidate awaiting review.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. 5C requires separate assignment. This document grants no execution authority by itself.
+**31 December 2026 · Local 5B reviewed for merge.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. 5C requires separate assignment. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · Review the [corrected 5B candidate at 7d22426](05B-corrections-review.md). Verify the handoff with `git diff --exit-code 7d22426..HEAD -- web scripts tests src design`. Stop for Joy. B20 remains blocked pending separate 5C assignment.
+Current step · [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9) passed the [local merge review](05B-corrections-review.md#merge-review). B20 remains blocked pending separate 5C assignment. Once assigned, confirm the PR merge SHA and compare that tree with `git diff --exit-code a063e49..HEAD -- web scripts tests src design` before C0. Investigate any difference before relying on prior evidence.
 
 ## R0 · Review only
 
@@ -70,7 +70,8 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · P4 | From e79590e | Five browser checks passed across explicit Next, Previous, Back, Forward, filtered return and a disappearing issuer. Pager focus and scroll use the same navigation path as row links. |
 | 31 Dec · P5 | From 2f57cb9 | 30 unit cases and 3 focused browser journeys passed. The original price pair renders ₹98.004 − ₹98.00 = +₹0.004. Detail, Home and history share the formatting rule. |
 | 31 Dec · 5B corrections retest | From 7d22426 | [Retest and reproduction](05B-corrections-review.md) · 852 Python tests, 30 frontend unit tests, 26 Chrome journeys and 54 repeated checks passed. Strict 3B guard zero open. Byte-identical static build. |
-| C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
+| 31 Dec · 5B merge review | a063e49 | [Reviewed P1–P5 and B01–B19](05B-corrections-review.md#merge-review). All 852 Python, 30 unit, 26 browser and 54 repeated checks passed. Joy authorized PR and merge after review. |
+| C0–C5 | Blocked | [Verification guide](05C-verification.md). Await separate assignment. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 
