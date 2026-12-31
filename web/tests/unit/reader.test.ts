@@ -17,11 +17,9 @@ afterEach(()=>{vi.useRealTimers()})
 
 it.each(["10:00:00", "10:44:59.999999", "10:45:00", "16:59:59.999999", "17:00:00",
   "07:29:59.999999", "07:30:00"])("agrees with publication_io.inspect at %s IST", time => {
-  const morning = time.startsWith("07")
-  const at = (morning ? "2026-04-11T" : "2026-04-10T") + time + "+05:30"
-  // Exercise session boundaries on the next day using a published multi-day session.
-  const valid = at.replace("04-10", "04-11")
-  const {snapshot, inspector} = scenario("busy", valid)
+  const sameDay = time.startsWith("10:4")
+  const valid = (sameDay ? "2026-04-10T" : "2026-04-11T") + time + "+05:30"
+  const {snapshot, inspector} = scenario(sameDay ? "threshold" : "busy", valid)
   const t = instant(valid)
   expect(calendar(snapshot.doc, t).overdue).toBe(inspector.calendar_overdue)
   const fields = Object.fromEntries(snapshot.doc.issues.filter(i => session(i,t)==="active")

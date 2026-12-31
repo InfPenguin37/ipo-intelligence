@@ -8,6 +8,6 @@ export function scenario(name = "busy", at = reference) {
   const bytes = execFileSync("python", ["tests/scenarios.py", name, at], {
     env: {...process.env, PYTHONPATH:resolve("../src"), PYTHONDONTWRITEBYTECODE:"1"},
   })
-  const {doc, inspector} = JSON.parse(bytes.toString("utf8"))
-  return {snapshot:parse(doc, instant(at)), inspector}
+  const {raw, inspector} = JSON.parse(bytes.toString("utf8"))
+  return {snapshot:parse(JSON.parse(raw), instant(at)), inspector, bytes:Buffer.from(raw)}
 }

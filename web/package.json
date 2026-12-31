@@ -28,5 +28,8 @@
     "vitest": "4.1.12",
     "@playwright/test": "1.65.2",
     "@axe-core/playwright": "4.14.1"
+  },
+  "overrides": {
+    "playwright-core": "1.65.2"
   }
 }

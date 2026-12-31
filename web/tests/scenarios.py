@@ -139,6 +139,12 @@ def scenario(mode):
         doc["freshness"].update(calendar_attempt_result=mode, calendar_attempt_at=EARLY,
                                 calendar_full_at=FULL if mode == "failed" else FULL.replace("-10T", "-09T"))
     issues = sorted(busy(mode), key=lambda i: i["issue_id"])
+    if mode == "threshold":
+        doc.update(as_of=LATER, published_at=LATER, activated_at=LATER)
+    if mode == "summary":
+        issues = [i for i in issues if int(i["issue_id"].split(":")[1]) in (7, 16, 17, 20, 21, 22, 23)]
+    if mode == "rollback":
+        doc.update(activated_at=NOW, as_of="2026-04-10T10:54:00+05:30")
     if mode == "none":
         issues = []
     if mode == "empty":
@@ -153,4 +159,4 @@ def scenario(mode):
 if __name__ == "__main__":
     doc = scenario(sys.argv[1])
     at = cutoff(sys.argv[2] if len(sys.argv) > 2 else NOW)
-    sys.stdout.buffer.write(encode(dict(doc=doc, inspector=inspect(doc, at))))
+    sys.stdout.buffer.write(encode(dict(raw=encode(doc).decode(), inspector=inspect(doc, at))))
