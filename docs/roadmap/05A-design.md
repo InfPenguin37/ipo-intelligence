@@ -22,3 +22,27 @@ Read the [screen rules](05-website.md#3--information-architecture-and-screen-con
 | forecasts, accuracy | Separate unavailable sections | No values or estimates | Explanation and methodology only |
 
 Controls use local state. The preview launcher changes scenarios across screens. Brand, primary links, mobile menu and footer navigate. Global search opens matching issues. View all goes to the relevant list. Search, closing filter, size or inclusive listing date range, outcome, sort, previous, next and reset operate on the current list. Name goes to detail. Back restores row, position and filters. Changing issuer replaces the detail. Disclosures reveal evidence. Topic links and return navigation connect methodology. Recovery replaces a failed simulation with a usable fictional view. No apply, advice, login, private refresh, export, training or investment controls.
+
+## A1 · Layouts and journeys
+
+One light financial publication. A dark wordmark and original blue geometric mark anchor a quiet white masthead. A pale separate strip identifies the sample and its fixed time. Use weight, spacing and aligned numbers to guide scanning. Name-derived initials help track a row across views.
+
+```text
+Desktop · constrained page                  Phone · one column
+Preview · clock         scenario v          Preview + clock        scenario v
+Mark / name   destinations   search         Mark / name      search    menu
+Open mainboard IPOs (6)   View all          Open mainboard IPOs (6)
+Calendar check v                            Calendar check v      View all
+Name   Closes   Band   Size   Demand        Initials · Name             >
+1–2 closing today              time         Closes     Band       Demand
+3–5 by date                                 2–5 · same labels and clocks
+Next openings    | Recent results           Next openings
+3 dated rows     | 3 signed rows            Recent results
+Methodology · scope                         Methodology · scope
+```
+
+- Home → first closing offer → overall, terms and reported demand → financials and milestone evidence → forecast availability → Back. Phone stacks the timeline and dates above the tables. In a wide detail, use adjacent terms and demand sections where space permits.
+- Home → Open IPOs → search and sort → select a row → Back to its position. Use the same controls above a labelled list on phones. Search in the masthead to switch issuers without carrying over facts.
+- No open issues → next opening → Upcoming → announced dates before exceptions. No future dates means an explicit absence. A renamed issuer retains its link.
+- Home → Listing results → global population → history controls → pending reason or calculation → benchmark explanation → return. Use compact grouped rows on phones and numerical columns on desktop. Keep accuracy separate below history.
+- From any destination the review launcher can change conditions. Failed navigation clears the previous issuer. Retry on a valid fictional day or use Home. The phone menu collapses after selection and returns focus on Escape.
