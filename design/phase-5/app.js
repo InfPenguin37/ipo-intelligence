@@ -151,6 +151,7 @@ function strip(title,page,symbol,content) {
   return `<section class="panel"><div class="cap spread"><h2>${icon(symbol)}${title}</h2>${action(page,'View all')}</div>${content}</section>`;
 }
 function openingRows() {
+  if(isLate()) return '<p class="line">The next opening cannot be confirmed from this old calendar. Check the dated list for previously announced offers.</p>';
   const rows=data.upcoming.filter(x=>x.start>data.today).slice(0,3);
   return rows.map(x=>`<div class="line spread clickable">${company(x)}<b>${date(x.start)}</b></div>`).join('')||
     '<p class="line">No future openings announced in this calendar.</p>';
@@ -471,6 +472,24 @@ function unavailable(title,copy) {
   return `<section class="panel empty"><h1>${title}</h1><p>${copy}</p>${action('home','Go to Home')}</section>`;
 }
 function display(page) {
-  return page();
+  const mode=data.mode;
+  const failure=['invalid','offline','loading'].includes(mode);
+  $('#search').disabled=failure;
+  if(failure && route!=='method') {
+    const [title,copy]={
+      offline:['Calendar unavailable','You are offline. No dated publication is available to confirm this list.'],
+      invalid:['Publication unavailable','This file could not be read. No offers or results can be confirmed.'],
+      loading:['Loading preview…','Waiting for the fictional publication. You can leave this example at any time.']
+    }[mode];
+    if(mode==='loading') loadTimer=setTimeout(()=>changeScenario('offline'),3000);
+    return `<section class="panel empty"><h1>${title}</h1><p>${copy}</p>
+      <button class="control" data-scenario="busy">Restore busy day</button></section>`;
+  }
+  const note={
+    stale:'Stale information · This publication is dated '+when(day,data.asOf)+'. The daily calendar is overdue. Status, demand and opening dates may have changed.',
+    partial:'Partial calendar · Some offers may be missing. The last complete check was '+when(data.complete,'07:05')+'. The calendar is overdue.',
+    failed:'Calendar update failed at '+when(day,data.attempt)+'. Showing the complete calendar checked at 07:05 IST earlier the same day.'
+  }[mode];
+  return (note?'<div role="status" class="notice">'+note+'</div>':'')+page();
 }
 render();

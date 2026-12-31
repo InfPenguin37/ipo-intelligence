@@ -28,7 +28,7 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | A09 | Correct benchmark, pending, flat, signed and undefined states. S08–S10 | IN PROGRESS | [Local screens](../../design/phase-5/app.js) · A6 walkthrough pending |
 | A10 | Combined Listing results including history filters and separate overall totals. S15 | IN PROGRESS | [Local screens](../../design/phase-5/app.js) · A6 walkthrough pending |
 | A11 | Reserved unavailable forecast and accuracy areas plus methodology. S19 | IN PROGRESS | [Local screens](../../design/phase-5/app.js) · A6 walkthrough pending |
-| A12 | Empty, stale, invalid, offline and recovery interactions with real navigation paths | PENDING | — |
+| A12 | Empty, stale, invalid, offline and recovery interactions with real navigation paths | IN PROGRESS | State views complete, awaiting recovery walkthrough. |
 | A13 | Seven walkthroughs with observed revisions, checks and usability limitations | PENDING | — |
 | A14 | Desktop and phone galleries, 320 px and tablet evidence, keyboard and zoom | PENDING | — |
 | A15 | Reproducible prototype SHA, preview command, review packet and regression checks | PENDING | — |
