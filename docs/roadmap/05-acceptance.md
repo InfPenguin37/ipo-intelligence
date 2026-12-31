@@ -1,6 +1,6 @@
 # Phase 5 · Acceptance register
 
-**31 December 2026.** Joy accepted local Phase 4 following the corrective retest. R04 requires a separate assignment. No Phase 5 implementation criteria or design approvals are granted. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
+**31 December 2026.** Joy accepted local Phase 4 following the corrective retest and [approved the prototype](05A-review.md#design-decision) at `8a63979`. The mark can change later. Next is 5B tooling and baseline review. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
 
 Each row has one primary proof. Add a link to the command, screenshot, decision or review entry and identify the tested SHA, scenario and observed result. Record failures before fixes. Use PENDING, IN PROGRESS, BLOCKED, PASS or FAIL. Only the owner may mark a decision ACCEPTED or DEFERRED. A partial result stays open. A passing suite cannot substitute for visual, assistive technology or approval evidence. Preserve prior findings when a row is reopened.
 
@@ -11,35 +11,35 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | R01 | Further review of merged Phase 4 including 62 rows, P44–P51 and website dependencies | PASS | Review performed at 9e1f735. [P52–P56](04-postmerge.md) require changes under R02 |
 | R02 | Blocking findings resolved and independently retested or explicitly dispositioned | PASS | [Owner disposition of P52–P58](04-followup-review.md#local-acceptance) after the implementer retested `46eaca0`. No separate reviewer sign-off. |
 | R03 | Joy accepts local Phase 4 with residual external boundaries recorded | ACCEPTED | 31 December 2026 · Joy accepted the local rehearsal with [X01–X07](04-acceptance.md#external-decisions) pending. |
-| R04 | Joy specifically assigns local 5A | PENDING | Await an explicit prototype assignment. Verify the accepted base before A0. |
+| R04 | Joy specifically assigns local 5A | ACCEPTED | 31 December 2026 · Joy confirmed local 5A and Astra coding separately after PR #7. Verified `56a50a1` contains `46eaca0` and matches `fc3dd01`. |
 
 ## 5A · Prototype
 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
-| A01 | A0 branch, approved base, isolated baseline, no real data or packages | PENDING | — |
-| A02 | Field, source, timing, unit, availability and action inventory | PENDING | — |
-| A03 | Annotated desktop and phone flows with a single visual direction | PENDING | — |
-| A04 | Visual tokens, visible focus, measured contrast, components and long-name example | PENDING | — |
-| A05 | Separate local prototype and dated fictional scenarios, no production or external dependencies | PENDING | — |
-| A06 | Home prioritizes closing-today and open issues. One action to detail. S01–S03 | PENDING | — |
-| A07 | Sortable Open and chronological Upcoming with exceptions, duplicate names and reset. S11–S12 | PENDING | — |
-| A08 | Detail shows freshness, demand, retained milestones and dated financial scope. S04–S07 | PENDING | — |
-| A09 | Correct benchmark, pending, flat, signed and undefined states. S08–S10 | PENDING | — |
-| A10 | Combined Listing results including history filters and separate overall totals. S15 | PENDING | — |
-| A11 | Reserved unavailable forecast and accuracy areas plus methodology. S19 | PENDING | — |
-| A12 | Empty, stale, invalid, offline and recovery interactions with real navigation paths | PENDING | — |
-| A13 | Seven walkthroughs with observed revisions, checks and usability limitations | PENDING | — |
-| A14 | Desktop and phone galleries, 320 px and tablet evidence, keyboard and zoom | PENDING | — |
-| A15 | Reproducible prototype SHA, preview command, review packet and regression checks | PENDING | — |
-| A16 | Joy approves specified design revision, identity, hierarchy, navigation, mobile and unavailable sections | BLOCKED | A01–A15 |
+| A01 | A0 branch, approved base, isolated baseline, no real data or packages | PASS | [Baseline and branch](05A-design.md#a0--inventory-before-styling) · 56a50a1, 848 passed |
+| A02 | Field, source, timing, unit, availability and action inventory | PASS | [Field and action inventory](05A-design.md#a0--inventory-before-styling) |
+| A03 | Annotated desktop and phone flows with a single visual direction | PASS | [Desktop, phone and return paths](05A-design.md#a1--layouts-and-journeys) |
+| A04 | Visual tokens, visible focus, measured contrast, components and long-name example | PASS | [Tokens and components](../../design/phase-5/sheet.html), [focus and contrast checks](../../design/checks/phase5.mjs) and [long name](05A-evidence/long-detail-320x740.png) |
+| A05 | Separate local prototype and dated fictional scenarios, no production or external dependencies | PASS | [18 isolated states](../../design/phase-5/examples.js) · headless browser requests confined to 127.0.0.1, no production imports |
+| A06 | Home prioritizes closing-today and open issues. One action to detail. S01–S03 | PASS | [S01–03 · Home, closing priority and empty view](05A-design.md#a6--developer-walkthrough) |
+| A07 | Sortable Open and chronological Upcoming with exceptions, duplicate names and reset. S11–S12 | PASS | [S11–12 · Sort, exceptions, rename and reset](05A-design.md#a6--developer-walkthrough) |
+| A08 | Detail shows freshness, demand, retained milestones and dated financial scope. S04–S07 | PASS | [S04–07 · Aakar, Aruna and Pavan receipts](05A-design.md#a6--developer-walkthrough) |
+| A09 | Correct benchmark, pending, flat, signed and undefined states. S08–S10 | PASS | [S08–10 · Pavan, Tara, Maya and Aerova](05A-design.md#a6--developer-walkthrough) |
+| A10 | Combined Listing results including history filters and separate overall totals. S15 | PASS | [S15 · 24 verified, six pending, inclusive range](05A-design.md#a6--developer-walkthrough) |
+| A11 | Reserved unavailable forecast and accuracy areas plus methodology. S19 | PASS | [S19 · Visible unavailable sections and formula](05A-design.md#a6--developer-walkthrough) |
+| A12 | Empty, stale, invalid, offline and recovery interactions with real navigation paths | PASS | [S03, S16–17 · Clear, fail and recover](05A-design.md#a6--developer-walkthrough) |
+| A13 | Seven walkthroughs with observed revisions, checks and usability limitations | PASS | [Seven developer journeys passed after corrections](05A-design.md#a6--developer-walkthrough) |
+| A14 | Desktop and phone galleries, 320 px and tablet evidence, keyboard and zoom | PASS | [30 screenshots](05A-evidence/README.md) · 110 viewport checks, keyboard focus and 200% root text. [Driver](../../design/checks/phase5.mjs) |
+| A15 | Reproducible prototype SHA, preview command, review packet and regression checks | PASS | [Review packet, exact SHA and commands](05A-review.md) · 8a63979, Chrome walkthrough and 848 Conda tests passed. |
+| A16 | Joy approves specified design revision, identity, hierarchy, navigation, mobile and unavailable sections | ACCEPTED | 31 December 2026 · [Joy approved 8a63979](05A-review.md#design-decision). The symbol beside the name can be revisited later. |
 
 ## 5B · Functional preview
 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
-| B01 | Explicit 5B assignment, approved design and baseline ancestry | BLOCKED | A16 |
-| B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | BLOCKED | B01 and tooling proposal |
+| B01 | Explicit 5B assignment, approved design and baseline ancestry | IN PROGRESS | Verified `56a50a1` and `8a63979` are ancestors of `bc28ef0`. No design or screenshot changes. Confirm implementation scope before coding. |
+| B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | PENDING | [Proposal for Joy](05B-tooling.md). No installation approved. |
 | B03 | Standalone React and strict TypeScript project, locked dependencies, clean static build | PENDING | — |
 | B04 | Allowlisted loopback server with no private paths, writes, upstream calls or directory listing | PENDING | — |
 | B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PENDING | — |

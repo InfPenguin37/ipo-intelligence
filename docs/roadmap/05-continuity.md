@@ -1,8 +1,10 @@
 # Phase 5 · Continuity and execution prompts
 
-**31 December 2026 · R0 complete. Await R04.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) after a fresh implementer retest. Verify the corrective merge and wait for a separate 5A assignment. Design approval, package approval, 5B and 5C remain pending. This document grants no execution authority by itself.
+**31 December 2026 · Local prototype approved.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Package approval, functional development and 5C remain pending. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
+
+Current step · [5B B0](05B-website.md). Check Joy's implementation instructions and [tooling decision](05B-tooling.md) separately. Use the approved handoff branch including A16. No installs, external operations or ML authorized by this record.
 
 ## R0 · Review only
 
@@ -40,14 +42,27 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | Step | Revision / state | Evidence and exact next action |
 | --- | --- | --- |
 | Planning | 1cf5f2a | Phase 5 documents only. This branch predates the corrective pass. |
-| R0 | Locally accepted 31 December 2026 | [H33–H39](04-postmerge-review.md) tested at c5e703e. [H40–H44](04-followup-review.md#local-acceptance) tested at 1d1b9c9 and retested at 46eaca0. Joy accepted the local result. R04 pending. |
-| A0–A8 | Blocked | [Prototype guide](05A-prototype.md). Keep 5B blocked until Joy approves the exact design. |
-| B0–B6 | Blocked | [Website guide](05B-website.md). Dependencies require separate approval. |
+| R0 | Locally accepted 31 December 2026 | [H33–H39](04-postmerge-review.md) tested at c5e703e. [H40–H44](04-followup-review.md#local-acceptance) tested at 1d1b9c9 and retested at 46eaca0. Joy accepted the local result. R04 subsequently assigned. |
+| R04 | Assigned 31 Dec 2026 | Fresh branch `phase-5a-prototype` from `56a50a1`. Only [A0–A8](05A-prototype.md). Stop for design review. |
+| A0 · 31 Dec 2026 | From 56a50a1 | Verified base, full pytest 848 passed, strict guard passed. [Inventory](05A-design.md). A01–02. Next annotate layouts. |
+| A1 · 31 Dec 2026 | From 643fa38 | [Annotated layouts and paths](05A-design.md#a1--layouts-and-journeys) for A03. Next build tokens and components. |
+| A2 · 31 Dec 2026 | From 4c3744f | [Component sheet](../../design/phase-5/sheet.html) and local CSS. A04 awaits measured visual checks. Next create shared examples. |
+| A3 · 31 Dec 2026 | From 9d6f2b5 | Shared [examples](../../design/phase-5/examples.js), 18 scenario states with stable IDs. Node syntax and uniqueness checks passed. A05 awaits network evidence. Next build screens. |
+| A4 · 31 Dec 2026 | From bf83f83 | Home, Open, Upcoming, detail, results and methodology routes assembled. node --check design/phase-5/app.js passed. A06–11 await interaction checks. |
+| A5 · 31 Dec 2026 | From dafcc29 | Added partial, overdue, calendar failure, unavailable, invalid and bounded loading states. Confirmed JavaScript syntax. A12 awaits browser exercises. |
+| A6 · 31 Dec 2026 | From e68e1ea | Chrome developer walkthrough starting at e68e1ea. Fixed menu glyph, cell widths and scenario transition. node design/checks/phase5.mjs passed all seven. A06–13. Next capture and check layouts. |
+| A7 · 31 Dec 2026 | From 25a87de | Fixed narrow result cells, enlarged navigation, stale wording and pending return. Seven walkthroughs, 110 layout checks and 30 screenshots passed. [Evidence](05A-evidence/README.md) · A04, A05, A14. Next run C0 guard and prepare review. |
+| A8 · 31 Dec 2026 | From 8a63979 | [Review and reproduction](05A-review.md) for 8a63979. C0 passed 217 CLI and tracking, 236 Phase 4, full 848, strict guard zero open. A15 complete. Wait for A16 before any further work. |
+| A16 · 31 Dec 2026 | Accepted · 8a63979 | Joy approved the phone and desktop design. Symbol reconsideration deferred. Verified `git diff --exit-code 8a63979..bc28ef0 -- design docs/roadmap/05A-evidence`. |
+| B0 · 31 Dec 2026 | Preparation from bc28ef0 | [Version and permissions proposal](05B-tooling.md). Node 24.24.0 present. npm, tsc and Vite absent from PATH. No installation. Next check B01 and B02 before starting B1. |
+| B1–B6 | Blocked | [Website guide](05B-website.md). Keep the existing 5A assets and gallery unchanged. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 
 ## Prompt for Sol · 5A only after R0, acceptance and assignment
+
+Historical prompt for the completed prototype. Do not restart 5A from this instruction.
 
 > Implement only Phase 5A from docs/roadmap/05A-prototype.md, A0 through A8. Read the master roadmap, 05-continuity, 05-website, 05-acceptance, final owner decisions, ML deferral and Phase 4 contract first. Verify the further Phase 4 review, Joy's local acceptance and this 5A assignment before coding. Start from the verified corrective merge using the branch procedure above. Preserve earlier history.
 >

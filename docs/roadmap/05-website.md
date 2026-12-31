@@ -1,6 +1,6 @@
 # Phase 5 · IPO Intelligence website
 
-**Planning only · 31 December 2026.** After [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6), Joy accepted the [local corrections](04-followup-review.md#local-acceptance). A separate [R04 assignment](05-acceptance.md#entry-decisions) is required for 5A. Package installation, public preview and deployment remain unapproved.
+**[Prototype approved at 8a63979](05A-review.md#design-decision) · 31 December 2026.** After [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6), Joy accepted the [local corrections](04-followup-review.md#local-acceptance) merged through PR #7. The [5B tooling decision](05B-tooling.md) is pending. Package installation, public preview and deployment remain unapproved.
 
 ## 1 · Execution order
 
@@ -22,12 +22,13 @@ The eventual site is a public, anonymous, read-only guide to Indian mainboard IP
 | Open offers first | Home leads with closing-today and other open issues, then next announced openings and recent verified gains. |
 | Clean financial publication | Light surfaces, editorial hierarchy, understated blue, compact comparison rows and clearly signed gain/loss colours. |
 | One polished prototype | Provide a clickable desktop and phone experience with realistic fictional and failure states. Stop for review before the real build. |
+| Approved design, provisional mark | Preserve the IPO Intelligence name and approved layout. Keep the adjacent symbol replaceable without changing the wordmark, navigation or accessible name. Revisit it later. |
 | Sortable comparison lists | Compare across rows. No selection tray, saved comparison or standalone comparison screen. |
 | Current evidence plus searchable history | Past listings means different IPOs with their current public outcome. Keep superseded versions, alternative prices and correction logs private. |
 | One Listing results destination | Combine history, search, sorting, inclusive date and outcome filters, an overall summary and a separate forecast accuracy section. |
 | Visible withheld sections | Every issue detail reserves a forecast area. Results reserves an accuracy area. All numbers in these areas remain withheld. |
 | Static React and TypeScript site | Compile static assets independently of the data. Keep Streamlit private and usable. Explicitly approve tools before installing. |
-| Phase 4 merged, further review required | Local acceptance remains open. No 5A work until the review and owner decision. |
+| Phase 4 merged, further review required | Joy accepted local Phase 4 after review and assigned 5A separately. |
 
 ### What stays private or parked
 

@@ -1,6 +1,6 @@
 # Phase 5B · Build the local React website
 
-**Blocked.** Require completed Phase 4 review and acceptance, explicit 5A design approval with its SHA, and a separate assignment covering 5B. An implementation assignment alone does not approve downloading tools or installing packages. Keep the [product contract and scenario catalogue](05-website.md), [verification matrix](05C-verification.md), [continuity](05-continuity.md) and [register](05-acceptance.md) together.
+**B0 preparation · 31 December 2026.** Joy accepted Phase 4 and [approved the 5A design at 8a63979](05A-review.md#design-decision). Preserve the IPO Intelligence wordmark and keep the adjacent mark replaceable. The [tooling proposal](05B-tooling.md) is awaiting a decision. Confirm implementation scope before coding. An implementation assignment alone does not approve downloading tools or installing packages. Keep the [product contract and scenario catalogue](05-website.md), [verification matrix](05C-verification.md), [continuity](05-continuity.md) and [register](05-acceptance.md) together.
 
 ## B0 · Freeze the baseline and request the tooling decision
 
