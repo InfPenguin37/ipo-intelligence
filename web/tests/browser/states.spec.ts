@@ -13,8 +13,12 @@ test("C3 narrow and wide state gallery",async({site,page},info)=>{
   await page.route(site.url+"current.json",async r=>{await hold.promise;await r.continue()},{times:1})
   await page.goto(site.url)
   await expect(main).toContainText("Loading publication")
+  const start=await page.locator(".mast").boundingBox()
+  const footer=await page.locator("footer").boundingBox()
   try{ await capture("loading") }finally{ hold.resolve() }
   await expect(main).toContainText("Open mainboard")
+  expect(footer!.y).toBeGreaterThanOrEqual(844)
+  expect(await page.locator(".mast").boundingBox()).toEqual(start)
   for(const [mode,path,term,width] of [
     ["empty","","No open IPOs",390],["long","ipo/fictional%3A1","Fictionalxxx",320],
     ["large","open","₹12,34,567.89 crore",1440],["busy","ipo/fictional%3A21","−₹6.00",390],

@@ -1,5 +1,6 @@
 """Exercise raw HTTP without requiring a listening socket or a Node install."""
 from io import BytesIO
+import gzip
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,8 +31,9 @@ def site(tmp_path):
     return dist, doc
 
 
-def request(handler, target="/current.json", method="GET", tag="", host="127.0.0.1:8000"):
-    data = f"{method} {target} HTTP/1.1\r\nHost: {host}\r\nIf-None-Match: {tag}\r\n\r\n"
+def request(handler, target="/current.json", method="GET", tag="", host="127.0.0.1:8000", accept=""):
+    data = (f"{method} {target} HTTP/1.1\r\nHost: {host}\r\nIf-None-Match: {tag}\r\n"
+            f"Accept-Encoding: {accept}\r\n\r\n")
     output = BytesIO()
     socket = SimpleNamespace(makefile=lambda *args: BytesIO(data.encode()), sendall=output.write)
     handler(socket, ("127.0.0.1", 1234), SimpleNamespace(server_port=8000))
@@ -40,6 +42,24 @@ def request(handler, target="/current.json", method="GET", tag="", host="127.0.0
     assert b"no-store" in headers and b"frame-ancestors 'none'" in headers
     assert b"Access-Control-Allow-Origin" not in headers
     return int(headers.split()[1]), headers, body
+
+
+def test_static_compression_keeps_document_identity_and_head_parity(site):
+    dist, doc = site
+    path = "/assets/index-12345678.js"
+    raw = b"application" * 3000
+    (dist / path[1:]).write_bytes(raw)
+    handler = preview(*site)
+    for accept in ("gzip, deflate, br", "GZip;q=1.0"):
+        _, headers, data = request(handler, path, accept=accept)
+        assert b"Content-Encoding: gzip" in headers and b"Vary: Accept-Encoding" in headers
+        assert len(data) < len(raw) and gzip.decompress(data) == raw
+        assert request(handler, path, "HEAD", accept=accept) == (200, headers, b"")
+        _, headers, data = request(handler, accept=accept)
+        assert b"Content-Encoding" not in headers and data == doc.read_bytes()
+    for accept in ("", "br", "gzip;q=0, *", "gzip;q=0.000", "gzip;q=no"):
+        _, headers, data = request(handler, path, accept=accept)
+        assert b"Content-Encoding" not in headers and data == raw
 
 
 def test_allowlist(site):

@@ -72,7 +72,7 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | C07 | Accessibility scan and manual contrast, focus, keyboard and reduced motion checks | IN PROGRESS | Before fixes, input borders 1.75:1 and unchanged sort announcements. [Retest](05C-review.md#c3--browser-and-accessibility) passed keyboard automation, contrast, focus and reduced motion. Human walkthrough pending. |
 | C08 | Real screen-reader journey with observed announcements and corrections | PENDING | VoiceOver requires a real listening session. |
 | C09 | Controlled network inspection, privacy sentinel, error handling and no reader-triggered business activity | IN PROGRESS | J11 and J12 passed disclosure checks. Reader load isolation next. |
-| C10 | Performance sample sizes, lab results, transfer budgets and explicit field-data limitations | PENDING | — |
+| C10 | Performance sample sizes, lab results, transfer budgets and explicit field-data limitations | FAIL | Initial mobile pilot reached 0.202 CLS and 3284 ms Results LCP. |
 | C11 | 10/25/25/50-client runs with observed request counts and ₹0 assumptions revisited | PENDING | — |
 | C12 | Static rollback or first-release fallback exercised without data or permission rollback | PENDING | — |
 | C13 | Full isolated Conda suite, Phase 4 and private UI regressions, strict 3B guard, build and diff checks | IN PROGRESS | Baseline dbf1be7 passed all suites. |
