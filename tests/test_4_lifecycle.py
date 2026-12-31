@@ -5,6 +5,7 @@ import sqlite3
 import pytest
 
 from ipo_intel import config
+from ipo_intel.hosting_demo import initialize
 from ipo_intel.hosting_files import create_root
 from ipo_intel.hosting_recovery import backup, restore
 from ipo_intel.publication import load
@@ -36,13 +37,17 @@ def fixture_policy(db):
     return dict(kind="synthetic", issues=KEYS, sources=sources)
 
 
-def staged(source, root):
-    with closing(sqlite3.connect(source)) as original, closing(sqlite3.connect(root / "operational/ipo.db")) as dest:
-        original.backup(dest)
+def managed_lifecycle(monkeypatch, root):
+    # Run the mocked collector against the bound test store from discovery.
+    # Replacing the live SQLite file between stages would break its identity.
+    monkeypatch.setattr(config, "DB_PATH", root / "operational/ipo.db")
+    initialize(config.DB_PATH)
+    return root
 
 
-def test_april_cli_lifecycle_publishes_and_restores(rehearsal, tmp_path, capsys):
-    root = create_root(tmp_path / "publication-test")
+def test_april_cli_lifecycle_publishes_and_restores(rehearsal, tmp_path, capsys, monkeypatch):
+    root = managed_lifecycle(monkeypatch, create_root(tmp_path / "publication-test"))
+    rehearsal[1].mkdir(exist_ok=True)  # Separate Phase 3D restore exercise.
     seen = {}
     policy = None
     import ipo_intel.publication as contract
@@ -53,7 +58,6 @@ def test_april_cli_lifecycle_publishes_and_restores(rehearsal, tmp_path, capsys)
         nonlocal policy
         calls = rehearsal[2]
         count = len(calls)
-        staged(config.DB_PATH, root)
         with closing(sqlite3.connect(root / "operational/ipo.db")) as db:
             rules = fixture_policy(db)
             for source, rule in rules["sources"].items():
@@ -101,9 +105,8 @@ def test_april_cli_lifecycle_publishes_and_restores(rehearsal, tmp_path, capsys)
 def test_partial_calendar_and_detail_failure_publishes_unchanged_membership(rehearsal, tmp_path, monkeypatch, timeout):
     from test_3d_lifecycle import at
 
+    root = managed_lifecycle(monkeypatch, create_root(tmp_path / "partial-pub"))
     run_partial_calendar(rehearsal, monkeypatch, timeout=timeout)
-    root = create_root(tmp_path / "partial-pub")
-    staged(config.DB_PATH, root)
     with closing(sqlite3.connect(root / "operational/ipo.db")) as db:
         rules = fixture_policy(db)
     publish(root, at(8, 10), at(8, 10), rules)

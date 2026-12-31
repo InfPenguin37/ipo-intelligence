@@ -1,8 +1,8 @@
 # IPO Intelligence roadmap
 
-**H26–H32 implemented locally.** Review [the closure evidence](04-closure-review.md) at bed39b1 against P44–P51 and the [acceptance register](04-acceptance.md). Independent review and owner acceptance remain pending. No external operation, ML, Phase 3D.2 or Phase 5.
+**Current order · 31 December 2026.** Joy accepted local Phase 4 after the [P52–P58 corrective retest](04-followup-review.md#local-acceptance) and authorized the corrective PR and merge. **5A awaits a separate assignment.** Start from the verified corrective merge once assigned. The [Phase 5 plan](05-website.md) is documentation only. Real collection, external operations and launch remain separately gated.
 
-**Joy accepted [3D.1 offline rehearsal](03D-review.md), merged at `98d5675`. Phase 4 corrections await independent review.** [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. Use the [Sol handoff](03D-continuity.md) and [acceptance register](03D-acceptance.md). The 3B and 3C handoffs below are historical.
+Joy accepted [3D.1 offline rehearsal](03D-review.md), merged at `98d5675`. [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. The 3B, 3C and 3D.1 handoffs are historical. The real 3D.2 trial is pending.
 
 **Owner decision · 27 December 2026.** Separate the offline rehearsal from [3D.2 live validation](03D-live.md). After independent review and Joy’s acceptance of 3D.1, local Phase 4 and then local Phase 5 may advance with their own approvals while 3D.2 is pending. Real lifecycle evidence remains mandatory for public launch. Live access, unattended operation, external hosting and publication each require separate authority.
 
@@ -33,9 +33,11 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 | 3C review corrections · P20–P23 | Joy authorized Astra | Implementer reviewed before merge | Merged at `db5b5ca` | [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) · [568 tests](03C-acceptance.md#review-corrections-p20p23) |
 | [3D.1 · Offline lifecycle](03D-offline.md) | PR #4 merged and Joy assigns 3D.1 | Independent review, then Joy accepts offline work | Reviewed with corrections, merge authorized | [Register](03D-acceptance.md) · CLI, tests and runbook only, including shared correctness fixes |
 | [3D.2 · Real lifecycle](03D-live.md) | 3D.1 accepted and separate live authorization | Joy accepts one prospective mainboard cycle and recorded interventions | Pending | May run alongside approved local 4 and 5. Required before launch |
-| [4 · Local hosting design and rehearsal](04-hosting.md) | 3D.1 accepted and separate approval | Approve architecture, cost and local recovery | Review pending | [Review](04-closure-review.md) · [Acceptance](04-acceptance.md) · [Continuity](04-continuity.md) |
-| [5A · Local prototypes](05-website.md) | Local 4 accepted and separate approval | Approve mobile and desktop designs | TBD / — | Pending |
-| [5B–5C · Website](05-website.md) | 5A approved | Accept functional preview | TBD / — | Pending |
+| [4 · Local hosting design and rehearsal](04-hosting.md) | 3D.1 accepted and separate approval | Further review before local acceptance | Accepted locally 2026-12-31 | [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) · [Review evidence](04-closure-review.md) · [Register](04-acceptance.md) |
+| [R0 · Review merged Phase 4](05-continuity.md#r0--review-only) | PR #6 merged | Resolve review findings and record Joy's local acceptance | Completed 2026-12-31 | [Retest and owner disposition](04-followup-review.md#local-acceptance) · [Entry decisions](05-acceptance.md#entry-decisions) |
+| [5A · Clickable prototype](05A-prototype.md) | R0 complete, Phase 4 accepted and 5A separately assigned | Joy reviews the mobile and desktop design SHA | Blocked | [Screen contract](05-website.md) · [Register](05-acceptance.md) |
+| [5B · Static website](05B-website.md) | Design approved and functional assignment | Approve specific tooling before installation | Blocked | React and TypeScript local preview only |
+| [5C · Integrated verification](05C-verification.md) | 5B delivered and assignment covers 5C | Independent review and Joy's functional acceptance | Blocked | [Continuation](05-continuity.md) |
 | [6 · Release](06-release.md) | 5B–5C approved and separate readiness authorization | Research-only readiness, separate go/no-go and launch authorization | TBD / — | Block public launch until accepted 3D.2, target hosting and release evidence |
 | [7 · Extensions](07-extensions.md) | 6 reviewed | Approve a single experiment | Unscheduled | Parked |
 
@@ -43,7 +45,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 
 ## Prompt for the next agent
 
-> Read [3D continuity](03D-continuity.md) and the [review follow-up](03D-acceptance.md#review-follow-up-at-8244dc8). The original 3D.1 assignment is historical. Review [H26–H32](04-closure-review.md), the [H15–H25 evidence](04-corrections-review.md) and [continuity](04-continuity.md). Test P44–P51 and the earlier failure matrices independently. Live 3D.2 and local Phase 5 retain their separate gates.
+> Wait for [R04](05-acceptance.md#entry-decisions). Once Joy explicitly assigns 5A, verify the corrective merge includes `46eaca0` and the local acceptance record. Follow the [5A execution prompt](05-continuity.md#prompt-for-sol--5a-only-after-r0-acceptance-and-assignment) on a fresh branch. Stop for design review. No functional website, package installation, live data, external operation or ML.
 
 ## Keeping progress across sessions
 
@@ -88,10 +90,10 @@ python -m ipo_intel.cli evaluate-predictions
 
 Use these defaults to plan reversible work. Record any changes here and in the affected phase before execution.
 
-- Start with mainboard IPOs and a local research user. Public anonymous read access is a proposal for later review. Avoid accounts and personal investment recommendations by default.
+- Design for anonymous readers of Indian mainboard IPOs. Administration and personal research remain private. No accounts or investment recommendations. Public launch needs separate approval.
 - Evaluate final confirmed subscription first. Keep pre-open and both bid-day closes separate. Prioritize median percentage gain and an uncertainty interval. Probability and implied rupee prices need independent validation and clear assumptions.
 - Collect observations after 2B even when the historical audit succeeds. Preserve dated evidence. Experiment design, data cleaning and evaluation wait for the [joint restart](02-ml-deferred.md).
-- Keep Streamlit usable until a replacement earns approval. Select hosting and frontend technologies using measured requirements. No provider is preselected.
+- Keep Streamlit usable as a private research desk. Joy selected a static React and TypeScript website for 5B. See the [Phase 5 decisions](05-website.md#2--product-decisions). No package installation or hosted provider is approved.
 - A milestone can be reviewed with documented limitations. Record the owner's decision as accepted, revise, or deferred, with a date and any prerequisites for resuming.
 
 The [operating guide](../FORECAST_HISTORY.md), [ML evidence](../ML_TECHNIQUES.md), [experiment outline](../ML_PLAN.md) and [deployment notes](../DEPLOYMENT.md) describe the starting system. Resolve discrepancies against current code and test evidence.

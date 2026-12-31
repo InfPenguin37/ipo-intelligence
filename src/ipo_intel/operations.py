@@ -1182,11 +1182,16 @@ def _content_digest(values):
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 
-def record_detail_receipt(db, key, job, source, observed, ingested, values, *, metadata=None, event=None):
+def detail_digest(values, *, metadata=None, event=None):
     digest = _content_digest(values if metadata is None else {"statement": {**values, **metadata}})
     if event is not None:
         # Distinguish a new sourced revision from an exact retry of that event.
         digest = _content_digest({"event": event, "content": digest})
+    return digest
+
+
+def record_detail_receipt(db, key, job, source, observed, ingested, values, *, metadata=None, event=None):
+    digest = detail_digest(values, metadata=metadata, event=event)
     inserted = db.execute("""INSERT OR IGNORE INTO detail_receipts
         (issue_id,job,source,observed_at,ingested_at,fields,content_digest) VALUES (?,?,?,?,?,?,?)""",
         (key, job, source, stamp(observed), stamp(ingested), json.dumps(sorted(values)), digest))

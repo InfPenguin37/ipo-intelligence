@@ -88,7 +88,9 @@ def test_p32_k16_wrong_generation_handoff(fixture):
     (root / "operational").rename(root / "lost")
     with pytest.raises(PublicationError):
         restore(root, new, "candidate", recover_lost=True)
-    assert authority(root)["epoch"] == 1
+    with pytest.raises(PublicationError, match="missing_store"):
+        authority(root)
+    assert authority(root, allow_lost=True)["epoch"] == 1
 
 
 def test_p33_k15_timestamp_corruption(fixture):

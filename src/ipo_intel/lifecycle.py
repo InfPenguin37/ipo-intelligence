@@ -1,9 +1,10 @@
 """Read-only, single-offer view of retained operational evidence."""
 from datetime import timedelta
+from itertools import groupby
 
 from . import operations as ops
 from .calendar import IST, status
-from .checkpoints import available_times, bidding_sessions, decision_digest, instant
+from .checkpoints import available_times, bidding_sessions, decision_digest, instant, milestone_roles
 from .collection_evidence import records, schedule_at, selected_at
 from .feature_availability import CORE
 from .observation_jobs import (calendar_activity, checkpoint_reason, daily_source_quality,
@@ -26,11 +27,45 @@ def dated_fields(fields, unit):
             for key, row in fields.items()}
 
 
+def _confirmation_captures(db, rows):
+    """Give the fields of one documented receipt the same capture order."""
+    def identity(row):
+        return row["ingested_at"], {k: v for k, v in row.items()
+                                    if k not in {"feature", "value", "_capture", "ingested_at"}}
+
+    # accept_confirmation writes consecutive evidence rows and one receipt.
+    # Clocks and revision alone can tie across separate partial imports. Match
+    # the persisted receipt, without adding history or changing older rows.
+    for (known, record), group in groupby(rows, key=identity):
+        fields = list(group)
+        if len(fields) < 2:
+            continue
+        receipts = {r[0] for r in db.execute("""SELECT content_digest FROM detail_receipts
+            WHERE issue_id=? AND job='subscriptions' AND observed_at=? AND ingested_at=? AND source=?""",
+            (record["issue_id"], record["observed_at"], known, record["source"]))}
+        start = 0
+        while start < len(fields):
+            values = {}
+            for end in range(start, min(len(fields), start + len(ops.SUB_COLS))):
+                row = fields[end]
+                if row["feature"] in values:
+                    break
+                values[row["feature"]] = row["value"]
+                if ops.detail_digest(values, event=("confirmation", record)) in receipts:
+                    for member in fields[start:end]:
+                        member["_capture"] = row["_capture"]
+                    start = end
+                    break
+            start += 1
+
+
 def milestone_rows(db, key, at, schedule, *, source_reference=source_label, capture=False):
     grouped = {}
     explicit = records(db, key, "subscription_milestone", at, capture=capture)
-    confirmations = (row for row in records(db, key, "observation", at, capture=capture) if
-                     row.get("basis") == "confirmed_subscription" and row.get("feature") in ops.SUB_COLS)
+    confirmations = [row for row in records(db, key, "observation", at, capture=capture) if
+                     row.get("basis") == "confirmed_subscription" and row.get("feature") in ops.SUB_COLS]
+    if capture:
+        _confirmation_captures(db, confirmations)
     sessions = bidding_sessions(schedule) if schedule else None
     for row in [*explicit, *confirmations]:
         if not available_times(row, at):
@@ -55,22 +90,9 @@ def milestone_rows(db, key, at, schedule, *, source_reference=source_label, capt
             entry["values"].update({field: row["values"][field] for field in ops.SUB_COLS if field in row["values"]})
         else:
             entry["values"][row["feature"]] = row["value"]
-    def applicable_roles(event, roles):
-        if not sessions:
-            return []
-        opening, closes = sessions
-        expected = set()
-        if event == opening:
-            expected.add("opening")
-        if event in closes:
-            expected.add("daily_close")
-        if event == closes[-1]:
-            expected.add("final")
-        return sorted(expected.intersection(roles))
-
     result = []
     for (event, *_), entry in sorted(grouped.items()):
-        applicable = applicable_roles(event, entry["roles"])
+        applicable = sorted(entry["roles"] & milestone_roles(event, *sessions)) if sessions else []
         result.append(dict(entry, roles=sorted(entry["roles"]), unit="multiple",
                            applicable=bool(applicable), applicable_roles=applicable))
     return result

@@ -1,0 +1,84 @@
+# Phase 5 · Acceptance register
+
+**31 December 2026.** Joy accepted local Phase 4 following the corrective retest. R04 requires a separate assignment. No Phase 5 implementation criteria or design approvals are granted. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
+
+Each row has one primary proof. Add a link to the command, screenshot, decision or review entry and identify the tested SHA, scenario and observed result. Record failures before fixes. Use PENDING, IN PROGRESS, BLOCKED, PASS or FAIL. Only the owner may mark a decision ACCEPTED or DEFERRED. A partial result stays open. A passing suite cannot substitute for visual, assistive technology or approval evidence. Preserve prior findings when a row is reopened.
+
+## Entry decisions
+
+| ID | Evidence required | State | Evidence |
+| --- | --- | --- | --- |
+| R01 | Further review of merged Phase 4 including 62 rows, P44–P51 and website dependencies | PASS | Review performed at 9e1f735. [P52–P56](04-postmerge.md) require changes under R02 |
+| R02 | Blocking findings resolved and independently retested or explicitly dispositioned | PASS | [Owner disposition of P52–P58](04-followup-review.md#local-acceptance) after the implementer retested `46eaca0`. No separate reviewer sign-off. |
+| R03 | Joy accepts local Phase 4 with residual external boundaries recorded | ACCEPTED | 31 December 2026 · Joy accepted the local rehearsal with [X01–X07](04-acceptance.md#external-decisions) pending. |
+| R04 | Joy specifically assigns local 5A | PENDING | Await an explicit prototype assignment. Verify the accepted base before A0. |
+
+## 5A · Prototype
+
+| ID | Evidence required | State | Evidence |
+| --- | --- | --- | --- |
+| A01 | A0 branch, approved base, isolated baseline, no real data or packages | PENDING | — |
+| A02 | Field, source, timing, unit, availability and action inventory | PENDING | — |
+| A03 | Annotated desktop and phone flows with a single visual direction | PENDING | — |
+| A04 | Visual tokens, visible focus, measured contrast, components and long-name example | PENDING | — |
+| A05 | Separate local prototype and dated fictional scenarios, no production or external dependencies | PENDING | — |
+| A06 | Home prioritizes closing-today and open issues. One action to detail. S01–S03 | PENDING | — |
+| A07 | Sortable Open and chronological Upcoming with exceptions, duplicate names and reset. S11–S12 | PENDING | — |
+| A08 | Detail shows freshness, demand, retained milestones and dated financial scope. S04–S07 | PENDING | — |
+| A09 | Correct benchmark, pending, flat, signed and undefined states. S08–S10 | PENDING | — |
+| A10 | Combined Listing results including history filters and separate overall totals. S15 | PENDING | — |
+| A11 | Reserved unavailable forecast and accuracy areas plus methodology. S19 | PENDING | — |
+| A12 | Empty, stale, invalid, offline and recovery interactions with real navigation paths | PENDING | — |
+| A13 | Seven walkthroughs with observed revisions, checks and usability limitations | PENDING | — |
+| A14 | Desktop and phone galleries, 320 px and tablet evidence, keyboard and zoom | PENDING | — |
+| A15 | Reproducible prototype SHA, preview command, review packet and regression checks | PENDING | — |
+| A16 | Joy approves specified design revision, identity, hierarchy, navigation, mobile and unavailable sections | BLOCKED | A01–A15 |
+
+## 5B · Functional preview
+
+| ID | Evidence required | State | Evidence |
+| --- | --- | --- | --- |
+| B01 | Explicit 5B assignment, approved design and baseline ancestry | BLOCKED | A16 |
+| B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | BLOCKED | B01 and tooling proposal |
+| B03 | Standalone React and strict TypeScript project, locked dependencies, clean static build | PENDING | — |
+| B04 | Allowlisted loopback server with no private paths, writes, upstream calls or directory listing | PENDING | — |
+| B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PENDING | — |
+| B06 | Reader-backed malformed input, ETag integrity, conditional responses and fail-closed errors. S16/S18 | PENDING | — |
+| B07 | One active document, request generation and memory-only recovery. J04–J08 | PENDING | — |
+| B08 | Calendar grace, session cutoff, carried fields and IST rollover parity. S13 | PENDING | — |
+| B09 | Six route families, stable IDs, direct links, refresh, Back and focus restoration. S11/S17 | PENDING | — |
+| B10 | URL filters, null-last numeric sort, range validation, tie order and pagination. J03 | PENDING | — |
+| B11 | Responsive open-first Home, next opening, recent results and missing-feed treatment | PENDING | — |
+| B12 | Open and Upcoming discovery respect visible membership, amendments and paused states | PENDING | — |
+| B13 | Detail clears prior issuer, preserves source/time and displays actual or pending result | PENDING | — |
+| B14 | Signed values, Indian formatting, category and financial scope parity. S04–S07 | PENDING | — |
+| B15 | Milestone grouping, gaps and no intraday archive. J10 | PENDING | — |
+| B16 | Searchable results reconcile verified and due counts, dates, denominator and unfiltered summary. S08–S10/S15 | PENDING | — |
+| B17 | Accessible methodology, forecast and accuracy areas without output or operator instructions | PENDING | — |
+| B18 | Approved prototype comparison, no demo controls in build and no unauthorized changes | PENDING | — |
+| B19 | Local commands verified, operator runbook, candidate SHA and continuation recorded | PENDING | — |
+| B20 | Assignment covers 5C or Joy separately assigns verification | BLOCKED | B01–B19 |
+
+## 5C · Integrated evidence
+
+| ID | Evidence required | State | Evidence |
+| --- | --- | --- | --- |
+| C01 | Reproducible package setup and two clean builds with reviewed manifests | PENDING | — |
+| C02 | Python inspector, CLI, validated bytes and rendered truth table match at fixed clocks | PENDING | — |
+| C03 | All S01–S20 and J01–J16 addressed individually with evidence, limitations recorded | PENDING | — |
+| C04 | Three repeated race, withdrawal, revalidation and rollback rounds | PENDING | — |
+| C05 | All required widths, mobile landscape, long data and 200% actual zoom | PENDING | — |
+| C06 | Matched design review, Chrome and Safari results with emulation labels | PENDING | — |
+| C07 | Accessibility scan and manual contrast, focus, keyboard and reduced motion checks | PENDING | — |
+| C08 | Real screen-reader journey with observed announcements and corrections | PENDING | — |
+| C09 | Controlled network inspection, privacy sentinel, error handling and no reader-triggered business activity | PENDING | — |
+| C10 | Performance sample sizes, lab results, transfer budgets and explicit field-data limitations | PENDING | — |
+| C11 | 10/25/25/50-client runs with observed request counts and ₹0 assumptions revisited | PENDING | — |
+| C12 | Static rollback or first-release fallback exercised without data or permission rollback | PENDING | — |
+| C13 | Full isolated Conda suite, Phase 4 and private UI regressions, strict 3B guard, build and diff checks | PENDING | — |
+| C14 | Review packet includes tested SHAs, exact commands, screenshots, blockers and next safe action | PENDING | — |
+| C15 | Independent review disposition and Joy's explicit decision on local functional preview | BLOCKED | C01–C14 |
+
+## Explicit exclusions
+
+Keep Phase 4 X01–X07 visible in the [prior register](04-acceptance.md#external-decisions). Real provider limits, field performance, off-host recovery, actual source rights, the accepted 3D.2 cycle and go-live are separate work. An unavailable field metric can be reported honestly with lab evidence. Missing required local checks remain pending. Phase 6 is a separate assignment, and forecast-specific metrics remain deferred even after Phase 5 acceptance.

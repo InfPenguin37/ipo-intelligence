@@ -14,7 +14,7 @@ from ipo_intel import operations as ops
 from ipo_intel.hosting_budget import PROFILES, QuotaJournal, evaluate, workload
 from ipo_intel.hosting_demo import CALENDAR, EXCHANGE, ISSUER, calendar_row, initialize, quota, rules, seed
 from ipo_intel.hosting_files import create_root, write_json
-from ipo_intel.hosting_recovery import authority, backup, db_evidence, restore, writer
+from ipo_intel.hosting_recovery import authority, backup, db_evidence, initial_store, restore, writer
 from ipo_intel.publication import PublicationError, cutoff, digest, encode, load, semantic, stamp, validate
 from ipo_intel.publication_io import inspect, publish, response, rollback
 from ipo_intel.publication_projection import build
@@ -385,7 +385,7 @@ def test_wal_backup_companion_restore_and_copy_only(fixture):
         assert restored["status"] == "restored"
         assert restore(root, generation, "restored")["status"] == "unchanged"
         copy_db = root / "restore/restored/ipo.db"
-        assert db_evidence(copy_db) == db_evidence(path)
+        assert db_evidence(copy_db) == db_evidence(path, sealed=True)
         assert (copy_db.parent / "ledger.csv").read_bytes() == companion.read_bytes()
         later = AT + timedelta(minutes=5)
         with closing(sqlite3.connect(copy_db)) as db:
@@ -448,8 +448,8 @@ def test_budget_and_backup_failure_isolate_business_commit(fixture):
 
 @pytest.mark.parametrize("sql", sorted((Path(__file__).parent / "fixtures/observation_schemas").glob("*.sql")),
                          ids=lambda p: p.stem)
-def test_historical_schema_restore(fixture, sql):
-    root, _ = fixture
+def test_historical_schema_restore(tmp_path, sql):
+    root = create_root(tmp_path / "historical")
     path = root / "operational/ipo.db"
     source = root / "private/legacy.db"
     with closing(sqlite3.connect(source)) as db, db:
@@ -459,13 +459,14 @@ def test_historical_schema_restore(fixture, sql):
         db.execute("INSERT INTO predictions(forecast_id,issue_id,origin,payload) VALUES (?,?,?,?)",
                    ("legacy-private", KEY, "legacy", "PRIVATE_RECORD"))
         db.commit()
-    before = db_evidence(source)
-    with closing(sqlite3.connect(source)) as orig, closing(sqlite3.connect(path)) as dest:
+    original = db_evidence(source)
+    with closing(sqlite3.connect(source)) as orig, initial_store(root) as dest:
         orig.backup(dest)
+    before = db_evidence(path, sealed=True)
     saved = backup(root, AT)
     restore(root, saved["generation"], "legacy")
     legacy = root / "restore/legacy/ipo.db"
-    assert db_evidence(legacy) == db_evidence(path) == before
+    assert db_evidence(legacy) == db_evidence(path, sealed=True) == before
     program = """import sys,json
 from pathlib import Path
 from ipo_intel.hosting_recovery import db_evidence
@@ -475,7 +476,14 @@ print(json.dumps(db_evidence(Path(sys.argv[1]))))
                            check=True, text=True, timeout=10)
     assert json.loads(child.stdout) == before
     assert build(legacy, AT, AT, rules([]))["issues"] == []
-    assert db_evidence(source) == db_evidence(legacy) == before
+    assert db_evidence(legacy) == before
+    # Compare every original schema object and row after excluding just
+    # the hosting-only table from a disposable inspection copy.
+    check = tmp_path / "business.db"
+    with closing(sqlite3.connect(legacy)) as restored, closing(sqlite3.connect(check)) as scratch:
+        restored.backup(scratch)
+        scratch.execute("DROP TABLE hosting_binding")
+    assert db_evidence(source) == db_evidence(check) == original
 
 
 def test_operator_cli(tmp_path):

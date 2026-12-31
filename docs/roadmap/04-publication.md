@@ -39,3 +39,16 @@ New builds use [fictional v2](../../tests/fixtures/hosting/publication-v2.json).
 Example sequence with fictional evidence at 10:00 and 10:05 IST. The final issue price stays ₹98 with its original time and carried flag when only the NSE opening changes from ₹120 to ₹121. The resulting gain changes from ₹22 to ₹23. A restricted latest supplier displaces its older permitted value. A zero final price leaves percentage unavailable.
 
 Use strict UTF-8, unique keys, finite numeric values and the declared shape. Validate before conditional responses. Older readers rejecting v2 must be upgraded before switching formats. A current file newer than a reporting cutoff is unavailable. The reader cannot reconstruct earlier intraday states. Publications over 1,048,576 compressed bytes trigger a partition recommendation in the local rehearsal.
+
+## R0 consistency checks
+
+Both versions retain their existing fields. Validate the entire document before GET, HEAD or an ETag response. An inconsistent document is unavailable, including when its semantic checksum is correct. Previously valid bytes in the reader cannot establish permission to serve an invalid replacement.
+
+- The latest attempt and its result must occur together. Complete coverage must have an attempt at or after that coverage. A latest complete result must match the coverage time. Distinct attempts may share a clock. A later partial response does not extend coverage.
+- A verified opening requires listed status. With no verified opening, use the snapshot's IST day for date-derived status. A published source status can explicitly suspend, postpone, withdraw or mark a listing. A v2 override needs a receipt. Visibility remains independent. Check pending explanations against the published listing date, exchange and available prices. Only the publisher can evaluate omitted permissions.
+- Session closes must be ordered on distinct IST days. An unknown session start stays unknown. A milestone must match a documented opening, session close or final close, in increasing event order. No field can have been published before the event it purports to describe. A withheld or absent financial value has no period, basis or unit.
+- For confirmed subscriptions, fields from one receipt share a capture order even when the database holds separate evidence rows. Match the receipt using the stored event and content digest. A tied observation clock or revision alone cannot establish shared membership. Preserve individual order where receipt evidence is absent. For a price-only correction, a retained explicit exchange keeps its own time and carried flag.
+
+## H43 benchmark requirement
+
+In both versions an exchange list containing NSE requires `listing_open_exchange` to be NSE, including when the opening is pending or the gain is withheld. A missing price does not make an explicitly supplied NSE venue unknown. The reader rejects missing and conflicting selections before serving data or responding to an ETag. A public list containing only BSE can represent confirmed BSE-only evidence or BSE alongside an unrecognized venue omitted from the public list. Retain the publisher's selection in that case. Do not infer a BSE benchmark from the array alone.

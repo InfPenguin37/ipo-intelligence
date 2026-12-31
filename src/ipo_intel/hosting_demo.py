@@ -11,7 +11,7 @@ import time
 
 from .hosting_budget import PROFILES, QuotaJournal, workload
 from .hosting_files import create_root, safe, write_json
-from .hosting_recovery import backup, restore, writer, verify, db_evidence
+from .hosting_recovery import backup, restore, writer, verify, db_evidence, initial_store
 from .publication import cutoff, digest, encode, load
 from .publication_io import inspect, publish, response
 from .publication_projection import build
@@ -36,7 +36,9 @@ def initialize(path):
     # Store(path) creates config default directories too. The compatible
     # initializer here is scoped to this explicit SQLite connection.
     store = Store.__new__(Store)
-    with closing(sqlite3.connect(path)) as db:
+    if path != safe(path.parent.parent, "operational", "ipo.db"):
+        raise ValueError("invalid_initial_store")
+    with initial_store(path.parent.parent) as db:
         store.con = db
         db.execute("PRAGMA journal_mode=WAL")
         store._initialize()
