@@ -1,6 +1,6 @@
 import type {ReactNode} from "react"
 import type {Issue} from "./publication"
-import {band, capital, crore, date, gain, missing, money, num, reason, restricted, signWord, tone} from "./format"
+import {band, capital, crore, date, gainPerShare, gainPercent, missing, money, num, reason, restricted, signWord, tone} from "./format"
 import {Icon} from "./icons"
 import {session} from "./freshness"
 import {Action, Back, categories, Coverage, Demand, keys, Stamp, status, useView, Withheld} from "./shared"
@@ -16,9 +16,9 @@ function Result({i}:{i:Issue}) {
   return <section className={"panel pad stack block "+(o.status==="verified"?"calculation":"")}>
     {o.status==="verified" ? <>
       <h2>{o.listing_open_exchange} opening result</h2>
-      <div className="formula">{money(o.listing_open_price)} − {money(o.final_issue_price)} = <strong className={tone(n)}>{gain(n)}</strong></div>
+      <div className="formula">{money(o.listing_open_price)} − {money(o.final_issue_price)} = <strong className={tone(n)}>{gainPerShare(o)}</strong></div>
       <p>{signWord(n)} per share · <b className={tone(o.listing_open_gain_pct)}>
-        {o.listing_open_gain_pct===null ? reason(o) : gain(o.listing_open_gain_pct,true)}</b></p>
+        {o.listing_open_gain_pct===null ? reason(o) : gainPercent(o.listing_open_gain_pct)}</b></p>
       <p className="sub">Opening price minus final issue price · Verified <Stamp at={o.verified_at}/></p>
     </> : <>
       <h2>Opening result</h2><p className="warn">{reason(o)}</p>

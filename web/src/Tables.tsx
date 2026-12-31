@@ -1,6 +1,6 @@
 import {type ReactNode} from "react"
 import type {Issue} from "./publication"
-import {band, crore, date, money, restricted, reason, signWord, tone, gain} from "./format"
+import {band, crore, date, money, restricted, reason, signWord, tone, gainPerShare, gainPercent} from "./format"
 import {group, select, type List} from "./navigation"
 import {Icon} from "./icons"
 import {Action, activate, categories, Closing, Demand, Heading, Issuer, keys, useView} from "./shared"
@@ -26,7 +26,7 @@ function Change({i,pct=false}:{i:Issue,pct?:boolean}) {
   const o = i.outcome
   if (o.status!=="verified") return pct ? "Unavailable" : <><b>Pending</b><small>{reason(o)}</small></>
   const n = pct ? o.listing_open_gain_pct : o.listing_open_gain_rupees
-  return <span className={tone(n)}><b>{gain(n,pct)}</b>
+  return <span className={tone(n)}><b>{pct ? gainPercent(n) : gainPerShare(o)}</b>
     {!pct && <small>{signWord(n)}</small>}{n===null && <small>Undefined at ₹0</small>}</span>
 }
 const demand:Column[] = keys.map(k=>({name:categories[k],style:"num demand",render:i=><Demand i={i} k={k}/>}))
@@ -71,7 +71,7 @@ export function Home() {
         {recent.map(i=><div key={i.issue_id} className="line spread clickable" onClick={activate}>
           <Issuer i={i}>{i.outcome.listing_open_exchange} · {date(i.listing_date)}</Issuer>
           <div className={"recent "+tone(i.outcome.listing_open_gain_rupees)}>
-            <b>{gain(i.outcome.listing_open_gain_pct,true)}</b><span>{signWord(i.outcome.listing_open_gain_rupees)} · {gain(i.outcome.listing_open_gain_rupees)} / share</span>
+            <b>{gainPercent(i.outcome.listing_open_gain_pct)}</b><span>{signWord(i.outcome.listing_open_gain_rupees)} · {gainPerShare(i.outcome)} / share</span>
           </div></div>)}
       </section>
     </div>

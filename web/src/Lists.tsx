@@ -1,5 +1,5 @@
 import {useEffect, useState} from "react"
-import {date, gain} from "./format"
+import {date, gainPercent} from "./format"
 import {defaultDir, defaultSort, groups, group, link, outcomes, paginate, route, select, sorts,
   type Route, type List} from "./navigation"
 import {Action, activate, Heading, Issuer, Stamp, status, useView, Withheld} from "./shared"
@@ -14,7 +14,7 @@ function Summary() {
     <h2>All published results</h2>
     <p className="sub">{s.start_date ? date(s.start_date)+" – "+date(s.end_date) : "No verified period"} · Cutoff <Stamp at={doc.as_of}/></p>
     <dl className="totals">{Object.entries({Verified:s.verified,"Due pending":s.pending,Positive:s.positive,
-      Negative:s.negative,Flat:s.flat,Mean:gain(s.mean_pct,true),Median:gain(s.median_pct,true)})
+      Negative:s.negative,Flat:s.flat,Mean:gainPercent(s.mean_pct),Median:gainPercent(s.median_pct)})
       .map(([label,n])=><div key={label}><dt>{label}</dt><dd>{n}</dd></div>)}</dl>
     <p className="sub">Mean and median use {s.percentage_count} defined percentages. Pending listings are due at the cutoff and have no verified result. Filters affect only the history below.</p>
     <Action href="#/methodology?topic=benchmark">How opening gains are measured</Action>

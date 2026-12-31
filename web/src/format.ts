@@ -18,8 +18,31 @@ export function num(n: number, unit="", digits=2, signed=false) {
     : v.toLocaleString("en-IN",{minimumFractionDigits:digits,maximumFractionDigits:2})
   return sign + (unit === "₹" ? "₹" + value : value + unit)
 }
-export const money = (n:number|null) => n === null ? missing : num(n,"₹")
-export const gain = (n:number|null, pct=false) => n === null ? "Unavailable" : num(n,pct?"%":"₹",2,true)
+// Use the precision of the two quotes to display the publisher's gain. The
+// difference can contain floating-point noise beyond the last quoted place.
+function quotePlaces(n:number) {
+  const [base="", exponent="0"] = Math.abs(n).toString().split("e")
+  return Math.max(2, (base.split(".")[1]?.length ?? 0) - Number(exponent))
+}
+
+function rupees(n:number, places:number, signed=false) {
+  const sign = n < 0 ? "−" : signed && n > 0 ? "+" : ""
+  const v = Math.abs(n)
+  // Beyond the portable Intl fraction limit, keep the nonzero value visible.
+  const text = places > 20 && quotePlaces(n) > 20 ? v.toString() : v.toLocaleString("en-IN", {
+    minimumFractionDigits:2, maximumFractionDigits:Math.min(20, places),
+  })
+  return sign + "₹" + text
+}
+
+export const money = (n:number|null) => n === null ? missing : rupees(n, quotePlaces(n))
+type Prices = Pick<Issue["outcome"], "listing_open_price" | "final_issue_price" | "listing_open_gain_rupees">
+export function gainPerShare(o:Prices) {
+  const {listing_open_price:open, final_issue_price:issue, listing_open_gain_rupees:amount} = o
+  if (amount === null || open === null || issue === null) return "Unavailable"
+  return rupees(amount, Math.max(quotePlaces(open), quotePlaces(issue)), true)
+}
+export const gainPercent = (n:number|null) => n === null ? "Unavailable" : num(n,"%",2,true)
 export const crore = (n:number|null) => n === null ? missing : num(n,"₹",Number.isInteger(n)?0:2) + " crore"
 export function band({price_band_low:low,price_band_high:high}:Issue) {
   if (low === null) return high === null ? missing : "Up to " + num(high,"₹",0)
