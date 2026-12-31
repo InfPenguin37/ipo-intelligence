@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Current order · 31 December 2026.** Joy accepted local Phase 4 after the [P52–P58 corrective retest](04-followup-review.md#local-acceptance). [PR #7](https://github.com/InfPenguin37/ipo-intelligence/pull/7) merged at `56a50a1`. **Joy approved [Phase 5A at 8a63979](05A-review.md#design-decision).** The symbol beside the name is provisional. PR #8 merged at `9473003`. The [5B merge review](05B-corrections-review.md#merge-review) found no remaining local blocker for [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9). 5C requires separate assignment. Real collection, external operations and launch remain separately gated.
+**Current order · 31 December 2026.** Joy accepted local Phase 4 after the [P52–P58 corrective retest](04-followup-review.md#local-acceptance). [PR #7](https://github.com/InfPenguin37/ipo-intelligence/pull/7) merged at `56a50a1`. **Joy approved [Phase 5A at 8a63979](05A-review.md#design-decision).** The symbol beside the name is provisional. PR #8 merged at `9473003`. The [5B merge review](05B-corrections-review.md#merge-review) found no remaining local blocker for [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9). PR #9 merged at `0f030bc`. Joy assigned local [5C](05C-verification.md). Real collection, external operations and launch remain separately gated.
 
 Joy accepted [3D.1 offline rehearsal](03D-review.md), merged at `98d5675`. [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. The 3B, 3C and 3D.1 handoffs are historical. The real 3D.2 trial is pending.
 
@@ -37,7 +37,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 | [R0 · Review merged Phase 4](05-continuity.md#r0--review-only) | PR #6 merged | Resolve review findings and record Joy's local acceptance | Completed 2026-12-31 | [Retest and owner disposition](04-followup-review.md#local-acceptance) · [Entry decisions](05-acceptance.md#entry-decisions) |
 | [5A · Clickable prototype](05A-prototype.md) | R0 complete, Phase 4 accepted and 5A separately assigned | Joy reviews the mobile and desktop design SHA | Accepted 31 December 2026 | [Decision on 8a63979](05A-review.md#design-decision) · [Gallery](05A-evidence/README.md) · [Register](05-acceptance.md) |
 | [5B · Static website](05B-website.md) | Design approved and functional assignment | Scoped tooling approved, merge authorized after review | Reviewed · 31 Dec | [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9) · [Review](05B-corrections-review.md#merge-review) · [Original gallery](05B-evidence/README.md) |
-| [5C · Integrated verification](05C-verification.md) | 5B delivered and assignment covers 5C | Independent review and Joy's functional acceptance | Blocked | [Continuation](05-continuity.md) |
+| [5C · Integrated verification](05C-verification.md) | 5B delivered and assignment covers 5C | Independent review and Joy's functional acceptance | In progress | [Continuation](05-continuity.md) |
 | [6 · Release](06-release.md) | 5B–5C approved and separate readiness authorization | Research-only readiness, separate go/no-go and launch authorization | TBD / — | Block public launch until accepted 3D.2, target hosting and release evidence |
 | [7 · Extensions](07-extensions.md) | 6 reviewed | Approve a single experiment | Unscheduled | Parked |
 
@@ -45,7 +45,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 
 ## Prompt for the next agent
 
-> Check [continuity](05-continuity.md) and [the 5B merge review](05B-corrections-review.md#merge-review). Wait for Joy's separate [5C](05C-verification.md) assignment. Once assigned, verify the merged PR #9 tree and start at C0. Keep real data, external operations and ML gated.
+> Check [continuity](05-continuity.md) and [the 5B merge review](05B-corrections-review.md#merge-review). Continue [5C](05C-verification.md) in order from the latest checkpoint. Stop after C5 for review. Keep real data, external operations and ML gated.
 
 ## Keeping progress across sessions
 

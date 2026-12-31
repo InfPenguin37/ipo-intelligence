@@ -1,6 +1,6 @@
 # Phase 5 · Acceptance register
 
-**31 December 2026.** Joy accepted local Phase 4 following the corrective retest and [approved the prototype](05A-review.md#design-decision) at `8a63979`. The mark can change later. B01–B19 retain evidence from [a5d2c39](05B-review.md). The [merge review at a063e49](05B-corrections-review.md#merge-review) rechecked the P1–P5 fixes at `7d22426`. B20 remains blocked. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
+**31 December 2026.** Joy accepted local Phase 4 following the corrective retest and [approved the prototype](05A-review.md#design-decision) at `8a63979`. The mark can change later. B01–B19 retain evidence from [a5d2c39](05B-review.md). The [merge review at a063e49](05B-corrections-review.md#merge-review) rechecked the P1–P5 fixes at `7d22426`. Joy assigned local 5C after PR #9. C15 remains a separate decision. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
 
 Each row has one primary proof. Add a link to the command, screenshot, decision or review entry and identify the tested SHA, scenario and observed result. Record failures before fixes. Use PENDING, IN PROGRESS, BLOCKED, PASS or FAIL. Only the owner may mark a decision ACCEPTED or DEFERRED. A partial result stays open. A passing suite cannot substitute for visual, assistive technology or approval evidence. Preserve prior findings when a row is reopened.
 
@@ -57,13 +57,13 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | B17 | Accessible methodology, forecast and accuracy areas without output or operator instructions | PASS | `layout.spec.ts` checks accessible routes. `read.spec.ts` checks both unavailable areas. Methodology also opens after denial. |
 | B18 | Approved prototype comparison, no demo controls in build and no unauthorized changes | PASS | [Screen comparison](05B-evidence/README.md) and [asset inspection](05B-review.md) · 14 captures, 42 layout probes, no 5A changes or scenario launcher. Layout and automated accessibility checks repeated on 7d22426. Gallery retained from a5d2c39. |
 | B19 | Local commands verified, operator runbook, candidate SHA and continuation recorded | PASS | [Runbook and evidence](05B-review.md#try-the-local-preview) · a5d2c39. Both original inspections and fictional loopback smoke passed. B20 stays gated. [Corrected candidate and limits](05B-corrections-review.md). |
-| B20 | Assignment covers 5C or Joy separately assigns verification | BLOCKED | B01–B19 |
+| B20 | Assignment covers 5C or Joy separately assigns verification | PASS | Joy separately assigned local C0–C5 from the verified 0f030bc merge. |
 
 ## 5C · Integrated evidence
 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
-| C01 | Reproducible package setup and two clean builds with reviewed manifests | PENDING | — |
+| C01 | Reproducible package setup and two clean builds with reviewed manifests | IN PROGRESS | Lock b80e5a2f checked. |
 | C02 | Python inspector, CLI, validated bytes and rendered truth table match at fixed clocks | PENDING | — |
 | C03 | All S01–S20 and J01–J16 addressed individually with evidence, limitations recorded | PENDING | — |
 | C04 | Three repeated race, withdrawal, revalidation and rollback rounds | PENDING | — |

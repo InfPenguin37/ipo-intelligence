@@ -1,6 +1,6 @@
 # Phase 5 · IPO Intelligence website
 
-**[Prototype approved at 8a63979](05A-review.md#design-decision) · 31 December 2026.** After [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6), Joy accepted the [local corrections](04-followup-review.md#local-acceptance) merged through PR #7. Joy authorized the [scoped tools](05B-tooling.md) for local 5B. The [5B merge review](05B-corrections-review.md#merge-review) found no local blocker. 5C, external previews and deployment remain unapproved.
+**[Prototype approved at 8a63979](05A-review.md#design-decision) · 31 December 2026.** After [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6), Joy accepted the [local corrections](04-followup-review.md#local-acceptance) merged through PR #7. Joy authorized the [scoped tools](05B-tooling.md) for local 5B. The [5B merge review](05B-corrections-review.md#merge-review) found no local blocker. Joy assigned local 5C after PR #9 merged. External previews and deployment remain unapproved.
 
 ## 1 · Execution order
 

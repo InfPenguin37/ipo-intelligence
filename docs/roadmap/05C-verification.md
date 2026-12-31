@@ -1,6 +1,6 @@
 # Phase 5C · Verify the local preview and prepare the decision
 
-The command examples describe future implementation interfaces. This planning revision adds no runnable website. During 5A use only the applicable baseline, isolated prototype, visual, accessibility and regression checks. Full 5C requires the functional build and assignment. Read [5B](05B-website.md) and the [scenario catalogue](05-website.md#4--shared-fictional-scenario-catalogue).
+Joy assigned local 5C after PR #9 merged. Run C0–C5 on a fresh local branch from `0f030bc`. Use fictional publications, offline tooling and disposable profiles only. Keep missing manual evidence open. Read [5B](05B-website.md) and the [scenario catalogue](05-website.md#4--shared-fictional-scenario-catalogue).
 
 ## C0 · Reproduce from a known revision
 
@@ -31,7 +31,7 @@ git diff --cached --check
 git diff --check 9e1f735...HEAD
 ```
 
-These are local tests with controlled transport. Do not enable a real network adapter. In the future functional assignment add a dedicated `tests/test_5_preview.py` covering isolation, publication parity, routing boundaries and negative responses. Ensure new tests run under the default Python suite without requiring an npm installation or a built dist. Supply a temporary minimal asset tree for Python-only tests. Reserve integrated build checks for the browser suite.
+These are local tests with controlled transport. Do not enable a real network adapter. Phase 5B added a dedicated `tests/test_5_preview.py` covering isolation, publication parity, routing boundaries and negative responses. Ensure new tests run under the default Python suite without requiring an npm installation or a built dist. Supply a temporary minimal asset tree for Python-only tests. Reserve integrated build checks for the browser suite.
 
 ### 5A only · review the isolated prototype
 
@@ -49,7 +49,7 @@ After named dependency approval, from a clean disposable checkout use the approv
 cd web
 node --version
 npm --version
-npm ci --no-audit --no-fund
+npm ci --offline --ignore-scripts --no-audit --no-fund
 npm run typecheck
 npm test
 npm run build
