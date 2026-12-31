@@ -1,10 +1,10 @@
 # Phase 5 · Continuity and execution prompts
 
-**31 December 2026 · Local prototype approved.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Package approval, functional development and 5C remain pending. This document grants no execution authority by itself.
+**31 December 2026 · Local prototype approved.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. 5C requires separate assignment. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · [5B B0](05B-website.md). Check Joy's implementation instructions and [tooling decision](05B-tooling.md) separately. Use the approved handoff branch including A16. No installs, external operations or ML authorized by this record.
+Current step · B1 · Install reviewed lock locally and test loopback preview.
 
 ## R0 · Review only
 
@@ -55,7 +55,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | A8 · 31 Dec 2026 | From 8a63979 | [Review and reproduction](05A-review.md) for 8a63979. C0 passed 217 CLI and tracking, 236 Phase 4, full 848, strict guard zero open. A15 complete. Wait for A16 before any further work. |
 | A16 · 31 Dec 2026 | Accepted · 8a63979 | Joy approved the phone and desktop design. Symbol reconsideration deferred. Verified `git diff --exit-code 8a63979..bc28ef0 -- design docs/roadmap/05A-evidence`. |
 | B0 · 31 Dec 2026 | Preparation from bc28ef0 | [Version and permissions proposal](05B-tooling.md). Node 24.24.0 present. npm, tsc and Vite absent from PATH. No installation. Next check B01 and B02 before starting B1. |
-| B1–B6 | Blocked | [Website guide](05B-website.md). Keep the existing 5A assets and gallery unchanged. |
+| B0 | From 9473003 | 5B and named tools approved separately. Design matches 8a63979. C0 isolated Conda passed 217 CLI/tracking (11.78 s), 236 Phase 4 (28.50 s), 848 full (61.66 s), strict guard zero open. [Lock review](05B-tooling.md). |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.

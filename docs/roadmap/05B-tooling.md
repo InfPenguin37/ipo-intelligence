@@ -1,6 +1,8 @@
-# Phase 5B · Proposed local tooling
+# Phase 5B · Local tooling decision
 
-**31 December 2026 · Proposal only.** Joy approved the [fictional prototype](05A-review.md#design-decision) at `8a63979`. The symbol beside IPO Intelligence can change later. Keep it independent of the accessible wordmark. Keep the design branch intact. Start a fresh local branch from the approved handoff when assigned, including the A16 record and the reviewed tree. The earlier `phase-5-website` branch and plain `origin/main` both lack the prototype.
+**31 December 2026 · Approved local scope.** Joy approved the [fictional prototype](05A-review.md#design-decision) at `8a63979`. The symbol beside IPO Intelligence can change later. Keep it independent of the accessible wordmark. Keep the design branch intact. PR #8 merged the design and A16 at 9473003. Local phase-5b-website starts at that merge.
+
+Joy confirmed Astra coding separately, then replied “Please continue” to the specific installation request. Scope covers the exact versions below, their dependencies, temporary npm and local checks. No global install, lifecycle scripts, browser downloads, extra packages or deployment. Verified the temporary npm tarball against the registry SHA-512. The strict engine and peer lock-only resolution found 88 registry entries with SHA-512, including 29 optional entries. All direct integrities matched the version metadata. Licences reported were MIT (64), MPL-2.0 (14), Apache-2.0 (7), ISC (2) and BSD-3-Clause (1). Only optional fsevents declared an installation script. Leave scripts disabled. The lock includes Mac arm64 Rolldown and Lightning CSS.
 
 ## Scope for the decision
 
@@ -10,9 +12,9 @@ The local check found Node 24.24.0 LTS on macOS arm64, Chrome 159 and Conda Pyth
 
 The fresh [C0 baseline](05C-verification.md#c0--reproduce-from-a-known-revision) at `bc28ef0fad7d1987c43db2733df24d0980328959` used a temporary home and copied seed. CLI and tracking passed 217 tests in 11.41 s, Phase 4 passed 236 in 27.86 s and the full suite passed 848 in 61.82 s. These selections overlap. The strict 3B guard found zero open implementation criteria. The approved design and gallery matched `8a63979`. No 5B build or package resolution was tested.
 
-## Candidate pins
+## Approved pins
 
-These are proposed exact direct versions. The linked upstream manifests and package pages inform this selection. The registry artifacts, full dependency graph, checksums, native bindings and actual browser compatibility remain unverified until the owner approves the install scope. Use the public npm registry for approved artifacts only.
+These are exact direct versions. The linked upstream manifests and package pages inform this selection. See the execution log for local verification. Use the public npm registry for approved artifacts only.
 
 | Package and version | Purpose | Compatibility and licence |
 | --- | --- | --- |
@@ -26,7 +28,7 @@ These are proposed exact direct versions. The linked upstream manifests and pack
 | [@playwright/test 1.65.2](https://raw.githubusercontent.com/microsoft/playwright/v1.65.2/packages/playwright-test/package.json) | Browser tests using installed Chrome | Node ≥20 · Apache-2.0 |
 | [@axe-core/playwright 4.14.1](https://www.npmjs.com/package/%40axe-core/playwright?activeTab=dependencies) | Automated accessibility checks | [Adapter manifest](https://raw.githubusercontent.com/dequelabs/axe-core-npm/develop/packages/playwright/package.json) declares Node ≥22.12.0 and playwright-core ≥1.0.0. Recheck the published pin · MPL-2.0 |
 
-## Installation boundaries if approved
+## Installation boundaries
 
 1. Recheck the Node runtime and executable path. If npm is still missing, use an isolated temporary directory to verify the npm tarball against its published SHA-512 integrity before extracting it. Run that exact npm CLI with Node. Use a session-local cache, no credential-bearing configuration and no permanent PATH or shell changes.
 2. Permit metadata and tarball requests for these pins and their required dependencies, including appropriate native macOS arm64 build bindings. Disable funding and audit requests, automatic browser downloads and installation lifecycle scripts. Use exact direct pins, strict peers and a lockfile-only resolution first. Check engine ranges, licences, registry URLs, lockfile integrity, optional platform packages and any declared install scripts before unpacking project dependencies. No extra direct packages, third-party registries, Git dependencies or forced peer resolutions.

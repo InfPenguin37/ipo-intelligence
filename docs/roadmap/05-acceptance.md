@@ -1,6 +1,6 @@
 # Phase 5 · Acceptance register
 
-**31 December 2026.** Joy accepted local Phase 4 following the corrective retest and [approved the prototype](05A-review.md#design-decision) at `8a63979`. The mark can change later. Next is 5B tooling and baseline review. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
+**31 December 2026.** Joy accepted local Phase 4 following the corrective retest and [approved the prototype](05A-review.md#design-decision) at `8a63979`. The mark can change later. Local 5B tracking follows the PR #8 merge. 5C remains separate. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
 
 Each row has one primary proof. Add a link to the command, screenshot, decision or review entry and identify the tested SHA, scenario and observed result. Record failures before fixes. Use PENDING, IN PROGRESS, BLOCKED, PASS or FAIL. Only the owner may mark a decision ACCEPTED or DEFERRED. A partial result stays open. A passing suite cannot substitute for visual, assistive technology or approval evidence. Preserve prior findings when a row is reopened.
 
@@ -38,8 +38,8 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
-| B01 | Explicit 5B assignment, approved design and baseline ancestry | IN PROGRESS | Verified `56a50a1` and `8a63979` are ancestors of `bc28ef0`. No design or screenshot changes. Confirm implementation scope before coding. |
-| B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | PENDING | [Proposal for Joy](05B-tooling.md). No installation approved. |
+| B01 | Explicit 5B assignment, approved design and baseline ancestry | PASS | Local 5B assigned. PR #8 merge 9473003 contains 8a63979 and approved gallery unchanged. [B0](05-continuity.md). |
+| B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | PASS | Joy continued after the scoped request. [Exact scope and lock review](05B-tooling.md). |
 | B03 | Standalone React and strict TypeScript project, locked dependencies, clean static build | PENDING | — |
 | B04 | Allowlisted loopback server with no private paths, writes, upstream calls or directory listing | PENDING | — |
 | B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PENDING | — |

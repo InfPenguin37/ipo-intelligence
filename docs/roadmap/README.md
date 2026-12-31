@@ -1,6 +1,6 @@
 # IPO Intelligence roadmap
 
-**Current order · 31 December 2026.** Joy accepted local Phase 4 after the [P52–P58 corrective retest](04-followup-review.md#local-acceptance). [PR #7](https://github.com/InfPenguin37/ipo-intelligence/pull/7) merged at `56a50a1`. **Joy approved [Phase 5A at 8a63979](05A-review.md#design-decision).** The symbol beside the name is provisional. Next is [5B tooling review](05B-tooling.md). Real collection, external operations and launch remain separately gated.
+**Current order · 31 December 2026.** Joy accepted local Phase 4 after the [P52–P58 corrective retest](04-followup-review.md#local-acceptance). [PR #7](https://github.com/InfPenguin37/ipo-intelligence/pull/7) merged at `56a50a1`. **Joy approved [Phase 5A at 8a63979](05A-review.md#design-decision).** The symbol beside the name is provisional. PR #8 merged at `9473003`. [5B](05B-website.md) is assigned locally. Real collection, external operations and launch remain separately gated.
 
 Joy accepted [3D.1 offline rehearsal](03D-review.md), merged at `98d5675`. [PR #4](https://github.com/InfPenguin37/ipo-intelligence/pull/4) merged at `db5b5ca`. The 3B, 3C and 3D.1 handoffs are historical. The real 3D.2 trial is pending.
 
@@ -36,7 +36,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 | [4 · Local hosting design and rehearsal](04-hosting.md) | 3D.1 accepted and separate approval | Further review before local acceptance | Accepted locally 2026-12-31 | [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) · [Review evidence](04-closure-review.md) · [Register](04-acceptance.md) |
 | [R0 · Review merged Phase 4](05-continuity.md#r0--review-only) | PR #6 merged | Resolve review findings and record Joy's local acceptance | Completed 2026-12-31 | [Retest and owner disposition](04-followup-review.md#local-acceptance) · [Entry decisions](05-acceptance.md#entry-decisions) |
 | [5A · Clickable prototype](05A-prototype.md) | R0 complete, Phase 4 accepted and 5A separately assigned | Joy reviews the mobile and desktop design SHA | Accepted 31 December 2026 | [Decision on 8a63979](05A-review.md#design-decision) · [Gallery](05A-evidence/README.md) · [Register](05-acceptance.md) |
-| [5B · Static website](05B-website.md) | Design approved and functional assignment | Approve specific tooling before installation | B0 preparation | [Proposed tooling](05B-tooling.md) · React and TypeScript local preview only |
+| [5B · Static website](05B-website.md) | Design approved and functional assignment | Approve specific tooling before installation | In progress | [Scoped tooling](05B-tooling.md) · React and TypeScript local preview only |
 | [5C · Integrated verification](05C-verification.md) | 5B delivered and assignment covers 5C | Independent review and Joy's functional acceptance | Blocked | [Continuation](05-continuity.md) |
 | [6 · Release](06-release.md) | 5B–5C approved and separate readiness authorization | Research-only readiness, separate go/no-go and launch authorization | TBD / — | Block public launch until accepted 3D.2, target hosting and release evidence |
 | [7 · Extensions](07-extensions.md) | 6 reviewed | Approve a single experiment | Unscheduled | Parked |
@@ -45,7 +45,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 
 ## Prompt for the next agent
 
-> Start with [5B B0](05B-website.md) and the [current checkpoint](05-continuity.md). Use the approved prototype at `8a63979`. Confirm the implementation assignment and the [tooling decision](05B-tooling.md) separately. Keep 5C, real data, external operation and ML gated.
+> Follow [5B](05B-website.md) and the [current checkpoint](05-continuity.md). Use the approved prototype at `8a63979`. Stay within the [tooling decision](05B-tooling.md). Keep 5C, real data, external operation and ML gated.
 
 ## Keeping progress across sessions
 
@@ -93,7 +93,7 @@ Use these defaults to plan reversible work. Record any changes here and in the a
 - Design for anonymous readers of Indian mainboard IPOs. Administration and personal research remain private. No accounts or investment recommendations. Public launch needs separate approval.
 - Evaluate final confirmed subscription first. Keep pre-open and both bid-day closes separate. Prioritize median percentage gain and an uncertainty interval. Probability and implied rupee prices need independent validation and clear assumptions.
 - Collect observations after 2B even when the historical audit succeeds. Preserve dated evidence. Experiment design, data cleaning and evaluation wait for the [joint restart](02-ml-deferred.md).
-- Keep Streamlit usable as a private research desk. Joy selected a static React and TypeScript website for 5B. See the [Phase 5 decisions](05-website.md#2--product-decisions). No package installation or hosted provider is approved.
+- Keep Streamlit usable as a private research desk. Joy selected a static React and TypeScript website for 5B. See the [Phase 5 decisions](05-website.md#2--product-decisions). Only the scoped local tools are approved. No hosted provider is approved.
 - A milestone can be reviewed with documented limitations. Record the owner's decision as accepted, revise, or deferred, with a date and any prerequisites for resuming.
 
 The [operating guide](../FORECAST_HISTORY.md), [ML evidence](../ML_TECHNIQUES.md), [experiment outline](../ML_PLAN.md) and [deployment notes](../DEPLOYMENT.md) describe the starting system. Resolve discrepancies against current code and test evidence.
