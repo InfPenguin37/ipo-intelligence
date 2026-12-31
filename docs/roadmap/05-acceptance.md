@@ -63,8 +63,8 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
-| C01 | Reproducible package setup and two clean builds with reviewed manifests | IN PROGRESS | Lock b80e5a2f checked. |
-| C02 | Python inspector, CLI, validated bytes and rendered truth table match at fixed clocks | PENDING | — |
+| C01 | Reproducible package setup and two clean builds with reviewed manifests | IN PROGRESS | Lock b80e5a2f checked. First clean build matched. Repeat in C5. |
+| C02 | Python inspector, CLI, validated bytes and rendered truth table match at fixed clocks | IN PROGRESS | CLI smoke v1 and v2 passed. |
 | C03 | All S01–S20 and J01–J16 addressed individually with evidence, limitations recorded | PENDING | — |
 | C04 | Three repeated race, withdrawal, revalidation and rollback rounds | PENDING | — |
 | C05 | All required widths, mobile landscape, long data and 200% actual zoom | PENDING | — |
@@ -75,7 +75,7 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | C10 | Performance sample sizes, lab results, transfer budgets and explicit field-data limitations | PENDING | — |
 | C11 | 10/25/25/50-client runs with observed request counts and ₹0 assumptions revisited | PENDING | — |
 | C12 | Static rollback or first-release fallback exercised without data or permission rollback | PENDING | — |
-| C13 | Full isolated Conda suite, Phase 4 and private UI regressions, strict 3B guard, build and diff checks | PENDING | — |
+| C13 | Full isolated Conda suite, Phase 4 and private UI regressions, strict 3B guard, build and diff checks | IN PROGRESS | Baseline dbf1be7 passed all suites. |
 | C14 | Review packet includes tested SHAs, exact commands, screenshots, blockers and next safe action | PENDING | — |
 | C15 | Independent review disposition and Joy's explicit decision on local functional preview | BLOCKED | C01–C14 |
 

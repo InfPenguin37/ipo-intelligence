@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · C0 · Run the isolated baseline from 05C-verification.md and confirm both contracts.
+Current step · C1 · Compare independent Python truth with rendered values. Run npm run test:e2e -- truth.spec.ts.
 
 ## R0 · Review only
 
@@ -73,6 +73,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · 5B merge review | a063e49 | [Reviewed P1–P5 and B01–B19](05B-corrections-review.md#merge-review). All 852 Python, 30 unit, 26 browser and 54 repeated checks passed. Joy authorized PR and merge after review. |
 | C0–C5 | Assigned | [Verification guide](05C-verification.md). Only local checks, using the existing toolchain. Stop for review before any remote action. |
 | 31 Dec · 5C assignment | From 0f030bc | Verified PR #9 merge, clean tree and unchanged executable diff from a063e49. Started 21:52 IST on phase-5c-verification. |
+| 31 Dec · C0 | From dbf1be7 | [Baseline](05C-review.md#baseline) passed. 217 targeted, 236 Phase 4, 852 full, guard 0 open, unit 30, browser 26. Both fixture smoke checks passed. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 
