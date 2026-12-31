@@ -42,8 +42,8 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | PASS | Joy continued after the scoped request. [Exact scope and lock review](05B-tooling.md). |
 | B03 | Standalone React and strict TypeScript project, locked dependencies, clean static build | IN PROGRESS | Strict shell builds with npm 11.21.3 on existing Node 24.22.3. Clean repeat due B6. |
 | B04 | Allowlisted loopback server with no private paths, writes, upstream calls or directory listing | PASS | `tests/test_5_preview.py` exercises the exact allowlist, symlinks, host and method handling. Loopback journeys follow in B5. |
-| B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PENDING | — |
-| B06 | Reader-backed malformed input, ETag integrity, conditional responses and fail-closed errors. S16/S18 | PENDING | — |
+| B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PASS | `web/tests/unit/contract.test.ts` covers both formats, optional refresh, strict nested fields, future times and nulls. |
+| B06 | Reader-backed malformed input, ETag integrity, conditional responses and fail-closed errors. S16/S18 | IN PROGRESS | B1 reader tests and B2 byte checks passed. Browser failure paths due B5. |
 | B07 | One active document, request generation and memory-only recovery. J04–J08 | PENDING | — |
 | B08 | Calendar grace, session cutoff, carried fields and IST rollover parity. S13 | PENDING | — |
 | B09 | Six route families, stable IDs, direct links, refresh, Back and focus restoration. S11/S17 | PENDING | — |

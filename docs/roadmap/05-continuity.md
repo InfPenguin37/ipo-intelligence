@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · B2 · Validate both Phase 4 formats and byte identity.
+Current step · B3 · Add fragment navigation, list membership and stable ordering.
 
 ## R0 · Review only
 
@@ -57,6 +57,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | B0 · 31 Dec 2026 | Preparation from bc28ef0 | [Version and permissions proposal](05B-tooling.md). Node 24.24.0 present. npm, tsc and Vite absent from PATH. No installation. Next check B01 and B02 before starting B1. |
 | B0 | From 9473003 | 5B and named tools approved separately. Design matches 8a63979. C0 isolated Conda passed 217 CLI/tracking (11.78 s), 236 Phase 4 (28.50 s), 848 full (61.66 s), strict guard zero open. [Lock review](05B-tooling.md). |
 | B1 | From c5cffa2 | Reviewed lock installed 62 packages with scripts disabled. App Node 24.24.0 rejected Rolldown signing. Existing local Node 24.22.3 built the shell. Four raw HTTP tests passed, including replacement and conditional failures. |
+| B2 | From 7ededfc | Both untouched fixtures passed byte verification. Four contract tests passed plus 13 Python-validated fictional variants including revisions, delayed receipts and absent fields. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
