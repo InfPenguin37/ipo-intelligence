@@ -1,10 +1,10 @@
 # Phase 5 · Continuity and execution prompts
 
-**31 December 2026 · 5B corrections in progress.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. 5C requires separate assignment. This document grants no execution authority by itself.
+**31 December 2026 · Corrected local 5B candidate awaiting review.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. 5C requires separate assignment. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · Retest the committed 5B corrections using the full Conda suite and isolated static build. Record results and stop for review.
+Current step · Review the [corrected 5B candidate at 7d22426](05B-corrections-review.md). Verify the handoff with `git diff --exit-code 7d22426..HEAD -- web scripts tests src design`. Stop for Joy. B20 remains blocked pending separate 5C assignment.
 
 ## R0 · Review only
 
@@ -69,6 +69,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · P3 | From 14517a9 | Both formats accept offset-aware minutes throughout, including the optional next refresh. Validated the same minute sample in Python and Chrome. 20 unit and 2 focused browser cases passed. |
 | 31 Dec · P4 | From e79590e | Five browser checks passed across explicit Next, Previous, Back, Forward, filtered return and a disappearing issuer. Pager focus and scroll use the same navigation path as row links. |
 | 31 Dec · P5 | From 2f57cb9 | 30 unit cases and 3 focused browser journeys passed. The original price pair renders ₹98.004 − ₹98.00 = +₹0.004. Detail, Home and history share the formatting rule. |
+| 31 Dec · 5B corrections retest | From 7d22426 | [Retest and reproduction](05B-corrections-review.md) · 852 Python tests, 30 frontend unit tests, 26 Chrome journeys and 54 repeated checks passed. Strict 3B guard zero open. Byte-identical static build. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.

@@ -1,5 +1,7 @@
 # Phase 5B · Local website review
 
+**Historical packet.** The [P1–P5 retest at 7d22426](05B-corrections-review.md) identifies the current local candidate. The original gallery and measurements below describe a5d2c39.
+
 **31 December 2026 · Implementer evidence only.** Candidate `a5d2c397d1a901f3be2a970bd2fc70842a7fb5a0` on `phase-5b-website`. [Phone and desktop gallery](05B-evidence/README.md) · [Register](05-acceptance.md) · [Continuity](05-continuity.md) · [Tool decision](05B-tooling.md).
 
 PR #8 merged at `9473003bc22ca60a662b7d8c7dba174116fa1e8a`. The design and 5A evidence match Joy’s approved `8a63979`. Commits in order were `c5cffa2` (plan), `7ededfc` (build and loopback), `c9059b5` (publication), `3410b95` (routes), `0480c0d` (time and replacement), `d9f6b42` (test harness) and `a5d2c39` (reader screens and browser checks). The handoff adds documents and screenshots only. B01–B19 have local evidence. **B20 is blocked** pending separate 5C assignment. No independent approval, owner acceptance, hosting qualification or launch decision is recorded.
