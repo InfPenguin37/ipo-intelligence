@@ -4,14 +4,14 @@ import {once} from "node:events"
 import {mkdtempSync, readFileSync, writeFileSync, renameSync, rmSync} from "node:fs"
 import {tmpdir} from "node:os"
 import {resolve,join} from "node:path"
-import {reference,scenario} from "../scenarios"
+import {reference,publication} from "../scenarios"
 
 type Site = {url:string, put:(mode:string|Buffer)=>void, reads:string[], file:string}
 const cache = new Map<string,Buffer>()
 function documentBytes(mode:string) {
   if (!cache.has(mode)) {
     cache.set(mode,/^v[12]$/.test(mode) ? readFileSync("../tests/fixtures/hosting/publication-"+mode+".json")
-      : scenario(mode).bytes)
+      : publication(mode).bytes)
   }
   return cache.get(mode)!
 }

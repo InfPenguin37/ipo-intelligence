@@ -1,10 +1,10 @@
 # Phase 5 · Continuity and execution prompts
 
-**31 December 2026 · Local 5B candidate ready for review.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. 5C requires separate assignment. This document grants no execution authority by itself.
+**31 December 2026 · 5B corrections in progress.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. 5C requires separate assignment. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · 5B local implementation complete. Stop for review. Read [05B-review.md](05B-review.md). If separately assigned 5C, first check `git diff --exit-code a5d2c39..HEAD -- web scripts tests src design` and start at C0.
+Current step · P1 · Correct freshness sampling and run the P1 browser selection.
 
 ## R0 · Review only
 
@@ -63,6 +63,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · B5a | d9f6b42 from 0480c0d | Playwright and axe selected different core types. Reused the locked runner core 1.65.2 for both. Only the duplicate 1.66.1 disappeared. Keep original Python JSON bytes. Full browser matrix passed on working tree, candidate retest due B6. |
 | 31 Dec · B5b | a5d2c39 from d9f6b42 | Built all six route families. Fixed double Back focus handling, Escape with search text, search naming and narrow table spacing. npm run build, npm test (18) and npm run test:e2e (12 in 14.2 s) passed. 42 viewport checks plus 20 automated accessibility scans. See B06–B17. |
 | B6 | From a5d2c39 | 31 Dec 2026 · [Candidate evidence, commands and limits](05B-review.md) · [Gallery](05B-evidence/README.md). B01–B19. C0 passed 217 CLI/tracking, 236 Phase 4, 852 full, strict guard 0 open. Offline clean build identical, 18 unit, 12 browser and 12 repeated browser executions passed. B20 awaits a separate assignment. |
+| 31 Dec · 5B review retest | From 291987d | Original a5d2c39 assets matched hashes. New corrections.spec.ts checks reproduced 12 failures across P1–P5. The 29-minute control passed. Five clock probes reran with a single request handler to exclude a Playwright fallback error. No source changes in this checkpoint. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.

@@ -126,6 +126,8 @@ def busy(mode):
                 i["milestones"].append(dict(event_at=event, roles=roles, fields=dict(sub_retail=field)))
             if mode == "pending":
                 opening = None
+        if mode == "fractional" and n < 2:
+            price, opening = [(98, 98.004), (100.012, 99.999)][n]
         yield result(i, price, opening, "BSE" if n == 1 else "NSE")
 
 
@@ -139,6 +141,8 @@ def scenario(mode):
         doc["freshness"].update(calendar_attempt_result=mode, calendar_attempt_at=EARLY,
                                 calendar_full_at=FULL if mode == "failed" else FULL.replace("-10T", "-09T"))
     issues = sorted(busy(mode), key=lambda i: i["issue_id"])
+    if mode == "minute":
+        doc["next_refresh_at"] = "2026-04-10T11:30+05:30"
     if mode == "threshold":
         doc.update(as_of=LATER, published_at=LATER, activated_at=LATER)
     if mode == "summary":
