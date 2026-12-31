@@ -10,7 +10,7 @@ export type Group = keyof typeof groups
 export const outcomes = {verified:"Verified", gain:"Gain", loss:"Loss", flat:"Flat", pending:"Pending"}
 const offerSorts = {name:"Company", opens:"Opens", closes:"Closes", size:"Issue size"}
 export const sorts = {
-  open: {priority:"Closing today first", ...offerSorts, overall:"Overall", retail:"Retail", qib:"QIB", nii:"NII"},
+  open: {priority:"Closing priority", ...offerSorts, overall:"Overall", retail:"Retail", qib:"QIB", nii:"NII"},
   upcoming: offerSorts,
   results: {date:"Listing date", name:"Company", issue:"Final issue price", opening:"Opening price",
     gain:"Gain ₹", pct:"Gain %"},

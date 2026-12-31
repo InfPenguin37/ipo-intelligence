@@ -43,19 +43,19 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | B03 | Standalone React and strict TypeScript project, locked dependencies, clean static build | IN PROGRESS | Offline strict install and build passed with 61 packages after deduplication. Reproduce from archive in B6. |
 | B04 | Allowlisted loopback server with no private paths, writes, upstream calls or directory listing | PASS | `tests/test_5_preview.py` exercises the exact allowlist, symlinks, host and method handling. Loopback journeys follow in B5. |
 | B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PASS | `web/tests/unit/contract.test.ts` covers both formats, optional refresh, strict nested fields, future times and nulls. |
-| B06 | Reader-backed malformed input, ETag integrity, conditional responses and fail-closed errors. S16/S18 | IN PROGRESS | B1 reader tests and B2 byte checks passed. Browser failure paths due B5. |
-| B07 | One active document, request generation and memory-only recovery. J04–J08 | IN PROGRESS | `reader.test.ts` covers timeout, retry, old requests, denial, rollback and concealment. Browser checks due B5. |
-| B08 | Calendar grace, session cutoff, carried fields and IST rollover parity. S13 | IN PROGRESS | `reader.test.ts` compares Python times and exact thresholds. Verify on-screen changes in B5. |
-| B09 | Six route families, stable IDs, direct links, refresh, Back and focus restoration. S11/S17 | IN PROGRESS | Fragment parsing covered in `navigation.test.ts`. Browser history and focus follow in B5. |
-| B10 | URL filters, null-last numeric sort, range validation, tie order and pagination. J03 | IN PROGRESS | Selector and range tests pass. DOM behavior due B5. |
-| B11 | Responsive open-first Home, next opening, recent results and missing-feed treatment | PENDING | — |
-| B12 | Open and Upcoming discovery respect visible membership, amendments and paused states | PENDING | — |
-| B13 | Detail clears prior issuer, preserves source/time and displays actual or pending result | PENDING | — |
-| B14 | Signed values, Indian formatting, category and financial scope parity. S04–S07 | PENDING | — |
-| B15 | Milestone grouping, gaps and no intraday archive. J10 | PENDING | — |
-| B16 | Searchable results reconcile verified and due counts, dates, denominator and unfiltered summary. S08–S10/S15 | PENDING | — |
-| B17 | Accessible methodology, forecast and accuracy areas without output or operator instructions | PENDING | — |
-| B18 | Approved prototype comparison, no demo controls in build and no unauthorized changes | PENDING | — |
+| B06 | Reader-backed malformed input, ETag integrity, conditional responses and fail-closed errors. S16/S18 | PASS | `contract.test.ts`, `test_5_preview.py` and `failures.spec.ts` reject damaged, conditional, mismatched, redirected and unauthorized responses. |
+| B07 | One active document, request generation and memory-only recovery. J04–J08 | PASS | `reader.test.ts` and `failures.spec.ts` cover transport loss, cold start, old responses, concealment, revalidation and rollback. |
+| B08 | Calendar grace, session cutoff, carried fields and IST rollover parity. S13 | PASS | `reader.test.ts` covers exact inspector cutoffs. `failures.spec.ts` advances time without requests. `read.spec.ts` shows carried plus stale. |
+| B09 | Six route families, stable IDs, direct links, refresh, Back and focus restoration. S11/S17 | PASS | `read.spec.ts` and `failures.spec.ts` cover filtered Back focus, reload, direct IDs, search, invalid navigation and replacement. |
+| B10 | URL filters, null-last numeric sort, range validation, tie order and pagination. J03 | PASS | `navigation.test.ts` and `read.spec.ts` cover range errors, nulls, sorting, page two and a shrinking history. |
+| B11 | Responsive open-first Home, next opening, recent results and missing-feed treatment | PASS | `read.spec.ts` covers six offers, five shown, two closing, three openings, recent listings, missing and failed calendars. |
+| B12 | Open and Upcoming discovery respect visible membership, amendments and paused states | PASS | `navigation.test.ts` checks visibility and groups. `read.spec.ts` verifies a renamed issuer and duplicate names. |
+| B13 | Detail clears prior issuer, preserves source/time and displays actual or pending result | PASS | `read.spec.ts` replaces prices and pending states. `failures.spec.ts` switches issuer during timeout and verifies v1/v2 disclosure. |
+| B14 | Signed values, Indian formatting, category and financial scope parity. S04–S07 | PASS | `format.test.ts` and `read.spec.ts` verify signs, grouped amounts, sub-cent values, zeros, category aging and unscoped statements. |
+| B15 | Milestone grouping, gaps and no intraday archive. J10 | PASS | `read.spec.ts` verifies three events with a combined daily and final close, delayed receipt and no intervening rows. |
+| B16 | Searchable results reconcile verified and due counts, dates, denominator and unfiltered summary. S08–S10/S15 | PASS | `read.spec.ts` reconciles 4 verified, 2 due and 3 percentages with a one-loss filter, inclusive dates and 28-row separate sample. |
+| B17 | Accessible methodology, forecast and accuracy areas without output or operator instructions | PASS | `layout.spec.ts` checks accessible routes. `read.spec.ts` checks both unavailable areas. Methodology also opens after denial. |
+| B18 | Approved prototype comparison, no demo controls in build and no unauthorized changes | IN PROGRESS | Approved CSS and mark retained. 42 widths/routes passed. B6 to inspect served assets and compare captures. |
 | B19 | Local commands verified, operator runbook, candidate SHA and continuation recorded | PENDING | — |
 | B20 | Assignment covers 5C or Joy separately assigns verification | BLOCKED | B01–B19 |
 
