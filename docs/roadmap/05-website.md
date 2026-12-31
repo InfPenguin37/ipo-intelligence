@@ -1,6 +1,6 @@
 # Phase 5 · IPO Intelligence website
 
-**Prototype assigned · 31 December 2026.** After [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6), Joy accepted the [local corrections](04-followup-review.md#local-acceptance). The [R04 assignment](05-acceptance.md#entry-decisions) covers only the isolated design. Package installation, public preview and deployment remain unapproved.
+**[Prototype ready for review](05A-review.md) · 31 December 2026.** After [Phase 4 PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6), Joy accepted the [local corrections](04-followup-review.md#local-acceptance). The [R04 assignment](05-acceptance.md#entry-decisions) covers only the isolated design. Package installation, public preview and deployment remain unapproved.
 
 ## 1 · Execution order
 
