@@ -46,8 +46,8 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | B06 | Reader-backed malformed input, ETag integrity, conditional responses and fail-closed errors. S16/S18 | IN PROGRESS | B1 reader tests and B2 byte checks passed. Browser failure paths due B5. |
 | B07 | One active document, request generation and memory-only recovery. J04–J08 | PENDING | — |
 | B08 | Calendar grace, session cutoff, carried fields and IST rollover parity. S13 | PENDING | — |
-| B09 | Six route families, stable IDs, direct links, refresh, Back and focus restoration. S11/S17 | PENDING | — |
-| B10 | URL filters, null-last numeric sort, range validation, tie order and pagination. J03 | PENDING | — |
+| B09 | Six route families, stable IDs, direct links, refresh, Back and focus restoration. S11/S17 | IN PROGRESS | Fragment parsing covered in `navigation.test.ts`. Browser history and focus follow in B5. |
+| B10 | URL filters, null-last numeric sort, range validation, tie order and pagination. J03 | IN PROGRESS | Selector and range tests pass. DOM behavior due B5. |
 | B11 | Responsive open-first Home, next opening, recent results and missing-feed treatment | PENDING | — |
 | B12 | Open and Upcoming discovery respect visible membership, amendments and paused states | PENDING | — |
 | B13 | Detail clears prior issuer, preserves source/time and displays actual or pending result | PENDING | — |
