@@ -5,7 +5,7 @@ import {defaultDir, defaultSort, groups, group, link, outcomes, paginate, route,
 import {Action, activate, Heading, Issuer, Stamp, status, useView, Withheld} from "./shared"
 import {Grid} from "./Tables"
 
-export type Change = (next: Route, replace?:boolean) => void
+export type Change = (next: Route, options?: {replace?:boolean, pager?:string}) => void
 type Props = {current:Route, page:List, change:Change}
 function Summary() {
   const {doc} = useView()
@@ -34,7 +34,7 @@ function Controls({current, page, change}:Props) {
   const [error,setError] = useState(current.error)
   const [query,setQuery] = useState(p.q ?? "")
   function update(patch:Route["params"],replace=false) {
-    change(route(link(current,{...patch,page:undefined})), replace)
+    change(route(link(current,{...patch,page:undefined})), {replace})
   }
   function edit(key:string,value:string) {
     const values = {...range,[key]:value}
@@ -75,8 +75,12 @@ export function Lists(props:Props) {
   const total = page==="results" ? undefined : select(doc,page).length
   const dated = page==="upcoming"?rows.filter(i=>group(i,asOf)==="dated"):rows
   const {shown,pages,page:n} = paginate(dated,p.page)
+  function turnPage(number:number, pager:string) {
+    change(route(link(current,{page:String(number)})), {pager})
+  }
   useEffect(()=>{
-    if (Number(p.page??1)!==n) change(route(link(current,{page:String(n)})),true)
+    // Clamping after a publication change must not move focus or push history.
+    if (Number(p.page??1)!==n) change(route(link(current,{page:String(n)})),{replace:true})
   },[p.page,n,change,current])
   const title = page==="results"?"Listing results":page==="open"?"Open IPOs":"Upcoming IPOs"
   return <>
@@ -86,13 +90,15 @@ export function Lists(props:Props) {
     <p className="line sub" role="status">{rows.length} matching {rows.length===1?"IPO":"IPOs"}{page==="upcoming" && " across schedule groups"}{page==="results" && " · Pending dates are expected. Prices in ₹ per share."}</p>
     {!rows.length && <div className="panel empty"><h2>No matching IPOs in this publication</h2>
       <p>Clear filters or search for a different name.</p></div>}
-    {!!shown.length && <section className="panel">
+    {!!shown.length && <section className="panel" id="list-page">
       {page==="upcoming" && <div className="cap"><h2>Announced openings</h2></div>}
       <Grid rows={shown} mode={page}/>
       {pages>1 && <nav className="spread pager" aria-label="Pages">
-        <button className="control" disabled={n===1} onClick={()=>change(route(link(current,{page:String(n-1)})))}>Previous</button>
+        <button id="page-previous" className="control" disabled={n===1}
+          onClick={e=>turnPage(n-1,e.currentTarget.id)}>Previous</button>
         Page {n} of {pages}
-        <button className="control" disabled={n===pages} onClick={()=>change(route(link(current,{page:String(n+1)})))}>Next</button>
+        <button id="page-next" className="control" disabled={n===pages}
+          onClick={e=>turnPage(n+1,e.currentTarget.id)}>Next</button>
       </nav>}
     </section>}
     {page==="upcoming" && Object.entries(groups).map(([key,title])=>{

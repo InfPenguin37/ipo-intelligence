@@ -127,3 +127,18 @@ test("P5 consistent fractional prices and gains across detail, history and home"
   await page.getByRole("link",{name:"Home",exact:true}).click()
   await expect(page.locator(".recent").nth(1)).toContainText("−₹0.013")
 })
+
+test("P4 returning to a removed row clamps the page and focuses a surviving result", async ({page,site}) => {
+  await page.setViewportSize({width:390,height:844})
+  await page.goto(site.url+"#/results?page=2")
+  const first = page.locator("tbody tr a").first()
+  await first.click()
+  site.put("summary")
+  await check(page)
+  await expect(page.locator("h1")).toHaveText("Page unavailable")
+  await page.goBack()
+  await expect(page).not.toHaveURL(/page=2/)
+  await expect(page.locator("tbody tr")).toHaveCount(6)
+  await expect(first).toBeFocused()
+  await expect(first).toBeInViewport()
+})

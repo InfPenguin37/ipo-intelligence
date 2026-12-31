@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · P4 · Route pager actions through history and test mobile and desktop Back and Forward.
+Current step · P5 · Display published share prices and gains at compatible precision.
 
 ## R0 · Review only
 
@@ -67,6 +67,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · P1 | From c1b849f | npm run build and Playwright selection P1 plus clock-only boundaries passed 7/7. Both 200 and matching 304 now refresh the display clock before paint. |
 | 31 Dec · P2 | From 33b81d6 | npm run build and Playwright P2 plus visibility and persisted restoration passed 4/4. Hidden at load and restore now starts a timed interval. |
 | 31 Dec · P3 | From 14517a9 | Both formats accept offset-aware minutes throughout, including the optional next refresh. Validated the same minute sample in Python and Chrome. 20 unit and 2 focused browser cases passed. |
+| 31 Dec · P4 | From e79590e | Five browser checks passed across explicit Next, Previous, Back, Forward, filtered return and a disappearing issuer. Pager focus and scroll use the same navigation path as row links. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.

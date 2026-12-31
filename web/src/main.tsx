@@ -14,20 +14,28 @@ const pages = {home:"Home",open:"Open IPOs",upcoming:"Upcoming",results:"Listing
 const titles = {...pages,ipo:"IPO details",missing:"Page unavailable"}
 history.scrollRestoration="manual"
 
+function rememberPosition(id:string) {
+  history.replaceState({...history.state,scroll:scrollY,row:id},"")
+}
+
 function useNavigation() {
   const [current,set] = useState(()=>route(location.hash))
   const [entry,reset] = useState(0)
-  const focus = useRef<"new"|"restore"|null>("new")
-  const change:Change = useCallback((next,replace=false)=>{
+  const focus = useRef<"new"|"restore"|"page"|null>("new")
+  const change:Change = useCallback((next,{replace,pager}={})=>{
     const hash = link(next)
     if (!replace && hash!==location.hash) {
-      history.pushState({internal:true},"",hash)
+      if (pager) {
+        rememberPosition(pager)
+        focus.current = "page"
+      }
+      history.pushState({internal:true,pageStart:!!pager},"",hash)
     } else history.replaceState(history.state,"",hash)
     set(next)
   },[])
   useEffect(()=>{
     const visit = ()=>{
-      focus.current = history.state?.scroll !== undefined ? "restore" : (focus.current ?? "new")
+      focus.current = history.state?.scroll !== undefined ? "restore" : history.state?.pageStart ? "page" : "new"
       reset(n=>n+1)
       set(route(location.hash))
     }
@@ -41,9 +49,20 @@ function useNavigation() {
       history.replaceState(history.state,"",link(current))
     }
     if (!focus.current) return
-    const previous = focus.current==="restore" ? history.state : null
+    const action = focus.current
     focus.current = null
-    const target = document.getElementById(previous?.row || current.params.topic || "content") ?? document.getElementById("content")
+    const previous: {row:string,scroll:number} | null = action==="restore" ? history.state : null
+    const anchor = previous?.row ? document.getElementById(previous.row) : null
+    // The previous page or row may have disappeared in a newer publication.
+    if (action==="page" || (previous?.row && (!anchor || anchor.matches(":disabled")))) {
+      const first = document.querySelector<HTMLAnchorElement>("#list-page tbody a")
+      if (first) {
+        first.focus({preventScroll:true})
+        first.closest("table")?.scrollIntoView({block:"start"})
+        return
+      }
+    }
+    const target = anchor || document.getElementById(current.params.topic || "content")
     target?.focus({preventScroll:true})
     if (previous) window.scrollTo(0,previous.scroll)
     else if (current.params.topic) target?.scrollIntoView()
@@ -53,7 +72,7 @@ function useNavigation() {
     const a = (e.target as Element).closest("a")
     if (!a || !a.hash.startsWith("#/") || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
     e.preventDefault()
-    history.replaceState({...history.state,scroll:scrollY,row:a.id},"")
+    rememberPosition(a.id)
     if (a.closest("dialog")) a.closest("dialog")?.close()
     focus.current="new"
     reset(n=>n+1)
