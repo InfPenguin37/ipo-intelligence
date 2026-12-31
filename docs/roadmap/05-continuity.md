@@ -1,12 +1,12 @@
 # Phase 5 · Continuity and execution prompts
 
-**30 December 2026 · Planning complete. Implementation blocked.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) merged at `9e1f7357fb8093fe2883a98a6a7c337dbc87ad7d`. Joy chose a further Phase 4 review before 5A. R0 requested [P52–P56 corrections](04-postmerge.md). Independent retest, owner acceptance, prototype assignment, design approval, package approval, 5B and 5C are all pending. This document grants no execution authority by itself.
+**31 December 2026 · R0 complete. Await R04.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) after a fresh implementer retest. Verify the corrective merge and wait for a separate 5A assignment. Design approval, package approval, 5B and 5C remain pending. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
 ## R0 · Review only
 
-**Original review completed.** R0 requested changes. The next review is [independent retesting through P58](04-followup-review.md). The following merged-baseline checks are retained for reference.
+**Historical review instructions.** The [entry decisions](05-acceptance.md#entry-decisions) record the outcome. The following merged-baseline checks and prompt are retained for reference.
 
 ```sh
 git status --short --branch
@@ -31,7 +31,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 
 ## Future branch and checkpoint procedure
 
-- The local planning branch is `phase-5-website` based on the verified merge. Resume it if it contains the plans and correct ancestry. If Phase 4 receives a follow-up fix, verify the accepted revision is included before any coding. If the plans have already merged, use a fresh local branch from that verified base. Preserve all commits and unrelated changes. Avoid resets, forced updates or branch deletion.
+- The original `phase-5-website` branch at `1cf5f2a` predates the corrections. After R04, verify the merged base includes the acceptance entry and run `git merge-base --is-ancestor 46eaca0 origin/main`. Use a fresh local prototype branch from the verified merge. Preserve all commits and unrelated changes. Avoid resets, forced updates or branch deletion.
 - Keep planning documents in their own commit. Follow the [shared working agreement](README.md#working-agreement) and [test commands](05C-verification.md#c0--reproduce-from-a-known-revision). Use fresh fictional roots. Never install tools implicitly. No external preview, push, PR, merge, production data, live network collection or activation without specific authorization.
 - Work in the numbered order within the assigned milestone. Before each section update the current step. After each section update this log and the affected acceptance rows, commit a small logical unit if authorized, and record the SHA in the next entry or milestone handoff. Keep earlier evidence. Do not mark unexercised criteria as passed.
 - If interrupted, preserve the working tree and write the exact next action and command. Include staged and unstaged files, last successful check, unresolved failure and gates. Resume the same step. No guessing that a background run succeeded. Finish unrelated authorized checks when one dependency is missing.
@@ -40,7 +40,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | Step | Revision / state | Evidence and exact next action |
 | --- | --- | --- |
 | Planning | 1cf5f2a | Phase 5 documents only. This branch predates the corrective pass. |
-| R0 | Changes requested at 9e1f735 | [H33–H39](04-postmerge-review.md) locally tested at c5e703e. [H40–H44](04-followup-review.md) tested at 1d1b9c9. No 5A until independently retested, accepted and separately assigned. |
+| R0 | Locally accepted 31 December 2026 | [H33–H39](04-postmerge-review.md) tested at c5e703e. [H40–H44](04-followup-review.md#local-acceptance) tested at 1d1b9c9 and retested at 46eaca0. Joy accepted the local result. R04 pending. |
 | A0–A8 | Blocked | [Prototype guide](05A-prototype.md). Keep 5B blocked until Joy approves the exact design. |
 | B0–B6 | Blocked | [Website guide](05B-website.md). Dependencies require separate approval. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
@@ -49,7 +49,7 @@ Add one row per executed section. Use the format “date · section · SHA · ac
 
 ## Prompt for Sol · 5A only after R0, acceptance and assignment
 
-> Implement only Phase 5A from docs/roadmap/05A-prototype.md, A0 through A8. Read the master roadmap, 05-continuity, 05-website, 05-acceptance, final owner decisions, ML deferral and Phase 4 contract first. Verify the further Phase 4 review, Joy's local acceptance and this 5A assignment before coding. Resume the local plan branch safely. Preserve earlier history and commit plans separately if pending.
+> Implement only Phase 5A from docs/roadmap/05A-prototype.md, A0 through A8. Read the master roadmap, 05-continuity, 05-website, 05-acceptance, final owner decisions, ML deferral and Phase 4 contract first. Verify the further Phase 4 review, Joy's local acceptance and this 5A assignment before coding. Start from the verified corrective merge using the branch procedure above. Preserve earlier history.
 >
 > Produce one polished, locally clickable mobile and desktop prototype with fictional data, a fixed IST review day and realistic missing, stale, partial and corrected examples. Use the light financial-publication direction. Prioritize closing-today and open IPOs, then the next openings and latest verified gains. Use sortable lists, one searchable Listing results page, a reserved unavailable forecast section on every detail and a separate unavailable accuracy section on results. Demonstrate all seven walkthroughs. Preserve exact screenshot evidence, the design revision, a preview command and a short walkthrough in 05A-review.md.
 >

@@ -1,6 +1,6 @@
 # Phase 4 · Persistent storage and zero-cost hosting
 
-**Merged via [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) at 9e1f735.** R0 requested corrections beyond [the previous closure](04-closure-review.md). The [P52–P58 local handoff](04-followup-review.md) awaits independent review and Joy’s acceptance. 5A, external operation, ML and Phase 3D.2 remain unassigned.
+**Accepted locally · 31 December 2026.** [PR #6](https://github.com/InfPenguin37/ipo-intelligence/pull/6) merged at `9e1f735`. Joy accepted the [P52–P58 corrections after the implementer retest](04-followup-review.md#local-acceptance). 5A, external operation, ML and Phase 3D.2 remain unassigned.
 
 **Observation-only milestone.** Require accepted [3D.1 offline evidence](03D-acceptance.md) and separate authorization. [3D.2](03D-live.md) may remain pending during local work. Compare designs, simulate staging locally and rehearse recovery with synthetic data. External resources, credentials, real transfers, scheduled jobs and deployment require separate authorization. Keep remote claims unverified until measured. Forecast and accuracy fields must support unavailable states. Do not provision models or run ML jobs. [Restart rules](02-ml-deferred.md)
 

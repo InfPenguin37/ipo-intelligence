@@ -1,5 +1,7 @@
 # Phase 4 acceptance register
 
+**Local acceptance · 31 December 2026.** Joy accepted all 62 local criteria after the [implementer retest and owner disposition](04-followup-review.md#local-acceptance) at `46eaca0`. No separate reviewer approval is claimed. X01–X07 remain open. The following handoffs preserve the evidence and decisions as they stood at each checkpoint.
+
 **H44 · 31 December 2026.** Review at 7d90602 identified P57 and P58. [New local evidence](04-followup-review.md) for D03, D10, C02, C09 and C10 supplements 57 retained results. All 62 have local evidence. Independent review and Joy’s decision are pending.
 
 **Post-merge status · 30 December 2026.** PR #6 merged at `9e1f735`. R0 requested [H33–H39](04-postmerge.md). [H39](04-postmerge-review.md) provides new local evidence for 13 reopened criteria and two extended to the initial store. The other 47 local results and prior evidence are retained. Independent retest and Joy’s acceptance are pending. Keep the following local evidence intact. Neither 5A nor an external operation is authorized by the merge.

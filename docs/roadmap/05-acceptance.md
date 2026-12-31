@@ -1,6 +1,6 @@
 # Phase 5 · Acceptance register
 
-**Planning baseline, 30 December 2026.** PR #6 is merged. R0 requested changes. Independent retest of the corrections is pending. No implementation criteria or design approvals are granted. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
+**31 December 2026.** Joy accepted local Phase 4 following the corrective retest. R04 requires a separate assignment. No Phase 5 implementation criteria or design approvals are granted. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
 
 Each row has one primary proof. Add a link to the command, screenshot, decision or review entry and identify the tested SHA, scenario and observed result. Record failures before fixes. Use PENDING, IN PROGRESS, BLOCKED, PASS or FAIL. Only the owner may mark a decision ACCEPTED or DEFERRED. A partial result stays open. A passing suite cannot substitute for visual, assistive technology or approval evidence. Preserve prior findings when a row is reopened.
 
@@ -9,9 +9,9 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
 | R01 | Further review of merged Phase 4 including 62 rows, P44–P51 and website dependencies | PASS | Review performed at 9e1f735. [P52–P56](04-postmerge.md) require changes under R02 |
-| R02 | Blocking findings resolved and independently retested or explicitly dispositioned | BLOCKED | [H39](04-postmerge-review.md) and [H44](04-followup-review.md) locally tested through 1d1b9c9. Independent review pending. |
-| R03 | Joy accepts local Phase 4 with residual external boundaries recorded | BLOCKED | R01–R02 |
-| R04 | Joy specifically assigns local 5A | BLOCKED | R03 |
+| R02 | Blocking findings resolved and independently retested or explicitly dispositioned | PASS | [Owner disposition of P52–P58](04-followup-review.md#local-acceptance) after the implementer retested `46eaca0`. No separate reviewer sign-off. |
+| R03 | Joy accepts local Phase 4 with residual external boundaries recorded | ACCEPTED | 31 December 2026 · Joy accepted the local rehearsal with [X01–X07](04-acceptance.md#external-decisions) pending. |
+| R04 | Joy specifically assigns local 5A | PENDING | Await an explicit prototype assignment. Verify the accepted base before A0. |
 
 ## 5A · Prototype
 
