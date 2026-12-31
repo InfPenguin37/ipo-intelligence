@@ -1,6 +1,6 @@
 # Phase 5 · Acceptance register
 
-**31 December 2026.** Joy accepted local Phase 4 following the corrective retest. A01–A15 have [prototype evidence](05A-review.md) at `8a63979`. A16 awaits Joy’s decision. Functional implementation remains blocked. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
+**31 December 2026.** Joy accepted local Phase 4 following the corrective retest and [approved the prototype](05A-review.md#design-decision) at `8a63979`. The mark can change later. Next is 5B tooling and baseline review. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
 
 Each row has one primary proof. Add a link to the command, screenshot, decision or review entry and identify the tested SHA, scenario and observed result. Record failures before fixes. Use PENDING, IN PROGRESS, BLOCKED, PASS or FAIL. Only the owner may mark a decision ACCEPTED or DEFERRED. A partial result stays open. A passing suite cannot substitute for visual, assistive technology or approval evidence. Preserve prior findings when a row is reopened.
 
@@ -32,14 +32,14 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | A13 | Seven walkthroughs with observed revisions, checks and usability limitations | PASS | [Seven developer journeys passed after corrections](05A-design.md#a6--developer-walkthrough) |
 | A14 | Desktop and phone galleries, 320 px and tablet evidence, keyboard and zoom | PASS | [30 screenshots](05A-evidence/README.md) · 110 viewport checks, keyboard focus and 200% root text. [Driver](../../design/checks/phase5.mjs) |
 | A15 | Reproducible prototype SHA, preview command, review packet and regression checks | PASS | [Review packet, exact SHA and commands](05A-review.md) · 8a63979, Chrome walkthrough and 848 Conda tests passed. |
-| A16 | Joy approves specified design revision, identity, hierarchy, navigation, mobile and unavailable sections | PENDING | [Design decision](05A-review.md#design-decision) on `8a63979` required from Joy. |
+| A16 | Joy approves specified design revision, identity, hierarchy, navigation, mobile and unavailable sections | ACCEPTED | 31 December 2026 · [Joy approved 8a63979](05A-review.md#design-decision). The symbol beside the name can be revisited later. |
 
 ## 5B · Functional preview
 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
-| B01 | Explicit 5B assignment, approved design and baseline ancestry | BLOCKED | A16 |
-| B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | BLOCKED | B01 and tooling proposal |
+| B01 | Explicit 5B assignment, approved design and baseline ancestry | IN PROGRESS | Verified `56a50a1` and `8a63979` are ancestors of `bc28ef0`. No design or screenshot changes. Confirm implementation scope before coding. |
+| B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | PENDING | [Proposal for Joy](05B-tooling.md). No installation approved. |
 | B03 | Standalone React and strict TypeScript project, locked dependencies, clean static build | PENDING | — |
 | B04 | Allowlisted loopback server with no private paths, writes, upstream calls or directory listing | PENDING | — |
 | B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PENDING | — |

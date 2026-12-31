@@ -1,6 +1,6 @@
 # IPO Intelligence · Phase 5A design review
 
-**31 December 2026 · Awaiting Joy's decision.** Review `8a639793f8b48caca5c6b5ad4704abe771794903` on local branch `phase-5a-prototype`. This is the prototype and screenshot revision. A8 adds only review documentation. PR #7 merge `56a50a1` is the base. The entire [review gallery](05A-evidence/README.md) sits outside the served directory.
+**31 December 2026 · Approved by Joy.** The design and screenshot revision is `8a639793f8b48caca5c6b5ad4704abe771794903` on local branch `phase-5a-prototype`. A8 adds only review documentation. PR #7 merge `56a50a1` is the base. The entire [review gallery](05A-evidence/README.md) sits outside the served directory.
 
 ## Open the prototype
 
@@ -64,8 +64,10 @@ node design/checks/phase5.mjs gallery "$(mktemp -d)"
 
 These checks use developer-operated Chrome with emulated viewports and enlarged text. They do not establish real user comprehension, physical device or Safari behavior, screen reader compatibility or complete accessibility conformance. A later functional build needs those checks. The busy-day history and aggregate numbers are simulated from local examples. Reader time is pinned. Changing the selector replaces the example. There is no live clock, provider access, production schema reader, data synchronization, permission enforcement test, load test or hosting claim. The conditions illustrated for S13–S20 do not satisfy the 5B–5C integration requirements.
 
-No known blocking design defect remains from the walkthrough. Before functional work, record Joy's revisions or approval against the exact SHA. The production site must remain independent of this study. Do not ship the sample records or toolbar. Leave 3D.2, external gates, real publication and ML deferred.
+No known blocking design defect remains from the walkthrough. The production site must remain independent of this study. Do not ship the sample records or toolbar. Leave 3D.2, external gates, real publication and ML deferred.
 
 ## Design decision
 
-**A16 is pending.** Please approve, request revisions or defer the prototype at `8a63979`. Consider the identity and navigation, open-first order, issue details and sources, listing history and calculation, unavailable forecast and accuracy sections, and phone experience. Include any requested changes by screen. Approval covers design only. A separate 5B assignment and named tooling approval are required before the functional build or package installation.
+**A16 accepted · 31 December 2026.** Joy approved `8a63979` for the phone and desktop experience, including the IPO Intelligence name, open-first hierarchy, navigation, issuer detail, listing results and unavailable forecast and accuracy sections. The geometric mark beside the name is provisional. Keep it for now and revisit it later without delaying the functional preview. The name should remain readable and accessible on its own if the mark changes. No redesign was requested.
+
+The reviewed prototype and screenshots remain unchanged. The [functional website](05B-website.md) has a separate tooling decision. This approval does not cover installation, integrated verification or release.

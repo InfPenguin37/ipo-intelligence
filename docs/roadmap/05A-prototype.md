@@ -1,6 +1,6 @@
 # Phase 5A · Design the IPO website and stop for Joy
 
-**A0–A8 delivered for [design review](05A-review.md). A16 is pending.** Original assignment follows. After the further Phase 4 review, local acceptance and Joy's separate assignment, deliver one clickable, polished, fictional prototype. Read the [phase brief](05-website.md), [continuity](05-continuity.md) and [acceptance register](05-acceptance.md) first. Complete A0–A8 in order. Do not build the functional site, connect the publisher or start 5B.
+**A0–A8 complete. [A16 accepted at 8a63979](05A-review.md#design-decision).** Original assignment follows. After the further Phase 4 review, local acceptance and Joy's separate assignment, deliver one clickable, polished, fictional prototype. Read the [phase brief](05-website.md), [continuity](05-continuity.md) and [acceptance register](05-acceptance.md) first. Complete A0–A8 in order. Do not build the functional site, connect the publisher or start 5B.
 
 ## A0 · Confirm the starting point
 
