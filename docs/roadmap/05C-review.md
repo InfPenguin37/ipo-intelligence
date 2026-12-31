@@ -17,3 +17,28 @@ The Python baseline passed 217 CLI and tracking checks (12.05 s), 236 Phase 4 ch
 ## C1 · Independent answers
 
 [Scenario generator](../../web/tests/scenarios.py) returns the original Python-validated bytes, inspector result and a separate expected projection. [Truth checks](../../web/tests/browser/truth.spec.ts) compare fixed literal answers with that projection and the built browser output. Run `npm run test:e2e -- truth.spec.ts`. Initial 9/10 traced to an exact label-text lookup that included select options. Targeting the combobox by accessible name gave 10/10 alongside 30 unit tests. The controlled summary matched 4 verified, 2 due, 2 positive, 1 negative, 1 flat and 3 percentages, +5.48% mean and 0.00% median. Loss filtering preserved those totals. NSE-only ₹5 to −₹1 showed −₹6 and −120%. A later 12× reading after 0× kept its new time. Withdrawal removed it. V1/v2 omissions and amendments are also checked in C2.
+
+## C2 · Combined journeys
+
+`npm run test:e2e -- journeys.spec.ts` passed 11 journeys. The new [combined cases](../../web/tests/browser/journeys.spec.ts) and [truth checks](../../web/tests/browser/truth.spec.ts) use barriers, explicit clocks and atomic fixture switches. Matching checks in [read](../../web/tests/browser/read.spec.ts), [failures](../../web/tests/browser/failures.spec.ts), [corrections](../../web/tests/browser/corrections.spec.ts) and the Python preview tests remain part of the full run.
+
+| Journey | Scenarios | What the assertions established |
+| --- | --- | --- |
+| J01 | S01, S02, S03 | A phone Back traversal restored focus and scroll. The complete empty calendar showed a next offer. A partial one retained its warning. The original no-announcement and failed cases also ran. |
+| J02 | S11, S12, S17 | Moved 13 to 16 April, added a namesake opening 14 April and revisited the original exact key. Paused, suspended, withdrawn, awaiting and closed groups remained distinct. |
+| J03 | S15 | Date error retained valid rows. Ties used ID order. Nulls remained last. Page 2 clamped to 1 after replacement. |
+| J04 | S16, S17 | Held a real earlier response across an issuer switch and timeout. After a successful retry the obsolete response could not replace the corrected +₹23 on detail or history. |
+| J05 | S03, S13, S16 | Timeout before IST midnight kept the snapshot dated. Midnight removed today's claims, then the new activation cleared the outage. |
+| J06 | S05, S14, S16 | Disconnected cold start and missing file, success, explicit withdrawal, Back and narrower recovery. No stale issuer, old QIB or hidden source after denial. |
+| J07 | S14 | A matching 304 reused the file. A mismatched one cleared data and the next request's conditional tag. New activation of unchanged semantic content was accepted. |
+| J08 | S08, S09, S10, S14 | NSE pending, +₹22, +₹23, pending again and an older cutoff reactivated at 11:00. C1 also checks BSE-only, flat, undefined and unknown venue. |
+| J09 | S04, S05, S07 | Same-time QIB and NII, carried retail at its earlier time, 12 → 0 → retry → 12 → withdrawn. Partial financials kept periods, losses and unknown units. |
+| J10 | S06, S13 | Compared with the inspector at 44:59, 45:00 and 17:00. Unknown start stayed unknown. One combined close, no missing-day interpolation and a delayed receipt. |
+| J11 | S14, S16, S18 | Seven damaged or restricted replacements under a valid conditional tag returned 503 without body or tag. Each recovered. Existing checks cover future activation and invalid response identity. |
+| J12 | S17, S18 | Reloaded a detail, rejected an unknown key and kept markup inert. Editor, private, encoded path and POST checks returned empty errors. The unchanged document revalidated. |
+| J13 | S13 | Both Los Angeles and Kolkata browser timezones retained one pending listing across New Year and flipped grace at exactly 07:30 IST. |
+| J14 | S20 | Concurrent access and replacement are exercised in C4. |
+| J15 | S19 | Keyboard and withheld states are exercised in C3. |
+| J16 | S14, S16 | Build failure and recovery are exercised in C5. |
+
+Repeat command `npm run test:e2e -- --repeat-each=3 -g 'J0[4-9]|J11|P[12] |visibility and persisted|late response|field withdrawal|deliberate rollback' --output=test-results/repeated` passed 57 executions in 28.4 s. These are 19 existing selections repeated three times.
