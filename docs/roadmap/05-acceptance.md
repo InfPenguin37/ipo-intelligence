@@ -63,7 +63,7 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 
 | ID | Evidence required | State | Evidence |
 | --- | --- | --- | --- |
-| C01 | Reproducible package setup and two clean builds with reviewed manifests | IN PROGRESS | Lock b80e5a2f checked. First clean build matched. Repeat in C5. |
+| C01 | Reproducible package setup and two clean builds with reviewed manifests | PASS | Lock b80e5a2f checked. First clean build matched. Repeat in C5. Both fresh archives matched the measured dist, including the manifest. |
 | C02 | Python inspector, CLI, validated bytes and rendered truth table match at fixed clocks | PASS | CLI smoke v1 and v2 passed. [10 truth journeys](05C-review.md#c1--independent-answers) passed. Combined cases next. J02, J07, J11 and J13 complete the truth comparisons. |
 | C03 | All S01–S20 and J01–J16 addressed individually with evidence, limitations recorded | PASS | J09–J10 in truth.spec.ts. [J01–13](05C-review.md#c2--combined-journeys) passed. J14–16 pending. J15 passed at 320px. J14 passed all four profiles, J16 next. J16 passed. All J01–16 and S01–20 mapped including the limits of keyboard automation. |
 | C04 | Three repeated race, withdrawal, revalidation and rollback rounds | PASS | 57/57 in three rounds, 19 cases each. |
@@ -76,7 +76,7 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | C11 | 10/25/25/50-client runs with observed request counts and ₹0 assumptions revisited | PASS | 10 clients completed. 25-client burst reset twice. Three J14 rounds passed. No dropped connections or unexpected status. [J14 and scenario bytes](05C-review.md#c4--performance-privacy-and-transfer). Retry and no-cache assumptions explicit. |
 | C12 | Static rollback or first-release fallback exercised without data or permission rollback | PASS | First-release stop and restore next. [J16 rollback](../../web/tests/browser/rollback.spec.ts) in 252 ms, no data or permission rollback. |
 | C13 | Full isolated Conda suite, Phase 4 and private UI regressions, strict 3B guard, build and diff checks | IN PROGRESS | Baseline dbf1be7 passed all suites. |
-| C14 | Review packet includes tested SHAs, exact commands, screenshots, blockers and next safe action | IN PROGRESS | Packet and measurements assembled. Candidate retest pending. |
+| C14 | Review packet includes tested SHAs, exact commands, screenshots, blockers and next safe action | IN PROGRESS | Packet and measurements assembled. Candidate retest pending. Recorded test-only pager locator adjustment and retest. |
 | C15 | Independent review disposition and Joy's explicit decision on local functional preview | BLOCKED | C01–C14 |
 
 ## Explicit exclusions
