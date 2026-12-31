@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · A2. Establish visual system and component sheet.
+Current step · A3. Build shared fictional scenarios and fixed clocks.
 
 ## R0 · Review only
 
@@ -46,6 +46,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | R04 | Assigned 31 Dec 2026 | Fresh branch `phase-5a-prototype` from `56a50a1`. Only [A0–A8](05A-prototype.md). Stop for design review. |
 | A0 · 31 Dec 2026 | From 56a50a1 | Verified base, full pytest 848 passed, strict guard passed. [Inventory](05A-design.md). A01–02. Next annotate layouts. |
 | A1 · 31 Dec 2026 | From 643fa38 | [Annotated layouts and paths](05A-design.md#a1--layouts-and-journeys) for A03. Next build tokens and components. |
+| A2 · 31 Dec 2026 | From 4c3744f | [Component sheet](../../design/phase-5/sheet.html) and local CSS. A04 awaits measured visual checks. Next create shared examples. |
 | B0–B6 | Blocked | [Website guide](05B-website.md). Dependencies require separate approval. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 

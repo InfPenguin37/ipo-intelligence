@@ -20,7 +20,7 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | A01 | A0 branch, approved base, isolated baseline, no real data or packages | PASS | [Baseline and branch](05A-design.md#a0--inventory-before-styling) · 56a50a1, 848 passed |
 | A02 | Field, source, timing, unit, availability and action inventory | PASS | [Field and action inventory](05A-design.md#a0--inventory-before-styling) |
 | A03 | Annotated desktop and phone flows with a single visual direction | PASS | [Desktop, phone and return paths](05A-design.md#a1--layouts-and-journeys) |
-| A04 | Visual tokens, visible focus, measured contrast, components and long-name example | PENDING | — |
+| A04 | Visual tokens, visible focus, measured contrast, components and long-name example | IN PROGRESS | [Component sheet](../../design/phase-5/sheet.html) · visual checks in A7 |
 | A05 | Separate local prototype and dated fictional scenarios, no production or external dependencies | PENDING | — |
 | A06 | Home prioritizes closing-today and open issues. One action to detail. S01–S03 | PENDING | — |
 | A07 | Sortable Open and chronological Upcoming with exceptions, duplicate names and reset. S11–S12 | PENDING | — |
