@@ -1,6 +1,6 @@
 # Phase 5 · Acceptance register
 
-**31 December 2026.** Joy accepted local Phase 4 following the corrective retest and [approved the prototype](05A-review.md#design-decision) at `8a63979`. The mark can change later. Local 5B tracking follows the PR #8 merge. 5C remains separate. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
+**31 December 2026.** Joy accepted local Phase 4 following the corrective retest and [approved the prototype](05A-review.md#design-decision) at `8a63979`. The mark can change later. B01–B19 reference [candidate a5d2c39](05B-review.md) unless a baseline is specified. 5C remains separate. [Execution order](05-continuity.md) · [Scenarios S01–S20](05-website.md#4--shared-fictional-scenario-catalogue) · [Journeys J01–J16](05C-verification.md#c2--end-to-end-failure-and-recovery-combinations).
 
 Each row has one primary proof. Add a link to the command, screenshot, decision or review entry and identify the tested SHA, scenario and observed result. Record failures before fixes. Use PENDING, IN PROGRESS, BLOCKED, PASS or FAIL. Only the owner may mark a decision ACCEPTED or DEFERRED. A partial result stays open. A passing suite cannot substitute for visual, assistive technology or approval evidence. Preserve prior findings when a row is reopened.
 
@@ -40,7 +40,7 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | --- | --- | --- | --- |
 | B01 | Explicit 5B assignment, approved design and baseline ancestry | PASS | Local 5B assigned. PR #8 merge 9473003 contains 8a63979 and approved gallery unchanged. [B0](05-continuity.md). |
 | B02 | Explicit package/tooling decision, exact versions, allowed installation and script scope | PASS | Joy continued after the scoped request. [Exact scope and lock review](05B-tooling.md). |
-| B03 | Standalone React and strict TypeScript project, locked dependencies, clean static build | IN PROGRESS | Offline strict install and build passed with 61 packages after deduplication. Reproduce from archive in B6. |
+| B03 | Standalone React and strict TypeScript project, locked dependencies, clean static build | PASS | [Clean build and lock hashes](05B-review.md#reproduction-and-measurements) · 61 packages installed offline, strict TypeScript, matching builds. |
 | B04 | Allowlisted loopback server with no private paths, writes, upstream calls or directory listing | PASS | `tests/test_5_preview.py` exercises the exact allowlist, symlinks, host and method handling. Loopback journeys follow in B5. |
 | B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PASS | `web/tests/unit/contract.test.ts` covers both formats, optional refresh, strict nested fields, future times and nulls. |
 | B06 | Reader-backed malformed input, ETag integrity, conditional responses and fail-closed errors. S16/S18 | PASS | `contract.test.ts`, `test_5_preview.py` and `failures.spec.ts` reject damaged, conditional, mismatched, redirected and unauthorized responses. |
@@ -55,8 +55,8 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | B15 | Milestone grouping, gaps and no intraday archive. J10 | PASS | `read.spec.ts` verifies three events with a combined daily and final close, delayed receipt and no intervening rows. |
 | B16 | Searchable results reconcile verified and due counts, dates, denominator and unfiltered summary. S08–S10/S15 | PASS | `read.spec.ts` reconciles 4 verified, 2 due and 3 percentages with a one-loss filter, inclusive dates and 28-row separate sample. |
 | B17 | Accessible methodology, forecast and accuracy areas without output or operator instructions | PASS | `layout.spec.ts` checks accessible routes. `read.spec.ts` checks both unavailable areas. Methodology also opens after denial. |
-| B18 | Approved prototype comparison, no demo controls in build and no unauthorized changes | IN PROGRESS | Approved CSS and mark retained. 42 widths/routes passed. B6 to inspect served assets and compare captures. |
-| B19 | Local commands verified, operator runbook, candidate SHA and continuation recorded | PENDING | — |
+| B18 | Approved prototype comparison, no demo controls in build and no unauthorized changes | PASS | [Screen comparison](05B-evidence/README.md) and [asset inspection](05B-review.md) · 14 captures, 42 layout probes, no 5A changes or scenario launcher. |
+| B19 | Local commands verified, operator runbook, candidate SHA and continuation recorded | PASS | [Runbook and evidence](05B-review.md#try-the-local-preview) · a5d2c39. Both original inspections and fictional loopback smoke passed. B20 stays gated. |
 | B20 | Assignment covers 5C or Joy separately assigns verification | BLOCKED | B01–B19 |
 
 ## 5C · Integrated evidence

@@ -4,6 +4,8 @@
 
 Joy confirmed Astra coding separately, then replied “Please continue” to the specific installation request. Scope covers the exact versions below, their dependencies, temporary npm and local checks. No global install, lifecycle scripts, browser downloads, extra packages or deployment. Verified the temporary npm tarball against the registry SHA-512. The strict engine and peer lock-only resolution found 88 registry entries with SHA-512, including 29 optional entries. All direct integrities matched the version metadata. Licences reported were MIT (64), MPL-2.0 (14), Apache-2.0 (7), ISC (2) and BSD-3-Clause (1). Only optional fsevents declared an installation script. Leave scripts disabled. The lock includes Mac arm64 Rolldown and Lightning CSS.
 
+**Final resolution.** See [tested environment and lock](05B-review.md#reproduction-and-measurements). Used existing Node 24.22.3 for native binding compatibility. The final graph has 87 entries, 29 optional, with 6 Apache-2.0 packages. The only removal was a duplicate playwright-core. The remaining 1.65.2 satisfies both the runner and axe. No direct version changed.
+
 ## Scope for the decision
 
 Build a local static React site and its tests in `web/`. Use a separate loopback preview backed by the existing Phase 4 Python reader and fictional files only. Keep the public bundle independent of the prototype. There is no running Node service, paid account, real data, cloud deployment or recurring cost in this work.

@@ -1,10 +1,10 @@
 # Phase 5 · Continuity and execution prompts
 
-**31 December 2026 · Local prototype approved.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. 5C requires separate assignment. This document grants no execution authority by itself.
+**31 December 2026 · Local 5B candidate ready for review.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. 5C requires separate assignment. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · B6 · Clean candidate retest. Run the C0 Python and frontend commands, compare dist hashes and record review evidence.
+Current step · 5B local implementation complete. Stop for review. Read [05B-review.md](05B-review.md). If separately assigned 5C, first check `git diff --exit-code a5d2c39..HEAD -- web scripts tests src design` and start at C0.
 
 ## R0 · Review only
 
@@ -55,13 +55,14 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | A8 · 31 Dec 2026 | From 8a63979 | [Review and reproduction](05A-review.md) for 8a63979. C0 passed 217 CLI and tracking, 236 Phase 4, full 848, strict guard zero open. A15 complete. Wait for A16 before any further work. |
 | A16 · 31 Dec 2026 | Accepted · 8a63979 | Joy approved the phone and desktop design. Symbol reconsideration deferred. Verified `git diff --exit-code 8a63979..bc28ef0 -- design docs/roadmap/05A-evidence`. |
 | B0 · 31 Dec 2026 | Preparation from bc28ef0 | [Version and permissions proposal](05B-tooling.md). Node 24.24.0 present. npm, tsc and Vite absent from PATH. No installation. Next check B01 and B02 before starting B1. |
-| B0 | From 9473003 | 5B and named tools approved separately. Design matches 8a63979. C0 isolated Conda passed 217 CLI/tracking (11.78 s), 236 Phase 4 (28.50 s), 848 full (61.66 s), strict guard zero open. [Lock review](05B-tooling.md). |
-| B1 | From c5cffa2 | Reviewed lock installed 62 packages with scripts disabled. App Node 24.24.0 rejected Rolldown signing. Existing local Node 24.22.3 built the shell. Four raw HTTP tests passed, including replacement and conditional failures. |
-| B2 | From 7ededfc | Both untouched fixtures passed byte verification. Four contract tests passed plus 13 Python-validated fictional variants including revisions, delayed receipts and absent fields. |
-| B3 | From c9059b5 | Seven unit tests passed. History matches Python 25 verified and 3 due across two pages. Covered exact IDs, non-unique names, exception groups, range errors, zero and both sort directions. |
-| B4 | From 3410b95 | 17 unit tests passed. Inspector parity on multi-day sessions and calendar cutoff, exact 45 minute and New Year boundaries, bounded loads, old completions, rollback and denial. |
-| B5a | From 0480c0d | Playwright and axe selected different core types. Reused the locked runner core 1.65.2 for both. Only the duplicate 1.66.1 disappeared. Keep original Python JSON bytes. Full browser matrix passed on working tree, candidate retest due B6. |
-| B5b | From d9f6b42 | Built all six route families. Fixed double Back focus handling, Escape with search text, search naming and narrow table spacing. npm run build, npm test (18) and npm run test:e2e (12 in 14.2 s) passed. 42 viewport checks plus 20 automated accessibility scans. See B06–B17. |
+| 31 Dec · B0 | c5cffa2 from 9473003 | 5B and named tools approved separately. Design matches 8a63979. C0 isolated Conda passed 217 CLI/tracking (11.78 s), 236 Phase 4 (28.50 s), 848 full (61.66 s), strict guard zero open. [Lock review](05B-tooling.md). |
+| 31 Dec · B1 | 7ededfc from c5cffa2 | Reviewed lock installed 62 packages with scripts disabled. App Node 24.24.0 rejected Rolldown signing. Existing local Node 24.22.3 built the shell. Four raw HTTP tests passed, including replacement and conditional failures. |
+| 31 Dec · B2 | c9059b5 from 7ededfc | Both untouched fixtures passed byte verification. Four contract tests passed plus 13 Python-validated fictional variants including revisions, delayed receipts and absent fields. |
+| 31 Dec · B3 | 3410b95 from c9059b5 | Seven unit tests passed. History matches Python 25 verified and 3 due across two pages. Covered exact IDs, non-unique names, exception groups, range errors, zero and both sort directions. |
+| 31 Dec · B4 | 0480c0d from 3410b95 | 17 unit tests passed. Inspector parity on multi-day sessions and calendar cutoff, exact 45 minute and New Year boundaries, bounded loads, old completions, rollback and denial. |
+| 31 Dec · B5a | d9f6b42 from 0480c0d | Playwright and axe selected different core types. Reused the locked runner core 1.65.2 for both. Only the duplicate 1.66.1 disappeared. Keep original Python JSON bytes. Full browser matrix passed on working tree, candidate retest due B6. |
+| 31 Dec · B5b | a5d2c39 from d9f6b42 | Built all six route families. Fixed double Back focus handling, Escape with search text, search naming and narrow table spacing. npm run build, npm test (18) and npm run test:e2e (12 in 14.2 s) passed. 42 viewport checks plus 20 automated accessibility scans. See B06–B17. |
+| B6 | From a5d2c39 | 31 Dec 2026 · [Candidate evidence, commands and limits](05B-review.md) · [Gallery](05B-evidence/README.md). B01–B19. C0 passed 217 CLI/tracking, 236 Phase 4, 852 full, strict guard 0 open. Offline clean build identical, 18 unit, 12 browser and 12 repeated browser executions passed. B20 awaits a separate assignment. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
