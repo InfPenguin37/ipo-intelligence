@@ -44,8 +44,8 @@ Each row has one primary proof. Add a link to the command, screenshot, decision 
 | B04 | Allowlisted loopback server with no private paths, writes, upstream calls or directory listing | PASS | `tests/test_5_preview.py` exercises the exact allowlist, symlinks, host and method handling. Loopback journeys follow in B5. |
 | B05 | Strict v1/v2 mapping, missing activation and optional field handling. S14 | PASS | `web/tests/unit/contract.test.ts` covers both formats, optional refresh, strict nested fields, future times and nulls. |
 | B06 | Reader-backed malformed input, ETag integrity, conditional responses and fail-closed errors. S16/S18 | IN PROGRESS | B1 reader tests and B2 byte checks passed. Browser failure paths due B5. |
-| B07 | One active document, request generation and memory-only recovery. J04–J08 | PENDING | — |
-| B08 | Calendar grace, session cutoff, carried fields and IST rollover parity. S13 | PENDING | — |
+| B07 | One active document, request generation and memory-only recovery. J04–J08 | IN PROGRESS | `reader.test.ts` covers timeout, retry, old requests, denial, rollback and concealment. Browser checks due B5. |
+| B08 | Calendar grace, session cutoff, carried fields and IST rollover parity. S13 | IN PROGRESS | `reader.test.ts` compares Python times and exact thresholds. Verify on-screen changes in B5. |
 | B09 | Six route families, stable IDs, direct links, refresh, Back and focus restoration. S11/S17 | IN PROGRESS | Fragment parsing covered in `navigation.test.ts`. Browser history and focus follow in B5. |
 | B10 | URL filters, null-last numeric sort, range validation, tie order and pagination. J03 | IN PROGRESS | Selector and range tests pass. DOM behavior due B5. |
 | B11 | Responsive open-first Home, next opening, recent results and missing-feed treatment | PENDING | — |
