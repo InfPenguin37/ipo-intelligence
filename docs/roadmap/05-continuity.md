@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · C4 · Run full lab, four traffic profiles and measured budget comparison.
+Current step · C4 · Adjust loopback backlog, rerun IPO_PREVIEW_TRAFFIC=1 npm run test:e2e -- traffic.spec.ts and repeat. No retries.
 
 ## R0 · Review only
 
@@ -80,6 +80,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · C3 | From eedcebf | [Chrome and keyboard evidence](05C-review.md#c3--browser-and-accessibility). Fixed contrast, announcement, duplicate close and Back focus. 7/7 including zoom. SafariDriver permission and human review pending. |
 | 31 Dec · C4 pilot | From bcf6fbc | Pilot at bcf6fbc. Mobile cold Home LCP measured footer at 2240 ms, useful list 3237 ms. CLS 0.202. Compression and loading stability tests failed as expected. |
 | 31 Dec · C4 remedy | From f9e554d | Preview now compresses the static shell once per start and reserves space while loading. JSON bytes and tag unchanged. Five HTTP checks and the loading regression passed. |
+| 31 Dec · C4 load reproduction | From f9eb8e5 | Native lab passed on f9eb8e5. J14 failed twice with ECONNRESET during the 25-client burst. Python accept backlog was 5. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 

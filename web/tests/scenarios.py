@@ -147,9 +147,12 @@ def scenario(mode):
     if mode in ("reactivated", "corrected", "pending", "removed", "withheld", "amended", "moved", "returned"):
         doc["activated_at"] = "2026-04-10T10:59:00+05:30"
     doc["freshness"] = dict(calendar_full_at=FULL, calendar_attempt_at=FULL, calendar_attempt_result="complete")
-    if mode in ("partial", "failed"):
-        doc["freshness"].update(calendar_attempt_result=mode, calendar_attempt_at=EARLY,
-                                calendar_full_at=FULL if mode == "failed" else FULL.replace("-10T", "-09T"))
+    if mode == "outage":
+        doc["activated_at"] = NOW
+    if mode in ("partial", "failed", "outage"):
+        doc["freshness"].update(calendar_attempt_result="partial" if mode == "partial" else "failed",
+                                calendar_attempt_at=EARLY,
+                                calendar_full_at=FULL.replace("-10T", "-09T") if mode == "partial" else FULL)
     issues = sorted(busy(mode), key=lambda i: i["issue_id"])
     if mode == "minute":
         doc["next_refresh_at"] = "2026-04-10T11:30+05:30"
