@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · P1 · Correct freshness sampling and run the P1 browser selection.
+Current step · P2 · Test initial hidden intervals, withdrawal and restoration.
 
 ## R0 · Review only
 
@@ -64,6 +64,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · B5b | a5d2c39 from d9f6b42 | Built all six route families. Fixed double Back focus handling, Escape with search text, search naming and narrow table spacing. npm run build, npm test (18) and npm run test:e2e (12 in 14.2 s) passed. 42 viewport checks plus 20 automated accessibility scans. See B06–B17. |
 | B6 | From a5d2c39 | 31 Dec 2026 · [Candidate evidence, commands and limits](05B-review.md) · [Gallery](05B-evidence/README.md). B01–B19. C0 passed 217 CLI/tracking, 236 Phase 4, 852 full, strict guard 0 open. Offline clean build identical, 18 unit, 12 browser and 12 repeated browser executions passed. B20 awaits a separate assignment. |
 | 31 Dec · 5B review retest | From 291987d | Original a5d2c39 assets matched hashes. New corrections.spec.ts checks reproduced 12 failures across P1–P5. The 29-minute control passed. Five clock probes reran with a single request handler to exclude a Playwright fallback error. No source changes in this checkpoint. |
+| 31 Dec · P1 | From c1b849f | npm run build and Playwright selection P1 plus clock-only boundaries passed 7/7. Both 200 and matching 304 now refresh the display clock before paint. |
 | C0–C5 | Blocked | [Verification guide](05C-verification.md). Stop for independent review. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.

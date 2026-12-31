@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react"
 import { flushSync } from "react-dom"
 import { reader } from "./reader"
 import { clock } from "./time"
@@ -43,11 +43,19 @@ export function useReader() {
       window.removeEventListener("pageshow", restore)
     }
   }, [])
+  // A 304 reuses the document but completes a new read. Sample before paint
+  // even when a short request straddled a calendar or session boundary.
+  useLayoutEffect(() => {
+    if (state.data) setTime(clock())
+  }, [state])
+
   useEffect(() => {
     if (!state.data) return
-    const at = clock()
-    if (at - now > 1000000n) setTime(at)
-    const timer = setTimeout(() => setTime(clock()), nextChange(state.data.doc, at))
+    // Schedule from the same instant used by the rendered labels. If the
+    // boundary passed during rendering, catch up on the next turn.
+    const delay = nextChange(state.data.doc, now)
+    const elapsed = Number((clock() - now) / 1000n)
+    const timer = setTimeout(() => setTime(clock()), Math.max(0, delay - elapsed))
     return () => clearTimeout(timer)
   }, [state.data, now])
   return {...state, now, check:source.check}
