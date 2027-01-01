@@ -649,10 +649,6 @@ def observation_summary(events, *, disabled=False):
 def trial_report(scope, plan, results, events, *, disabled=False, error=None, access_stop=None, dry_run=False):
     summary = observation_summary(events, disabled=disabled)
     error = error or access_stop
-    if error and not any(failed_observation(event) and error in (event["reason"], event.get("stop_reason"))
-                         for event in events):
-        summary["failures"] += 1
-        summary["exit_code"] = 2 if summary["usable"] else 1
     if access_stop:
         plan = [dict(row, status="skipped", reason=f"Stopped in this invocation: {access_stop}")
                 if row["job"] in ("financials", "subscriptions") and row["status"] in ("due", "overdue")
@@ -662,7 +658,10 @@ def trial_report(scope, plan, results, events, *, disabled=False, error=None, ac
     if dry_run:
         report["dry_run"] = True
     if error:
+        # Scope can change before a claim or during a failed request. Only
+        # recorded jobs count as attempts, even when the invocation must stop.
         summary["reason"] = error
+        summary["exit_code"] = 2 if summary["usable"] else 1
     elif disabled:
         summary["reason"] = "live_collection_disabled"
     elif not events and not dry_run:
