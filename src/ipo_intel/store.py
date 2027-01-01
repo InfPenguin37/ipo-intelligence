@@ -94,13 +94,13 @@ class Store:
             self._migrate_history_schema()
 
     @classmethod
-    def read_snapshot(cls, path):
+    def read_snapshot(cls, path, *, require_existing=False):
         """Initialize a compatible in-memory copy without writing to the source."""
         store = cls.__new__(cls)
         store.path = Path(path)
         store.con = sqlite3.connect(":memory:")
         try:
-            if store.path.exists():
+            if require_existing or store.path.exists():
                 source = sqlite3.connect(store.path.resolve().as_uri() + "?mode=ro", uri=True)
                 try:
                     source.backup(store.con)

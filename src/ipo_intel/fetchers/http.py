@@ -188,6 +188,8 @@ class ObservationSession(PoliteSession):
         from ..checkpoints import instant
         for _ in range(4):
             host = managed_destination(url).hostname
+            if check_destination := getattr(self.claim, "check_destination", None):
+                check_destination(url)
             while True:
                 if not config.scrapers_enabled():
                     raise ObservationFetchError("live_collection_disabled")
@@ -281,6 +283,8 @@ class ObservationSession(PoliteSession):
 
     def allowed(self, url):
         parts = managed_destination(url)
+        if check_destination := getattr(self.claim, "check_destination", None):
+            check_destination(url)
         base = f"{parts.scheme}://{parts.netloc}"
         if base not in self._robots:
             parser = RobotFileParser()

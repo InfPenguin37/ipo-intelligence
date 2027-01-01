@@ -9,8 +9,10 @@ from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpo
 from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, collection_decision, financial_fields, canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window, issue_aliases, refresh_calendar,
-                         refresh_details, review_job, settlement_at, stamp, subscription_readings, tracked_issues, live_subscription_fields)
+from .operations import (CORE_FINANCIALS, TrialScopeError, collection_decision, financial_fields,
+                         canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window,
+                         issue_aliases, refresh_calendar, refresh_details, review_job, settlement_at, stamp,
+                         subscription_readings, tracked_issue, tracked_issues, live_subscription_fields)
 
 
 HALF_HOUR = timedelta(minutes=30)
@@ -45,7 +47,7 @@ def subscription_windows(schedule):
             slot += HALF_HOUR
 
 
-def plan_jobs(db, at, *, historical=True):
+def plan_jobs(db, at, *, historical=True, issue_id=None):
     local = at.astimezone(calendar.IST)
     day = local.date().isoformat()
     slot = slot_floor(local)
@@ -73,11 +75,14 @@ def plan_jobs(db, at, *, historical=True):
                         next_due_at=retry or (stamp(end) if end and end > at else None),
                         last_attempt_at=attempt[0] if attempt else None, last_success_at=success))
 
-    decision = collection_decision(db, at, historical=historical)
-    add("calendar", "", decision.state, decision.reason, decision.window, retry=decision.retry)
-    add("market", "", "skipped", "No approved timestamped market source configured")
+    if issue_id is None:
+        decision = collection_decision(db, at, historical=historical)
+        add("calendar", "", decision.state, decision.reason, decision.window, retry=decision.retry)
+        add("market", "", "skipped", "No approved timestamped market source configured")
     for item in tracked_issues(db, at):
         key = item["issue_id"]
+        if issue_id is not None and key != issue_id:
+            continue
         status = calendar.status(item, at)
         listing = item.get("listing_date")
         if review := review_job(item):
@@ -637,41 +642,84 @@ def observation_summary(events, *, disabled=False):
                 disabled=disabled, exit_code=(2 if usable else 1) if failures else 0)
 
 
-def observe_once(db, at=None, fetcher=None):
+def trial_report(scope, plan, results, events, *, disabled=False, error=None, dry_run=False):
+    summary = observation_summary(events, disabled=disabled)
+    if error and not any(event["reason"] == error for event in events):
+        summary["failures"] += 1
+        summary["exit_code"] = 2 if summary["usable"] else 1
+    report = dict(scope=dict(issue_id=scope.issue_id, mode="manual", calendar_excluded=True),
+                  plan=plan, results=results, summary=summary)
+    if dry_run:
+        report["dry_run"] = True
+    if error:
+        summary["reason"] = error
+    elif disabled:
+        summary["reason"] = "live_collection_disabled"
+    elif not events and not dry_run:
+        summary["reason"] = "no_detail_attempts"
+    return report
+
+
+def observe_once(db, at=None, fetcher=None, *, trial_scope=None):
     from .collection_control import write_transaction
     injected_clock = at is not None
     at = at or calendar.now()
-    scheduled = plan_jobs(db, at, historical=False)
+    issue_id = trial_scope.issue_id if trial_scope else None
+    scheduled = plan_jobs(db, at, historical=False, issue_id=issue_id)
     results = {}
     events = []
+    scope_error = None
     if config.scrapers_enabled():
         fetcher = fetcher or ChittorgarhFetcher()
         if isinstance(fetcher, ChittorgarhFetcher):
             fetcher.clear_detail_cache()
-        if scheduled[0]["status"] in ("due", "overdue"):
+        if trial_scope is None and scheduled[0]["status"] in ("due", "overdue"):
             results["calendar"] = refresh_calendar(db, fetcher=fetcher, instant=at if injected_clock else None, events=events)
             at = at if injected_clock else calendar.now()
             scheduled = plan_jobs(db, at, historical=False)
         for job in ("financials", "subscriptions"):
             if not injected_clock:
                 at = calendar.now()
-                scheduled = plan_jobs(db, at, historical=False)
+                scheduled = plan_jobs(db, at, historical=False, issue_id=issue_id)
             keys = {row["issue_id"] for row in scheduled
                     if row["job"] == job and row["status"] in ("due", "overdue")}
             if keys:
-                results[job] = refresh_details(db, job == "subscriptions", fetcher,
-                                               at if injected_clock else None, issue_ids=keys, events=events)
+                try:
+                    scope_args = {"trial_scope": trial_scope} if trial_scope else {}
+                    results[job] = refresh_details(db, job == "subscriptions", fetcher,
+                                                   at if injected_clock else None, issue_ids=keys, events=events,
+                                                   **scope_args)
+                except TrialScopeError as exc:
+                    scope_error = str(exc)
+                    break
+                scope_error = next((row["reason"] for row in events
+                                    if row["reason"] in {"trial_identity_changed", "trial_route_changed"}), None)
+                if scope_error:
+                    break
         if isinstance(fetcher, ChittorgarhFetcher):
             fetcher.clear_detail_cache()
         at = at if injected_clock else calendar.now()
-        with write_transaction(db):
-            for item in tracked_issues(db, at):
-                for checkpoint in CHECKPOINTS:
-                    decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
-                    if state == "ready":
-                        freeze_decision(db, decision)
+        try:
+            with write_transaction(db):
+                if trial_scope:
+                    item = tracked_issue(db, issue_id, at)
+                    trial_scope.verify(db, at, item)
+                    items = [item] if scope_error is None else []
+                else:
+                    items = tracked_issues(db, at)
+                for item in items:
+                    for checkpoint in CHECKPOINTS:
+                        decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
+                        if state == "ready":
+                            freeze_decision(db, decision)
+        except TrialScopeError as exc:
+            scope_error = scope_error or str(exc)
+    if scope_error:
+        return trial_report(trial_scope, [], results, events, error=scope_error)
     with write_transaction(db):
         reconcile_expectations(db, at)
-    final = plan_jobs(db, at, historical=False)
+    final = plan_jobs(db, at, historical=False, issue_id=issue_id)
+    if trial_scope:
+        return trial_report(trial_scope, final, results, events, disabled=not config.scrapers_enabled())
     return dict(plan=final, results=results, quality=quality_report(db, final, at), coverage=coverage_report(db, at),
                 summary=observation_summary(events, disabled=not config.scrapers_enabled()))

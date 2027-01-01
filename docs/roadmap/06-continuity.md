@@ -67,6 +67,10 @@ For context, PR #10 recorded 857 Python tests, 30 unit tests, 67 Chrome journeys
 
 | 1 Jan 2027 | T0–T1 · 54f21d0 | Conda Python 3.12.15 and SQLite 3.54.1. Full baseline 857 passed, 61.39 s, strict guard clean. Focused red run gave two argparse exit-2 failures after discovery and one passing unscoped control. Next implement the scoped parser and read-only preflight. |
 
+| 1 Jan 2027 | T2 · CLI preflight | Single option, explicit IPO_HOME and live switch, existing-store read-only snapshot. Initial focused execution and 3D lifecycle checks passed 12 cases. T3 will add race and transport checks. |
+
+| 1 Jan 2027 | T3 · Shared scoped runner | Scoped planner, pinned detail route, managed HTTP destination check and pre-commit identity check. Scoped execution preserves the global reconciliation sweep. Added child ownership, two-issuer isolation and provider failure coverage. Next run the full operator sequence and test suite. |
+
 ### Before accepting each handoff
 
 Review the actual diff against its base, rerun the smallest independent counterexample for each changed rule and one combined failure. Record code SHA, review SHA, evidence, severity, unresolved risks and whether the named next step is safe. Verify that a docs-only follow-up did not change tested code. Return fixable failures to the same stage with a permanent regression. A successful review is a recommendation to Joy. If a trial is waiting for an event, continue only separately assigned independent work.

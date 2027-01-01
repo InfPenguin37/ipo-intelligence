@@ -72,8 +72,17 @@ def test_multiday_lifecycle_restart_and_copy_only_correction(rehearsal, tmp_path
     run_multiday(rehearsal, tmp_path, capsys)
 
 
-def run_multiday(rehearsal, tmp_path, capsys, publication=None):
+def run_multiday(rehearsal, tmp_path, capsys, publication=None, *, scoped=False):
     run, root, calls, invocations, _ = rehearsal
+    if scoped:
+        original_run = run
+
+        def run(when, command, *args, **kwargs):
+            if command == "observe":
+                if when == at(6, 7, 5):
+                    original_run(when, "refresh-calendar", "--skip-details")
+                args = ("--issue", KEY, *args)
+            return original_run(when, command, *args, **kwargs)
     start = monotonic()
     schedule_path = tmp_path / "schedules.json"
     confirmation_path = tmp_path / "confirmation.csv"
@@ -231,6 +240,9 @@ def run_multiday(rehearsal, tmp_path, capsys, publication=None):
         assert db.execute("SELECT count(*) FROM predictions").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM subscription_snapshots").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM listing_outcomes").fetchone() == (2,)
+        if scoped:
+            assert not db.execute("SELECT 1 FROM detail_receipts WHERE issue_id=?", (expected_keys[1],)).fetchone()
+            assert not db.execute("SELECT 1 FROM collection_jobs WHERE issue_id=?", (expected_keys[1],)).fetchone()
         after = storage_metrics(db, config.DB_PATH)
         assert tracking.record_outcome(backup, dict(issue_id=KEY, listing_date="2026-04-10",
             outcome_source="Synthetic exchange", nse_open=123), at(10, 12))["listing_open_gain_rupees"] == 25
