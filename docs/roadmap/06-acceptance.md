@@ -1,0 +1,105 @@
+# Shared website and real trial acceptance register
+
+**Planning baseline · 1 January 2027.** Joy accepted Phase 5 at the PR #10 merge. Nothing below has run. This is the [active sequence](06-continuity.md). Past measurements, simulated data, instructions, PR creation and commercial plan names are insufficient proof.
+
+Each owner-assigned section moves from PENDING to IN PROGRESS, PASS, FAIL or BLOCKED. Use DEFERRED only for an explicit scope decision. When an issue is fixed keep the failure and new evidence. An implementation pass needs named test or command, tested SHA, expected and observed outcome, date and limitation. A research row needs primary-source links, date, allowed uses and a disposition. A correct negative research conclusion can complete the investigation while leaving the affected route **blocked**. Never use research completion as a grant. Distinguish implementer, reviewer and Joy. Use safe references to private material only.
+
+## T · Offline trial tools
+
+See [T0–T5](06-01-trial-tools.md). No network or user data.
+
+| ID | Proof required | Status | Evidence |
+| --- | --- | --- | --- |
+| T01 | Verified plan branch, clean baseline, isolated paths, reproducible Conda commands and child network trap | PENDING | — |
+| T02 | Two active issuers, same-name control and provisional row. Original unscoped requests and missing scoped behavior demonstrated before edits | PENDING | — |
+| T03 | Calendar-only discovery issues no details, preserves full versus partial state, returns stable candidates and handles adjacent-year partials | PENDING | — |
+| T04 | Single-ID dry run reflects the scoped plan. No network, new store, claim, metadata writes or filesystem initialization. Test disabled and enabled settings | PENDING | — |
+| T05 | Blank, duplicate, wildcard, name, provisional, missing ID, alias change, missing DB and scheduled combination cannot broaden scope, initialize a writer or leak inputs | PENDING | — |
+| T06 | A and B due together. Only approved A calls occur even with global calendar overdue. Same-window repeat, next eligible slot, incomplete financials and post-listing skip match existing policy | PENDING | — |
+| T07 | A-only decisions. B retains receipts, claims, frozen decisions and valid opportunities. No accidental bulk supersession. Unscoped operation and disabled scheduler still pass | PENDING | — |
+| T08 | Real SQLite connections and separate processes. Duplicate claim, changed mapping or route, expiry, delayed response and restart cannot produce unauthorized calls or writes | PENDING | — |
+| T09 | Mixed, fatal, provider-denied, timeout, partial, no-work and success paths return intelligible exit status and scoped JSON. Cooldowns honored. No active claim stranded | PENDING | — |
+| T10 | Zero, negative, decrease, omission, carry, identical replay, failed attempt and historical cutoff retain correct provenance. No permanent live-value history | PENDING | — |
+| T11 | Supervised mocked lifecycle, documented closes, gap, pending to verified, correction, earlier cutoff, restore parity and zero new forecasts with terminal outputs checked | PENDING | — |
+| T12 | Tested operator card, full Conda, focused and repeated cases, strict guard, clean diff and review document. No real writes, services or evidence claims | PENDING | — |
+
+## Q · Documentary qualification
+
+See [Q0–Q3](06-02-qualification.md). Report the three decisions individually.
+
+| ID | Proof required | Status | Evidence |
+| --- | --- | --- | --- |
+| Q01 | Route inventory, primary documents, review date, rate and access constraints, private storage, retention and source-specific objections | PENDING | — |
+| Q02 | Exact allowed command paths, robots and fallback branches, manual evidence requirements, exclusions and request ceiling. Record the private trial recommendation | PENDING | — |
+| Q03 | Per-source and field rights, derivative and aggregate use, provenance, attribution, direct JSON, cache, retention and withdrawal mapped. Unknown uses denied | PENDING | — |
+| Q04 | Minimum publishable content, withheld examples, reduced-scope decisions and missing grants recorded separately from Q1 | PENDING | — |
+| Q05 | Documented host comparison for writer, reader, backup and local fallback. No-card/no-charge proof or explicit disqualification. Installation, peak memory, durability and quotas covered | PENDING | — |
+| Q06 | Four measured-size projections, cold and changed traffic, retry overhead, cost stops, public abuse, chosen architecture or precise blocker with fallback | PENDING | — |
+
+## L · Supervised Phase 3D.2
+
+Use [L01–L07](03D-live.md#l2--review-decision) as the single source of truth for the real timeline. Record evidence references below. Keep private data outside this document.
+
+| ID | Required disposition | Status | Evidence |
+| --- | --- | --- | --- |
+| L01 | Approved private trial, permitted sources, controls, limits and stop procedure | PENDING | — |
+| L02 | One actual offer observed and ingested before opening | PENDING | — |
+| L03 | Sourced sessions, actual bidding, applicable daily and final evidence and honest gaps | PENDING | — |
+| L04 | Contemporaneous decisions or supported absence reasons and no new forecasts | PENDING | — |
+| L05 | Verified actual venue, day, price receipts and independent opening arithmetic | PENDING | — |
+| L06 | Real interventions, cost deltas, private recovery, limitations and review packet | PENDING | — |
+| L07 | Separate real-cycle review and Joy’s decision | PENDING | — |
+
+## P · Shared site
+
+See [P0–P5](06-03-shared-site.md). All development and test inputs invented.
+
+| ID | Proof required | Status | Evidence |
+| --- | --- | --- | --- |
+| P01 | Current boundary failures demonstrated. Demo v1/v2 unchanged, shared schema explicit, cross-mode inputs and unsupported versions rejected in both languages | PENDING | — |
+| P02 | Private writer binding, missing/wrong store rejection, consistent WAL cutoff, one owner and no adoption of demo or legacy root | PENDING | — |
+| P03 | Newly enrolled stable offers only. Legacy backdated listing imported today, simulated rows, aliases, duplicate names, unrelated and revoked IDs excluded as applicable from all public surfaces | PENDING | — |
+| P04 | Exact source, issue, category, field, time and derived-use grants applied. Unknown labels, expired grants and restricted latest facts cannot revive old ones | PENDING | — |
+| P05 | Partial calendar, failed attempt, unavailable coverage, stale field, real zero, carried receipt, signed decrease, different accounting periods and documented milestones show truthfully | PENDING | — |
+| P06 | Dual, NSE, BSE-only, unknown venue, partial price, changed actual day, zero denominator, loss and correction agree across DB, document, rendered view and independent arithmetic | PENDING | — |
+| P07 | Verified-only result history and totals after filters, old bookmarks, withdrawal and verified-to-pending change. Zero eligible rows have no fabricated performance | PENDING | — |
+| P08 | No private markers in assets, error bodies, direct URLs, search, DOM, storage, logs or stale responses. No writer, model or upstream request reachable from a reader | PENDING | — |
+| P09 | Duplicate keys, malformed content, invalid digest, time and activation regression, mismatched 304, denial and retry exercised at the actual HTTP and browser boundaries | PENDING | — |
+| P10 | Competing builds, interruption, atomic read, rollback and withdrawal during outage repeated three times. Measure expiry and old-tab behavior | PENDING | — |
+| P11 | End-to-end fictional CLI-to-browser journey, accurate mode copy, labelled time and attribution, mobile and desktop, K1–K4 and withheld states | PENDING | — |
+| P12 | Build parity, full suites, readings and cost recalculation, size growth, diff, recovery and review packet. No real publication | PENDING | — |
+
+## H · Operations
+
+See [H1–H3](06-04-operations.md). Record separate authority before H2 and any H3 work.
+
+| ID | Proof required | Status | Evidence |
+| --- | --- | --- | --- |
+| H01 | Named architecture, single authoritative store, writer fencing, private administration and target-specific failure boundaries | PENDING | — |
+| H02 | Bounded atomic transfer, stale or interrupted writer, permission change, cache expiry, shell rollback and stale service rehearsed locally | PENDING | — |
+| H03 | Quota accounting before dispatch, 70% and 85% transitions, hard or uncertain stop and recovery. Demonstrate no reader-triggered paid exposure | PENDING | — |
+| H04 | WAL backup, failed extra copy, corrupt latest, restore, promotion and inactive writer tested. Measure age, time and data parity | PENDING | — |
+| H05 | H2 authority, live account limits, independent free-only stops and target verification with fake payloads. No public test or accidental resource left running | PENDING | — |
+| H06 | Target HTTPS, revalidation, denial and withdrawal, retained URLs and logs, actual resource usage and independent off-host restore verified | PENDING | — |
+| H07 | Supervised operator runbook, measured cost and recovery, alert ownership, emergency steps, explicit review of Phase 4 X01–X07 | PENDING | — |
+| H08 | Optional scheduling. Separate authorization, tested scoped commands, lease and stop controls and actual timing evidence required before an unattended claim | DEFERRED | Joy chose supervised refreshes first |
+
+## R · Readiness and launch
+
+See [R1 and R2](06-release.md). Only a separate release instruction can move from R02 to R03.
+
+| ID | Proof required | Status | Evidence |
+| --- | --- | --- | --- |
+| R01 | L07 accepted, Q2/Q3 valid, P and H accepted, first cohort and field scope, exact build and all required release evidence reconciled | PENDING | — |
+| R02 | Readiness review and recorded recommendation with open risks, accountable operator and tested withdrawal and rollback procedures | PENDING | — |
+| R03 | Joy explicitly authorizes the build, host, audience, real scope, mode, launch window and incident authority. Recheck current permissions | PENDING | — |
+| R04 | Actual authorized release and anonymous read verification. Record measured deployment and rollback status | PENDING | — |
+| R05 | Real subsequent refresh and first applicable listing observed. Record interruptions and interventions separately | PENDING | — |
+
+## Decision ledger
+
+Record new decisions below without erasing previous evidence. Link each to its stage, date, revision, review, limitations and next permitted action. Update [continuity](06-continuity.md#progress) and the [master](README.md) together.
+
+| Date | Decision | Next permitted action |
+| --- | --- | --- |
+| 1 Jan 2027 | Joy accepted Phase 5, chose the shared site first, supervised trial with manual confirmations and new verified openings only | Planning. No execution or live activation implied |

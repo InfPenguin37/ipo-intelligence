@@ -1,20 +1,22 @@
 # Phase 6 · Release readiness and operations
 
-**Research-only readiness while [ML is deferred](02-ml-deferred.md).** Require accepted 5B–5C and authorization for this review. Test withheld forecast and empty accuracy states. Mark model-only checks inapplicable with reasons, preserve historical evidence privately and record disabled jobs. Reopen model gates before any forecast release. Readiness does not authorize launch. Obtain explicit research-only release approval and launch authorization.
+**R · Last stage only.** Start at [the active order](06-continuity.md#assignments-and-order). Phase 5 is accepted for the fictional build. The first real-data website is the shared one. Use only the verified results of the new collection. Keep [ML deferred](02-ml-deferred.md). R1 is a readiness review. R2 preparation and public cutover require Joy’s separate go decision.
 
-Read the [working agreement](README.md#working-agreement), the accepted Phase 4 cost and recovery decisions and approved 5B–5C preview report. Local readiness checks may proceed with approval. Public launch requires Joy’s acceptance of [3D.2 real lifecycle evidence](03D-live.md), verified target hosting and recovery, resolved publication permissions, a release decision and explicit launch authorization. No simulation or waiver of a forecast requirement closes the real lifecycle gate.
+**Entry.** Confirm the accepted [real cycle](03D-live.md), [permissions and cost review](06-02-qualification.md), [publication contract and implementation](06-03-shared-site.md), [target and recovery evidence](06-04-operations.md) and [the register](06-acceptance.md). Require current Q2/Q3 scope, accepted P and H, and authorization to review the named release. Map the [Phase 4 external decisions](04-acceptance.md#external-decisions) individually. In a supervised release X03 stays pending for unattended use. X07 is the go decision. There is no release authority implicit in a Git merge.
 
-## 6A · Release checklist
+## R1 · Readiness checklist
 
-- [ ] Identify the exact candidate commit, model hashes, schema and public snapshot revision. Record configuration names without values. Verify clean build and dependency reproducibility. Check a fresh checkout using documented setup. Keep synthetic fixtures isolated.
-- [ ] Run Python regressions, source parser fixtures, frontend unit and browser tests, schema compatibility checks, scheduler rehearsal and migration/restore tests. Make CI deterministic with recorded fixtures. Keep live checks separate and rate limited. Capture skipped tests and reasons.
-- [ ] Recompute sample displayed results from source evidence including dual-listed profit, BSE-only loss, flat, delayed and corrected results. Check the transition from verified to pending after a partial amendment. Show withheld forecast and empty accuracy states. Defer model manifest, frozen prediction and aggregated error checks to a separately authorized forecast release.
+Write `06-readiness-review.md` with one row per gate, exact candidate SHA and asset hashes, policy and source grant references, operator, target, evidence date, observed limitations, restore time and explicit recommendation. Use a restricted synthetic staging site. Keep the private trial evidence separate. Check real arithmetic privately where authorized. Do not put real data in a preview link to demonstrate readiness.
+
+- [ ] Identify the exact candidate commit, schema, private policy revision, release mode and rehearsal snapshot digest. Record configuration names without values. Verify clean build and reproducibility. Account for each difference from the accepted P build. No model artifacts or legacy data in the release.
+- [ ] Run [isolated checks](06-continuity.md#verification-for-coding-assignments), including parser fixtures, frontend, publication, migration and restore tests. Test the operating mode actually selected. Use the prior authorized trial record for live evidence. Report skipped checks and reasons. No CI or scheduler activation.
+- [ ] Independently recompute all of the initial permitted results from actual final issue prices and venue-specific opening evidence. For unavailable real edge cases use clearly separated offline fixtures covering dual listings, BSE-only, loss, flat, zero denominator, postponed, missing and corrected data. Verify removal of numeric gains on an amendment that invalidates the benchmark. Confirm emptiness before the first eligible result. No forecasts, ratings or accuracy figures.
 - [ ] Confirm anonymous access is read-only. Check public payload allowlists, log redaction, safe rendering of issuer names and external links, CSV handling, secret separation and privileged job permissions. Review dependency alerts and resource limits. Exercise authorization tests on controlled local fixtures only.
-- [ ] Check mobile layout, keyboard journey, contrast, meaningful page titles, canonical links, metadata, error pages and search indexing rules. Keep staging private. Validate cache invalidation after a source correction and navigation across a deployment.
+- [ ] Check mobile layout, search, Back, contrast, meaningful page titles, canonical links, metadata, error pages and search indexing rules. Keep staging private. Validate cache invalidation after a source correction and navigation across a deployment.
 - [ ] Review current source permissions, attribution, data freshness, privacy policy and applicable Indian financial publication requirements with the owner and qualified reviewer as needed. Document permitted fields, audience, retention, corrections contact and approval. Treat unresolved rights or required approvals as blockers for the affected publication.
-- [ ] Repeat Phase 4 cost projections using actual build and traffic measurements. Confirm spending controls, backup retention and read-only degradation work. Rehearse a rollback with the prior schema, model and public revision. Record the duration.
+- [ ] Repeat cost projections using the actual build and changed file size. Recheck hard stops, backup retention, off-host recovery, read-only degradation and emergency withdrawal. Time the compatible asset-only rollback without reverting data or permissions.
 
-## 6B · Monitoring and response
+### Operating checklist
 
 Assign an owner, threshold and recovery check to every signal. The following are suggested starting triggers. Tune from actual cadence and record agreed thresholds before launch.
 
@@ -23,13 +25,13 @@ Assign an owner, threshold and recovery check to every signal. The following are
 | Calendar | Daily deadline plus agreed grace missed | Keep dated cache, investigate source, confirm next valid full refresh |
 | Subscriptions | Latest successful observation is stale during an evidenced open session | Show its actual receipt time, check provider status and resume current work only. No missed-slot scoring |
 | Outcome | Opening or final price unresolved by next trading session | Leave pending, review identifiers and evidence |
-| Model | Artifact mismatch, feature shift or unexpected missing predictions | Withhold affected tier and checkpoint, validate approved rollback |
-| Metrics | Counts or revision disagree with ledger | Hide affected aggregate, replay from immutable records |
-| Storage and budget | Approaching agreed free limits | Pause optional work, switch to safe reads, verify forecast spend |
+| Forecast or accuracy appears | Any numerical prediction, rating or accuracy statistic | Withdraw the affected view and investigate. Keep ML disabled |
+| Results | Published counts differ from the eligible verified cohort | Withhold the summary, check cutoff and grants, rebuild from canonical receipts |
+| Storage and budget | Approaching agreed free limits | Pause optional work, switch to safe reads, verify remaining free quota |
 | Data exposure | Unexpected private field in public response | Suspend affected route, restrict access, follow owner incident procedure |
 
 - [ ] Include last success, last attempt, failure cause and next retry for each job. Verify synthetic failures reach the chosen no-cost monitoring surface. Obtain approval before sending external alerts. Keep private details out of public error messages.
-- [ ] Define a daily check for failed jobs, a weekly source and backup review, and a monthly cost and accuracy review. Require adequate new verified outcomes before drawing conclusions. Track bias, absolute error, coverage, input missingness and prediction availability per model and horizon.
+- [ ] In supervised mode name the operator, expected check windows and manual runbook. Review data age when operating, backup and source status weekly and budget monthly. A schedule requires its own authority. Allow explicit loss of off-hours readings.
 
 ## Acceptance record
 
@@ -37,21 +39,22 @@ Run `python -m pytest -q --tb=short` and repeat the approved Phase 4 recovery an
 
 | Gate | Required evidence for release |
 | --- | --- |
-| Data and model | All sampled financial calculations reconcile. Public outputs have explicit 2E approval for the displayed tier and checkpoint. |
-| Research-only release | If forecasts are unavailable, obtain explicit owner approval for a research-only release. Hide unapproved estimates and show availability clearly. |
+| Data and scope | Verified newly tracked openings only. Evidence, timestamps, source labels, rupee results, percentages and denominators reconcile. No public forecast functionality. Reopen 2E only for a separately approved forecast release |
+| Observation-only release | Obtain explicit authorization for the stated website, scope and operator. Keep estimates and accuracy unavailable |
 | Reliability | Accepted real 3D.2 lifecycle evidence, exercised alert and retry paths, and documented operator-assisted steps |
 | Privacy and permissions | Zero private fields in public responses, denied anonymous writes, resolved rights and required publication approvals |
 | Cost and recovery | ₹0 normal and peak estimates, tested 70% warning and 85% degradation, hard spending stop and successful restore and rollback |
-| Website | Passing critical journeys, WCAG 2.2 AA review and documented Phase 5 performance measurements. Track unavailable field data after launch. |
+| Website | Critical journeys and basic navigation, clarity, labels, contrast and measured performance reviewed. Record browser limits and optional checks honestly. No formal accessibility certification implied |
 
 Hold launch on any failed or pending required gate. A justified inapplicable gate requires an owner record. Prelaunch field data may remain pending with a monitoring owner and review date. Identify the candidate ID and obtain a separate launch instruction after readiness review.
 
-## 6C · Release and rollback
+## R2 · Release and rollback
 
 1. Present a release record listing pass/fail/untested per check, blocking issues, owners, cost forecast, data age, restore evidence and candidate ID. Block on unverifiable financial outputs, inaccessible backups, unauthorized writes, unresolved publication rights or possible unbounded charges.
-2. After explicit approval, snapshot current state, stage the compatible data revision, publish the candidate, run public read-only checks and verify the next scheduled cycle. If launch authorization is pending, finish the review packet and stop at this step.
-3. On a critical regression suspend affected publishing, restore the previous reader and snapshot, reconcile any new writes, and verify the public result. Never erase live predictions to roll back an interface.
-4. At first daily refresh and first applicable listing, record observed results separately from rehearsal evidence. Schedule follow-up with owner approval. Report the launch state accurately if a real listing is still pending.
+2. **Stop at R1 until Joy gives an explicit launch instruction.** It must identify the named build, authorized host, public audience and fields, active policy epoch, release time window, manual or separately approved scheduled mode, operator and emergency withdrawal authority. Recheck rights, cost and target immediately before use. If anything material has changed, return to review.
+3. Once authorized, verify an independent private backup and safe unavailable fallback. Generate the first real candidate from the approved store into restricted staging. Check the active cohort, newest evidence, allowed labels, all rendered figures and byte digest before exposure. Bind the approved UI and compatible document, switch atomically and inspect the anonymous shell, deep links, direct JSON, cache headers, timestamp, approved totals and withheld panels. Use only permitted read-only checks on the real site. No private probe payloads. Record the exact first public result, revision and cutover time privately.
+4. On a wrong value, private disclosure or lost permission, suspend publication and withdraw compromised bytes, including caches and superseded URLs. On a shell defect, use a compatible previous reader against the latest authorized data. If none works, return unavailable. Do not revert permissions, the active database, decisions or unverified outcomes. Preserve the private incident record, confirm the actual public response and get clearance before resuming.
+5. At the next supervised update and first applicable listing, record the actual service outcome separately from rehearsal evidence. Do not promise follow-up jobs, send messages or enable alerts without authorization. If no new listing has occurred, R05 remains pending.
 
 Deliver a versioned runbook with commands for diagnosis, pausing jobs, restoring data, rolling back a build and verifying recovery. Include known limitations and a decision for each unresolved item.
 
@@ -73,4 +76,4 @@ Stop here for the owner's review. A passing test suite alone does not authorize 
 
 ## Continuation prompt
 
-> Resume Phase 6 only within the milestone authorized in the [roadmap](README.md#schedule-and-review-points). Verify the previous decision and checkout, then continue from the recorded next task. Prepare the readiness decision. Verify separate authorization before launch and record recovery evidence. Update the checklist, record evidence and commit IDs, and stop at the next owner review.
+> Sol, perform R1 only after Joy assigns readiness. Read the master, continuity, register, accepted L evidence and Q, P and H decisions. Deliver an evidence-linked go or hold recommendation and rollback plan for the named candidate. Stop before publishing real data. Execute R2 only with a separate bounded launch instruction and stop when that authority ends.
