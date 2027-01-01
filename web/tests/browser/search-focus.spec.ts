@@ -43,7 +43,63 @@ for (const [width,height,name] of [[320,568,"Sandstone"],[1280,720,"Sample Indus
     expect(await page.evaluate(()=>JSON.stringify(history.state))).not.toMatch(/Tara|Sandstone|Sample Industries|issues/i)
     expect(site.reads.filter(r=>r==="current.json")).toHaveLength(1)
   })
+
+  test("K2 browser Back with a dialog open restores the results row at "+width,async({page,site})=>{
+    await page.setViewportSize({width,height})
+    await page.goto(site.url+"#/results")
+    const row = page.getByRole("link",{name,exact:true})
+    await row.focus()
+    const y = await page.evaluate(()=>scrollY)
+    await page.keyboard.press("Enter")
+    for (const trigger of width===320 ? ["Search IPOs","Open navigation","/"] : ["Search IPOs","/"]) {
+      await expect(page.locator("h1")).toHaveText(name)
+      if (trigger==="/") await page.keyboard.press("/")
+      else await page.getByRole("button",{name:trigger}).press("Enter")
+      await expect(page.getByRole("dialog")).toBeVisible()
+      await page.goBack()
+      await expect(page.getByRole("dialog")).toBeHidden()
+      await restored(row)
+      expect(await page.evaluate(()=>scrollY)).toBe(y)
+      await page.keyboard.press("Tab")
+      await expect(page.locator("tbody a:focus")).toBeInViewport()
+      await page.goForward()
+    }
+    await expect(page.locator("h1")).toHaveText(name)
+    expect(site.reads.filter(r=>r==="current.json")).toHaveLength(1)
+  })
 }
+
+test("K3 a calendar warning can appear and disappear without changing the return link",async({page,site})=>{
+  await page.goto(site.url+"#/ipo/fictional%3A1")
+  const link = page.getByRole("link",{name:"Reading subscription times"})
+  for (const mode of ["failed","busy"]) {
+    await link.press("Enter")
+    await expect(page.locator("#freshness")).toBeFocused()
+    site.put(mode)
+    await check(page)
+    await expect(page.getByText("What this means")).toHaveCount(mode==="failed"?1:0)
+    await page.goBack()
+    await restored(link)
+    await expect(page.locator("details.coverage")).not.toHaveAttribute("open","")
+  }
+})
+
+test("K4 search accepts a query during loading and shows only checked results",async({page,site})=>{
+  const hold = Promise.withResolvers<void>()
+  await page.route(site.url+"current.json",async r=>{await hold.promise;await r.continue()},{times:1})
+  await page.goto(site.url)
+  const dialog = page.getByRole("dialog")
+  try {
+    await page.getByRole("button",{name:"Search IPOs"}).click()
+    await expect(dialog).toContainText("Loading publication")
+    await expect(dialog.getByRole("searchbox")).toBeFocused()
+    await page.keyboard.type("Tara")
+    await expect(dialog.getByRole("link")).toHaveCount(0)
+  } finally {hold.resolve()}
+  await expect(dialog.getByRole("link")).toHaveCount(1)
+  await expect(dialog.getByRole("link")).toContainText("Tara Alloy Works")
+  await expect(dialog.getByRole("searchbox")).toBeFocused()
+})
 
 test("K1 restores a reflowed row visibly, then falls back if it disappears",async({page,site})=>{
   await page.setViewportSize({width:1280,height:720})
