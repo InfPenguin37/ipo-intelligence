@@ -10,8 +10,8 @@ See [T0–T5](06-01-trial-tools.md). No network or user data.
 
 | ID | Proof required | Status | Evidence |
 | --- | --- | --- | --- |
-| T01 | Verified plan branch, clean baseline, isolated paths, reproducible Conda commands and child network trap | PENDING | — |
-| T02 | Two active issuers, same-name control and provisional row. Original unscoped requests and missing scoped behavior demonstrated before edits | PENDING | — |
+| T01 | Verified plan branch, clean baseline, isolated paths, reproducible Conda commands and child network trap | IN PROGRESS | Base 54f21d0 contains PR #10. Isolated Conda baseline 857 passed. Final child isolation evidence follows. |
+| T02 | Two active issuers, same-name control and provisional row. Original unscoped requests and missing scoped behavior demonstrated before edits | PASS | tests/test_6_trial_scope.py reproduced two expected parser failures after calendar-only discovery. Unscoped control reached both distinct issuers and stored matching receipts. |
 | T03 | Calendar-only discovery issues no details, preserves full versus partial state, returns stable candidates and handles adjacent-year partials | PENDING | — |
 | T04 | Single-ID dry run reflects the scoped plan. No network, new store, claim, metadata writes or filesystem initialization. Test disabled and enabled settings | PENDING | — |
 | T05 | Blank, duplicate, wildcard, name, provisional, missing ID, alias change, missing DB and scheduled combination cannot broaden scope, initialize a writer or leak inputs | PENDING | — |
