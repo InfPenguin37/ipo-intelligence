@@ -1,5 +1,7 @@
 # Phase 5C · Verification of the local website
 
+**1 January 2027 update.** The [keyboard walkthrough](#keyboard-review-follow-up) found a focus restoration defect on the 31 December candidate. See [K1](#k1--back-after-slash-search) before relying on the initial automated results.
+
 Started 31 December 2026 at 21:52 IST on `phase-5c-verification` from [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9) at `0f030bc`. Joy assigned this phase separately. [Register](05-acceptance.md) · [Execution log](05-continuity.md) · [Matrix and commands](05C-verification.md). This packet covers fictional local data only.
 
 ## Environment and isolation
@@ -110,3 +112,26 @@ Local verification finished on 31 December 2026 at 22:19 IST. The tested candida
 1. C06 is blocked on Safari evidence. A manual pass is possible without a driver. For an automated pass Joy can enable Safari → Settings → Developer → Allow remote automation. If Developer is hidden, first use Settings → Advanced → Show features for web developers.
 2. C07 still needs the [seven tasks](05A-design.md#a6--developer-walkthrough) using only a keyboard. C08 needs actual VoiceOver output. Record the [manual results](#c3--browser-and-accessibility) separately. Keep unresolved primary-task failures blocking and rerun affected journeys after any correction.
 3. C15 remains blocked. Review the delta from `0f030bc` to `fc7e203` independently and record the reviewer's disposition and Joy's decision separately. No approval, remote work or release is implied. Stop here.
+
+## Keyboard review follow-up
+
+**1 January 2027 · B09 reopened and C07 failed.** Reviewed the built assets of `fc7e203` with the handoff at `dd6892c`. The local preview served only disposable, validated [fictional scenarios](../../web/tests/scenarios.py). The first three asset digests and manifest matched the C5 table. The 31 December session continued on 1 January after a usage interruption. The in-app browser used its real clock, a 1280 × 720 desktop viewport and 320 × 568 phone emulation. The sample is from 10 April 2026. These were assistant-operated interactive checks with keyboard input, focus inspection, screenshots and browser history traversal. They do not establish a human keyboard study, physical phone, Safari or VoiceOver result.
+
+| [Walkthrough](05A-design.md#a6--developer-walkthrough) | Observed on the built reader |
+| --- | --- |
+| 1 · Open to detail | The dated Home warned that current availability was unknown. Aruna opened with 8.42× and a scheduled 10 April close. Back focused its Home link. |
+| 2 · Changes to openings | An empty open list with an old calendar made no claim about the next opening. Upcoming showed Neelora on 13 April. Refresh to amended changed the name to Neelora Mobility India and the date to 16 April at the same key. The fresh-clock next-opening and no-date checks remain in the earlier automated evidence. |
+| 3 · Demand | Aakar's disclosure expanded by keyboard. A new page load of earlier followed by failed, partial and withheld showed QIB 12× → 0× → 0× → “Not available for publication”. Retail kept 5× at 10:00 IST and its carried flag. NII stayed −1×, FY2025 profit stayed −₹3.50 crore and the unknown unit was labelled. Meridian's session timing remained unknown. |
+| 4 · Results | Flat gave 5 rows. Aerova showed +₹10 with an undefined percentage at ₹0. Reversing 10 and 9 April produced a warning and retained the last valid rows. Both dates set to 10 April gave Pavan and three pending rows. The summary stayed at 25 verified, 3 due, 24 percentages and +0.77% mean. Clear all restored 28 rows. Forecast and accuracy explanations remained visible. These counts come from the 43-issue sample, which differs from the prototype. |
+| 5 · Opening benchmark | Pavan's formula link led to Methodology and browser Back restored that link. History and detail both changed from +₹22 (+22.45%) to +₹23 (+23.47%). Pending then removed the gain and waited for NSE. The totals moved to 24 verified, 4 due and 23 percentages. One daily plus final event and the gaps note were present. BSE-only Tara displayed −₹6 (−6%). |
+| 6 · Filters and pagination | Search “a”, At cutoff and ascending issue size placed Prism first of two. Detail and Back returned to the same position with a visible outline. A ₹700 crore maximum left Prism. Skip to content retained the query. Results page two showed eight links, focused Sample Industries 17 and survived Back and reload. The separate slash-search path below failed. |
+| 7 · Recovery | A failed check and partial coverage had different messages. Partial showed 9 April 07:05 IST as last complete. An older activation was rejected. Removing Aakar cleared its facts and yielded zero search matches. A missing publication cleared the cutoff, with focus still on Retry. Enter after reactivation recovered the same detail. Timed transport failure remains covered by J04–J06. |
+
+### K1 · Back after slash search
+
+1. On Listing results, tab to a company far enough down to put the masthead outside the viewport. Press `/`, type Tara, then Tab and Enter on the search result. Return using Back.
+2. At 320 × 568 the original Sandstone link was visible at y=274.4 px. The in-page Back button restored scrollY=2342.5 px but focused the masthead search button at y=−2231.7 px. Tab jumped to the menu at scrollY=0. At 1280 × 720 the original Sample Industries 7 link was visible at y=560.7 px. Browser Back restored scrollY=1170 px and focused the same off-screen button at y=−1110 px.
+3. [Navigation](../../web/src/main.tsx) assigns every search choice to the masthead search button regardless of the invoking element. The restore path suppresses native scrolling on focus and replays the old scroll without verifying the target is visible. The prior row, pager and formula-link tests did not combine deep scrolling with modal search.
+4. Retest both return paths and widths. Preserve a stable reference to the actual opener before the dialog takes focus, including the keyboard shortcut, Change IPO, menu and header controls. Save only navigation coordinates. Restore a surviving visible opener with the old scroll position when possible. If the target disappeared, moved, became disabled or is hidden after reflow, keep focus reachable and visible. Check Escape, Forward, removal, resize, disclosure links, pagination and unchanged publication request counts.
+
+SafariDriver 27.0.1 answered its status check but refused a test session on both days because Allow remote automation was off. Direct native Safari access also timed out. No setting was changed. Joy requested that VoiceOver remain pending. No audio was recorded. Both local services were stopped. Keep C06, C07, C08 and C15 open.

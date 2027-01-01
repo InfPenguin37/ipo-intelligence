@@ -37,7 +37,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 | [R0 · Review merged Phase 4](05-continuity.md#r0--review-only) | PR #6 merged | Resolve review findings and record Joy's local acceptance | Completed 2026-12-31 | [Retest and owner disposition](04-followup-review.md#local-acceptance) · [Entry decisions](05-acceptance.md#entry-decisions) |
 | [5A · Clickable prototype](05A-prototype.md) | R0 complete, Phase 4 accepted and 5A separately assigned | Joy reviews the mobile and desktop design SHA | Accepted 31 December 2026 | [Decision on 8a63979](05A-review.md#design-decision) · [Gallery](05A-evidence/README.md) · [Register](05-acceptance.md) |
 | [5B · Static website](05B-website.md) | Design approved and functional assignment | Scoped tooling approved, merge authorized after review | Reviewed · 31 Dec | [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9) · [Review](05B-corrections-review.md#merge-review) · [Original gallery](05B-evidence/README.md) |
-| [5C · Integrated verification](05C-verification.md) | 5B delivered and assignment covers 5C | Independent review and Joy's functional acceptance | Local checks · 31 Dec | [Review packet](05C-review.md) · [Manual gates](05-continuity.md) |
+| [5C · Integrated verification](05C-verification.md) | 5B delivered and assignment covers 5C | Independent review and Joy's functional acceptance | [Keyboard finding · 1 Jan](05C-review.md#k1--back-after-slash-search) | [Review packet](05C-review.md) · [Manual gates](05-continuity.md) |
 | [6 · Release](06-release.md) | 5B–5C approved and separate readiness authorization | Research-only readiness, separate go/no-go and launch authorization | TBD / — | Block public launch until accepted 3D.2, target hosting and release evidence |
 | [7 · Extensions](07-extensions.md) | 6 reviewed | Approve a single experiment | Unscheduled | Parked |
 
@@ -45,7 +45,7 @@ Follow the entry requirements in the table. After 3D.1 there are two parallel pa
 
 ## Prompt for the next agent
 
-> Review [the local 5C candidate](05C-review.md) at `fc7e203` against the [register](05-acceptance.md#5c--integrated-evidence). Check [continuity](05-continuity.md) and resolve C06–C08 before closing C15. Stop for Joy's decision. Keep real data, remote operations, Phase 6 and ML gated.
+> Check [continuity](05-continuity.md) and the [keyboard finding](05C-review.md#k1--back-after-slash-search) on `fc7e203`. Resolve B09 and C06–C08 before closing C15. Leave VoiceOver pending until Joy resumes it. Stop for Joy's decision. Keep real data, remote operations, Phase 6 and ML gated.
 
 ## Keeping progress across sessions
 
