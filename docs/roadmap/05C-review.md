@@ -247,3 +247,9 @@ Used the [candidate commands](#candidate-commands) with existing approved depend
 | .vite/manifest.json | `482a48b614935d4bd03f337937d5a7097a312fe904da54e3c6de82cbd531ff3e` |
 
 The [C4 lab and traffic commands](#c4--performance-privacy-and-transfer) ran again on this build. Across 60 local visits the highest cold mobile p75 LCP was 2.096 s and time to usable content was 2.086 s. The initial body total was 256,012 bytes. The 152,401-byte changed document still exceeds the 50 KiB repeat assumption. Three rounds at up to 50 concurrent clients returned 2,486 complete responses, 1,219 unchanged and 150 expected denials during withdrawal. All 3,855 protocol reads were accounted for. No hosting cost or field performance is inferred.
+
+## Owner acceptance
+
+**1 January 2027 · Joy accepted Phase 5.** [PR #10](https://github.com/InfPenguin37/ipo-intelligence/pull/10) merged at `938d94a`. Its tree matches `1614be2`, with the implementation [tested at 7904d93](#personal-use-retest). The prior changes-requested review, implementer retest and this owner decision are distinct. There was no subsequent independent sign-off. Safari was unverified and VoiceOver was deferred at acceptance. Neither requires reopening the accepted preview. Keep basic navigation checks.
+
+The accepted build uses fictional data. Joy wants the first real-data website to be the shared site, once hosting and redistribution are settled. Use the private CLI for the supervised real trial. No live request, scheduler, service setup, public release or ML work was authorized by this acceptance.

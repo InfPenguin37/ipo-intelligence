@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · Use the [tested build at 7904d93](05C-review.md#personal-use-retest). No outstanding K1–K4 fixes. Keep Safari evidence and formal functional acceptance separate from merging the local preview. VoiceOver and a formal keyboard walkthrough are optional. Do not start Phase 6.
+Current step · **Closed.** [Joy accepted Phase 5](05C-review.md#owner-acceptance) on 1 January 2027 after [PR #10](https://github.com/InfPenguin37/ipo-intelligence/pull/10) merged at `938d94a`. See [the master order](README.md#prompt-for-the-next-agent) for the next assignment. The remaining prompts here are historical.
 
 ## R0 · Review only
 
@@ -92,6 +92,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 1 Jan 2027 · K1 verification | From 5af1cc2 | [5af1cc2 evidence](05C-review.md#k1-handoff). B09 passes. TypeScript, 30 unit, 62 browser, 81 repeats, Conda 857 and strict guard passed. Two builds matched. Interactive phone and desktop Back restored identical row positions. Full lab and three traffic rounds passed. |
 | 1 Jan 2027 · Pre-merge review | From 2e87f2e | [K2–K4](05C-review.md#pre-merge-review-at-2e87f2e) reproduced on two widths. Reopened B09 and failed C07. Build matched, 30 unit, 62 browser, 857 Conda and strict guard passed. Hold PR and merge. |
 | 1 Jan 2027 · Personal-use retest | From 7904d93 | [K2–K4 retest](05C-review.md#personal-use-retest). Four failures before the fix. Build, 30 unit, 67 browser, 96 repeated and 857 Python checks passed. B09 and C07 pass. C08 optional. C06 and C15 still open. |
+| 1 Jan 2027 · Owner decision | PR #10 · 938d94a | [Accepted by Joy](05C-review.md#owner-acceptance) with unverified Safari and optional VoiceOver. No real-data release. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 
