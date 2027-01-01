@@ -469,7 +469,7 @@ def forecast_exclusion(payload, decision, checkpoint, listing_date, forecast_at,
     return None
 
 
-def freeze_decision(db, decision):
+def freeze_decision(db, decision, *, clock=None):
     from .observation_jobs import issue_expectations
 
     cutoff = instant(decision.get("cutoff_at"))
@@ -477,14 +477,25 @@ def freeze_decision(db, decision):
     item = tracked_issue(db, owner, cutoff) if cutoff and owner else None
     if (not item or item["issue_id"] != owner or cp not in CHECKPOINTS
             or not decision_applies(db, decision, owner, cp, schedule_at(db, owner, cutoff),
-                                    item.get("listing_date"), cutoff)
-            or not any(job == cp and basis == "verified" and event_at == checkpoint_event(decision, cp)
-                       and any(left <= cutoff < right and trust == "verified" for left, right, trust, _ in parts)
-                       for job, event_at, _, _, basis, _, parts in issue_expectations(db, item, cutoff))):
+                                    item.get("listing_date"), cutoff)):
         raise ValueError("Cannot freeze an unverified checkpoint")
-    event = stamp(checkpoint_event(decision, cp))
+    event_at = checkpoint_event(decision, cp)
+    intervals = [
+        (left, right)
+        for job, when, _, _, basis, _, parts in issue_expectations(db, item, cutoff)
+        if job == cp and when == event_at and basis == "verified"
+        for left, right, trust, _ in parts
+        if trust == "verified" and left <= cutoff < right
+    ]
+    if not intervals:
+        raise ValueError("Cannot freeze an unverified checkpoint")
+    event = stamp(event_at)
     payload = json.dumps(decision, sort_keys=True, allow_nan=False)
     key = (decision["issue_id"], decision["checkpoint"])
+    if clock is not None:
+        now = clock()
+        if not any(left <= now < right for left, right in intervals):
+            return None
     db.execute("INSERT OR IGNORE INTO checkpoint_decision_revisions VALUES (?,?,?,?)", (*key, event, payload))
     db.execute("INSERT OR IGNORE INTO collection_decisions VALUES (?,?,?)", (*key, payload))
     return decode_payload(db.execute("""SELECT payload FROM checkpoint_decision_revisions

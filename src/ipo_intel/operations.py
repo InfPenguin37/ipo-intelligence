@@ -4,8 +4,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 from . import calendar, config
 from .calendar import IST
@@ -13,7 +15,7 @@ from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
 from .fetchers.chittorgarh import permanent_html_failure
-from .fetchers.http import ObservationFetchError, ObservationSession, PoliteSession
+from .fetchers.http import ACCESS_STOPS, ObservationFetchError, ObservationSession, PoliteSession
 from .ml.features import SUB_COLS
 from .outcomes import benchmark
 from .observation_time import opening_eligible
@@ -1501,7 +1503,80 @@ def collection_decision(db, at, *, item=None, job="calendar", force=False, histo
     return CollectionDecision(job, key, source, window, tuple(intervals), state, reason, retry)
 
 
-def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None, force=False, *, events=None):
+class TrialScopeError(ValueError):
+    """The selected issuer or its collection route is no longer usable."""
+
+
+TRIAL_SCOPE_LOST = frozenset({
+    "trial_identity_changed", "trial_issue_inactive", "trial_route_changed",
+})
+TRIAL_ACCESS_STOP = ACCESS_STOPS | {"trial_destination_out_of_scope", "redirect_limit"}
+
+
+@dataclass(frozen=True)
+class TrialScope:
+    issue_id: str
+    detail_url: str
+
+    @classmethod
+    def select(cls, db, issue_id, at):
+        cls.check_identity(db, issue_id, at)
+        issue = tracked_issue(db, issue_id, at)
+        if issue is None:
+            raise TrialScopeError("trial_issue_not_found")
+        url = issue.get("detail_url")
+        if not url or calendar.detail_url(url) != url or url.rstrip("/").rsplit("/", 1)[-1] != issue_id.split(":")[-1]:
+            raise TrialScopeError("trial_route_unavailable")
+        scope = cls(issue_id, url)
+        scope.verify(db, at, issue)
+        return scope
+
+    @staticmethod
+    def check_identity(db, issue_id, at):
+        # A committed mapping can veto dispatch even if a worker's clock is behind.
+        if follow_identity(db, issue_id) != issue_id or follow_identity(db, issue_id, at) != issue_id:
+            raise TrialScopeError("trial_identity_changed")
+
+    def verify(self, db, at, issue):
+        self.check_identity(db, self.issue_id, at)
+        if not issue or issue["issue_id"] != self.issue_id:
+            raise TrialScopeError("trial_identity_changed")
+
+        # The calendar writer installs current membership and field values in ipos
+        # in the same transaction as dated evidence. Use that projection only as
+        # a veto. The dated view still supplies all facts used by the planner.
+        row = db.execute("SELECT data,active FROM ipos WHERE id=?", (self.issue_id,)).fetchone()
+        if not issue["visible"] or not row:
+            raise TrialScopeError("trial_issue_inactive")
+        if not row[1] and not any(
+            db.execute("SELECT 1 FROM ipos WHERE id=? AND active=1", (alias,)).fetchone()
+            for alias in issue_aliases(db, self.issue_id) if alias != self.issue_id
+        ):
+            raise TrialScopeError("trial_issue_inactive")
+        installed_route = json.loads(row[0]).get("detail_url")
+        if issue.get("detail_url") != self.detail_url or (installed_route and installed_route != self.detail_url):
+            raise TrialScopeError("trial_route_changed")
+
+    def check_destination(self, url, subscriptions, *, for_robots=False, initial_url=None):
+        parts = urlsplit(url)
+        if parts.query or parts.fragment or parts.netloc != "www.chittorgarh.com" or parts.scheme != "https":
+            raise TrialScopeError("trial_destination_out_of_scope")
+        if for_robots:
+            if parts.path != "/robots.txt":
+                raise TrialScopeError("trial_destination_out_of_scope")
+            return
+        if initial_url and url.rstrip("/") != initial_url.rstrip("/"):
+            raise TrialScopeError("trial_destination_out_of_scope")
+        if url.rstrip("/") == self.detail_url.rstrip("/"):
+            return
+        provider_id = self.issue_id.split(":")[-1]
+        if subscriptions and re.fullmatch(rf"/ipo_subscription/[\w-]+/{provider_id}/?", parts.path):
+            return
+        raise TrialScopeError("trial_destination_out_of_scope")
+
+
+def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_ids=None, force=False, *,
+                    events=None, trial_scope=None):
     """Collect once per eligible window without holding a database lock during I/O."""
     if not config.scrapers_enabled():
         raise ValueError("Live collection disabled")
@@ -1509,18 +1584,23 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
     job = "subscriptions" if subscriptions else "financials"
     results = {}
     initial = instant or calendar.now()
-    keys = issue_ids if issue_ids is not None else {row["issue_id"] for row in issues(db, initial)}
+    keys = ({trial_scope.issue_id} if trial_scope else issue_ids if issue_ids is not None
+            else {row["issue_id"] for row in issues(db, initial)})
     visited = set()
     for candidate in sorted(keys):
         requested = instant or calendar.now()
         last_log_id = db.execute("SELECT COALESCE(MAX(id),0) FROM refresh_log").fetchone()[0] if force else None
         with write_transaction(db):
             at = instant or calendar.now()
+            if trial_scope:
+                trial_scope.check_identity(db, candidate, at)
             key = canonical_issue(db, candidate, at)
             if key in visited:
                 continue
             visited.add(key)
             item = tracked_issue(db, key, at)
+            if trial_scope:
+                trial_scope.verify(db, at, item)
             if not item or item["issue_id"] != key:
                 continue
             decision = collection_decision(db, at, item=item, job=job, force=force)
@@ -1534,7 +1614,11 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             if claim.reason:
                 continue
         def check_scope(when):
+            if trial_scope:
+                trial_scope.check_identity(db, key, when)
             current = tracked_issue(db, key, when)
+            if trial_scope:
+                trial_scope.verify(db, when, current)
             receipt = detail_window(db, current, when, subscriptions, force)
             if (not receipt or canonical_issue(db, key, when) != key
                     or current["issue_id"] != key or current.get("detail_url") != url
@@ -1543,6 +1627,9 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             return current, receipt[1]
 
         claim.check_scope = check_scope
+        if trial_scope:
+            claim.check_destination = lambda url, **purpose: trial_scope.check_destination(
+                url, subscriptions, **purpose)
         deadline = decision.deadline if subscriptions else None
         observed = None
         transport = None
@@ -1598,10 +1685,18 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             continue
         except (FetchError, ValueError) as exc:
             finished = instant or calendar.now()
+            if isinstance(exc, TrialScopeError):
+                message = str(exc)
+            elif isinstance(exc, FetchError):
+                message = diagnostic_code(str(exc))
+            else:
+                message = "invalid_detail_or_obsolete_receipt"
+            if trial_scope and (message in TRIAL_SCOPE_LOST or message in TRIAL_ACCESS_STOP
+                                or (transport and transport.robots_failed)):
+                # Keep the stop reason even if a replacement owner now holds this claim.
+                claim.event["stop_reason"] = message
             try:
                 with write_transaction(db):
-                    message = (diagnostic_code(str(exc)) if isinstance(exc, FetchError)
-                               else "invalid_detail_or_obsolete_receipt")
                     retryable = isinstance(exc, FetchError) and getattr(exc, "retryable", True)
                     claim.finish(finished, "retry" if retryable else "terminal", deadline, reason=message)
                     log(db, job, finished, url, message, False, key, claim=claim)

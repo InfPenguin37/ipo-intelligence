@@ -119,6 +119,14 @@ class ObservationFetchError(FetchError):
         self.retryable = retryable
 
 
+# A second job or alternate calendar endpoint must not bypass a refusal.
+ACCESS_STOPS = frozenset({
+    "http_401", "http_402", "http_403", "http_407", "http_451", "http_511",
+    "robots_denied", "invalid_robots", "access_challenge", "unsupported_destination",
+    "cross_host_redirect", "rate_limited", "source_cooldown",
+})
+
+
 def retryable_status(code):
     return code in (408, 429) or 500 <= code <= 504
 
@@ -159,6 +167,13 @@ def managed_destination(url, *, origin=None):
     return parts
 
 
+def same_calendar_endpoint(initial_url, target):
+    """Allow only canonicalization of the trailing slash, including across hops."""
+    original = urlparse(initial_url)
+    alternate = original.path.removesuffix("/") if original.path.endswith("/") else original.path + "/"
+    return target in (original, original._replace(path=alternate))
+
+
 class ObservationSession(PoliteSession):
     """Managed HTTP for the local observation jobs."""
     def __init__(self, db):
@@ -172,6 +187,7 @@ class ObservationSession(PoliteSession):
         self.requests = 0
         self.received_at = None
         self.blocked_until = None
+        self.robots_failed = False
 
     def remaining(self):
         budget = 90 - self.claim.elapsed()
@@ -181,13 +197,17 @@ class ObservationSession(PoliteSession):
             raise ObservationFetchError("request_budget_expired", retryable=True)
         return budget
 
-    def _response(self, url, *, redirect_check=True):
+    def _response(self, url, *, for_robots=False):
         from datetime import timedelta
         from email.utils import parsedate_to_datetime
         from ..collection_control import provider_retry_at, utc, write_transaction
         from ..checkpoints import instant
+        initial_url = url
+        check_destination = getattr(self.claim, "check_destination", None)
         for _ in range(4):
             host = managed_destination(url).hostname
+            if check_destination:
+                check_destination(url, for_robots=for_robots, initial_url=initial_url)
             while True:
                 if not config.scrapers_enabled():
                     raise ObservationFetchError("live_collection_disabled")
@@ -236,8 +256,16 @@ class ObservationSession(PoliteSession):
                 with response:
                     code = response.status_code
                     if code in (301, 302, 303, 307, 308) and response.headers.get("Location"):
-                        target = managed_destination(response.headers["Location"], origin=url).geturl()
-                        if redirect_check and not self.allowed(target):
+                        destination = managed_destination(response.headers["Location"], origin=url)
+                        target = destination.geturl()
+                        if check_destination:
+                            check_destination(target, for_robots=for_robots, initial_url=initial_url)
+                        if for_robots:
+                            if target != initial_url:
+                                raise ObservationFetchError("unsupported_destination")
+                        elif self.claim.key[0] == "calendar" and not same_calendar_endpoint(initial_url, destination):
+                            raise ObservationFetchError("unsupported_destination")
+                        elif not self.allowed(target):
                             raise ObservationFetchError("robots_denied")
                         url = target
                         continue
@@ -281,18 +309,22 @@ class ObservationSession(PoliteSession):
 
     def allowed(self, url):
         parts = managed_destination(url)
+        if check_destination := getattr(self.claim, "check_destination", None):
+            check_destination(url)
         base = f"{parts.scheme}://{parts.netloc}"
         if base not in self._robots:
             parser = RobotFileParser()
             try:
-                rules = self._response(f"{base}/robots.txt", redirect_check=False)
+                rules = self._response(f"{base}/robots.txt", for_robots=True)
             except ObservationFetchError as exc:
                 if str(exc) != "http_404":
+                    self.robots_failed = True
                     raise
                 rules = ""
             try:
                 parser.parse(rules.splitlines())
             except ValueError:
+                self.robots_failed = True
                 raise ObservationFetchError("invalid_robots") from None
             self._robots[base] = parser
         return self._robots[base].can_fetch(config.USER_AGENT, url)

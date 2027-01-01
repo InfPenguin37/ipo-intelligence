@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 from datetime import date
 
@@ -15,8 +18,9 @@ import pandas as pd
 from . import calendar, config, pipeline, report, tracking
 from .collection_evidence import EvidenceBatchError, export_evidence, import_evidence, validate_correction
 from .checkpoints import instant
-from .observation_jobs import coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report, reconcile_expectations
-from .operations import calendar_review, identity_review, refresh_calendar, refresh_details
+from .observation_jobs import (coverage_report, daily_source_quality, observe_once, plan_jobs, quality_report,
+                               reconcile_expectations, trial_report)
+from .operations import TrialScope, TrialScopeError, calendar_review, identity_review, refresh_calendar, refresh_details
 from .outcomes import verified_history
 from .fetchers import ChittorgarhFetcher, FetchError, PoliteSession
 from .fetchers.tables import read_tables
@@ -193,6 +197,8 @@ def _cmd_local(a):
 
 
 def _cmd_observe(a):
+    if a.issue is not None:
+        return _cmd_trial_observe(a)
     if a.dry_run:
         return _cmd_observation_read(a)
     context = config.SCHEDULED_COLLECTION.set(a.scheduled)
@@ -204,6 +210,36 @@ def _cmd_observe(a):
         return _cmd_local(a)
     finally:
         config.SCHEDULED_COLLECTION.reset(context)
+
+
+def _cmd_trial_observe(a):
+    try:
+        configured_home = os.environ.get("IPO_HOME")
+        if not configured_home or Path(configured_home).resolve() != config.DB_PATH.parent.parent.resolve():
+            raise TrialScopeError("trial_home_required")
+        if not config.DB_PATH.is_file():
+            raise TrialScopeError("trial_store_missing")
+        enabled = os.environ.get("IPO_ENABLE_SCRAPERS") == "1" and config.scrapers_enabled()
+        with closing(Store.read_snapshot(config.DB_PATH, require_existing=True).con) as snapshot:
+            at = calendar.now()
+            scope = TrialScope.select(snapshot, a.issue, at)
+            if a.dry_run or not enabled:
+                plan = plan_jobs(snapshot, at, historical=False, issue_id=a.issue)
+                if not enabled:
+                    plan = [dict(row, status="disabled", reason="Live trial disabled")
+                            if row["job"] in ("financials", "subscriptions") or row["status"] == "due"
+                            else row for row in plan]
+                result = trial_report(scope, plan, {}, [], disabled=not enabled, dry_run=a.dry_run)
+        if not a.dry_run and enabled:
+            uri = config.DB_PATH.resolve().as_uri() + "?mode=rw"
+            with closing(sqlite3.connect(uri, uri=True)) as db:
+                db.execute("PRAGMA foreign_keys=ON")
+                result = observe_once(db, trial_scope=scope)
+    except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
+        reason = str(exc) if isinstance(exc, TrialScopeError) else "observation_run_failed"
+        result = dict(summary=dict(version=1, exit_code=1, reason=reason))
+    print(json.dumps(result, indent=2))
+    return result["summary"]["exit_code"]
 
 
 def _cmd_lifecycle(a):
@@ -344,6 +380,7 @@ def main(argv=None) -> int:
     observations = sub.add_parser("observe", help="run a single local observation cycle")
     observations.add_argument("--dry-run", action="store_true", help="show due work without writes or network")
     observations.add_argument("--scheduled", action="store_true", help="require IPO_ENABLE_AUTOMATION=1")
+    observations.add_argument("--issue", action="append", metavar="ID", help="observe one canonical IPO manually")
     observations.set_defaults(fn=_cmd_observe)
     lifecycle = sub.add_parser("observation-lifecycle", help="inspect one retained IPO lifecycle without writes")
     lifecycle.add_argument("--issue", required=True, help="stable issue ID")
@@ -400,6 +437,10 @@ def main(argv=None) -> int:
 
     add_commands(sub)
     args = p.parse_args(argv)
+    if args.cmd == "observe" and args.issue is not None:
+        if args.scheduled or len(args.issue) != 1 or not re.fullmatch(r"chittorgarh:[0-9]+", args.issue[0]):
+            observations.error("--issue requires one canonical Chittorgarh ID and manual mode")
+        args.issue = args.issue[0]
     return args.fn(args)
 
 

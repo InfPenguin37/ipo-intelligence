@@ -54,7 +54,7 @@ Use with [offline execution](03D-offline.md), [continuity](03D-continuity.md) an
 | Required decision | Who records it | State |
 |---|---|---|
 | Technical review of 3D.1 at a named revision | Independent reviewer | Changes requested on ce95ca2. Correcting agent rechecked 8244dc8. |
-| Accept or revise offline work and authorize any next milestone | Joy | Merge authorized. Separate acceptance and next milestone pending. |
+| Accept or revise offline work and authorize any next milestone | Joy | Accepted 3D.1, merged in PR #5 at 98d5675. The real trial has separate authorization requirements. |
 | Accept real lifecycle with identified evidence and operator interventions | Joy after [3D.2](03D-live.md) | Pending, blocks public launch |
 
 Local development in Phase 4 and then Phase 5 has separate approvals. A private or public deployment, live data access, automation activation and ML restart are separate decisions.
