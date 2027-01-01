@@ -2,7 +2,7 @@
 
 **1 January 2027 · Phase 5 accepted.** Joy accepted [local Phase 4](04-followup-review.md#local-acceptance), [the design](05A-review.md#design-decision) and [the local website](05C-review.md#owner-acceptance). [PR #10](https://github.com/InfPenguin37/ipo-intelligence/pull/10) merged at `938d94a`. Safari remains unverified. VoiceOver and a formal keyboard walkthrough are optional. Keep basic navigation usable.
 
-**Next · Astra’s independent review of [Stage T](06-01-review.md).** [Continuity](06-continuity.md) and the [acceptance register](06-acceptance.md) record the local evidence. Other stages retain their separate assignments.
+**2 January 2027 · Stage T changes requested.** The [independent review](06-01-review.md#independent-review) reopened five criteria. The next implementation assignment is [TC0–TC8](06-01-corrections.md) on `phase-6-trial-tools`, followed by independent re-review and Joy’s decision. See [Sol’s handoff](06-continuity.md#sol-corrective-pass) and the [register](06-acceptance.md#t--offline-trial-tools). Later stages remain separately assigned.
 
 **Joy’s decisions · 1 January 2027.** The first website with real data will be shared and anonymously readable after hosting and sharing rights are settled. Use the private CLI for the supervised mainboard trial and sourced manual confirmations. Consider scheduling separately only after working live checks. Show verified opening results from the new collection only. Leave historical cleanup and ML deferred.
 
@@ -18,7 +18,7 @@ Joy accepted [3D.1 offline rehearsal](03D-review.md), merged at `98d5675`. [PR #
 
 The schedule uses milestones. No calendar deadlines or team capacity were supplied. Set the target date when starting each phase. Record actual dates and any change to the next milestone at review. A blocked live experiment can take weeks of new listings even after its code is ready.
 
-Read the table as dependencies, not permission to execute the next row. Phases 1–5 are historical except the explicitly pending real trial. T is the first implementation assignment. Q is separately assignable documentary research. After T and Q1, L can start within its live scope. P can proceed with invented data alongside L once T and the Q2/Q3 design prerequisites are met. The paths meet before readiness. See [exact dependencies](06-continuity.md#assignments-and-order).
+Read the table as dependencies, not permission to execute the next row. Phases 1–5 are historical except the explicitly pending real trial. T remains open for corrections. Q is separately assignable documentary research. After T acceptance and Q1, L can start within its live scope. P can proceed with invented data alongside L once T is accepted and the Q2/Q3 design prerequisites are met. The paths meet before readiness. See [exact dependencies](06-continuity.md#assignments-and-order).
 
 | Milestone | Entry requirement | Required owner decision | Target / actual | Decision and evidence |
 | --- | --- | --- | --- | --- |
@@ -41,7 +41,8 @@ Read the table as dependencies, not permission to execute the next row. Phases 1
 | [5A · Clickable prototype](05A-prototype.md) | R0 complete, Phase 4 accepted and 5A separately assigned | Joy reviews the mobile and desktop design SHA | Accepted 31 December 2026 | [Decision on 8a63979](05A-review.md#design-decision) · [Gallery](05A-evidence/README.md) · [Register](05-acceptance.md) |
 | [5B · Static website](05B-website.md) | Design approved and functional assignment | Scoped tooling approved, merge authorized after review | Reviewed · 31 Dec | [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9) · [Review](05B-corrections-review.md#merge-review) · [Original gallery](05B-evidence/README.md) |
 | [5C · Integrated verification](05C-verification.md) | 5B delivered | Local website decision | Accepted · 1 Jan 2027 | [PR #10](https://github.com/InfPenguin37/ipo-intelligence/pull/10) · [Joy's decision and limitations](05C-review.md#owner-acceptance) |
-| [T · Supervised trial tools](06-01-trial-tools.md) | Phase 5 accepted, T assigned | Review scope, isolation and rehearsal | Ready for Astra’s review · 1 Jan 2027 | [T01–T12](06-acceptance.md#t--offline-trial-tools) and [review packet](06-01-review.md) |
+| [T · Initial supervised trial tools](06-01-trial-tools.md) | Phase 5 accepted, T assigned | Review scope, isolation and rehearsal | Changes requested at `5bcbda3` | [Review findings F1–F5](06-01-review.md#independent-review) despite 886 passing tests |
+| [T · Corrective pass TC0–TC8](06-01-corrections.md) | Joy separately assigns Sol | Astra re-reviews, then Joy decides T acceptance including T04 wording | Planned · 2 Jan 2027 | [T01–T12](06-acceptance.md#t--offline-trial-tools) and [corrective evidence](06-acceptance.md#corrective-evidence). Offline only |
 | [Q · Qualification](06-02-qualification.md) | Separate research assignment | Q1 private use, Q2 sharing and Q3 ₹0 design evaluated individually | Pending | [Evidence matrix](06-acceptance.md#q--documentary-qualification) · no provider tests |
 | [L · Phase 3D.2 real lifecycle](03D-live.md) | Accepted T, permitted Q1 routes and named live scope | Joy accepts a prospective mainboard cycle and interventions | Pending | Private CLI only. May overlap P. Required before readiness |
 | [P · Shared publication](06-03-shared-site.md) | Accepted T and agreed Q2/Q3 scope, P assigned | Approve shared contract and reader | Pending | Local invented fixtures only. L can run in parallel |
@@ -53,7 +54,7 @@ Read the table as dependencies, not permission to execute the next row. Phases 1
 
 ## Prompt for the next agent
 
-> Review the [Stage T handoff](06-01-review.md) and [acceptance register](06-acceptance.md#t--offline-trial-tools) on `phase-6-trial-tools`. If the review finds an issue, address it under a scoped follow-up. Keep later stages pending until the applicable decision.
+> After Joy assigns the Stage T corrective pass, follow the [complete Sol prompt](06-continuity.md#sol-corrective-pass) and [TC0–TC8](06-01-corrections.md) on the existing branch. Keep the earlier test evidence and reproduce F1–F5 first. Stop for independent re-review.
 
 ## Keeping progress across sessions
 

@@ -1,6 +1,6 @@
 # T · Prepare the supervised trial offline
 
-**First Sol assignment.** Implement only after Joy assigns T. Use [continuity](06-continuity.md#copy-to-sol-for-the-first-assignment) and [T01–T12](06-acceptance.md#t--offline-trial-tools). End with an operator who can discover the mainboard calendar, select one ID and run only that issue's eligible detail jobs. Everything in this milestone uses fictional records and intercepted requests.
+**Initial specification · T0–T5 implemented, changes requested.** Resume at [TC0–TC8](06-01-corrections.md) using the [corrective prompt](06-continuity.md#sol-corrective-pass) and [T01–T12](06-acceptance.md#t--offline-trial-tools). The original goal remains an operator who can discover the mainboard calendar, select one ID and run only that issue's eligible detail jobs. Everything in this milestone uses fictional records and intercepted requests.
 
 ## T0 · Protect the baseline
 

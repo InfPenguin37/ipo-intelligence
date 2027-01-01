@@ -1,6 +1,6 @@
 # Stage T review packet
 
-**1 January 2027 · Ready for Astra’s review.** Branch `phase-6-trial-tools`. The planning baseline is `54f21d0` and contains the accepted Phase 5 merge `938d94a`. The tested implementation and regression revision is `fc085ef4d97b4798ef19c0a3381354679546ec68`. The handoff commit only updates the operator card, documentation and register. See [continuity](06-continuity.md) and [T01–T12](06-acceptance.md#t--offline-trial-tools) for evidence and status. Independent review and owner acceptance remain pending.
+**1 January 2027 · Initial handoff, subsequently reviewed.** Branch `phase-6-trial-tools`. The planning baseline is `54f21d0` and contains the accepted Phase 5 merge `938d94a`. The tested implementation and regression revision is `fc085ef4d97b4798ef19c0a3381354679546ec68`. The handoff commit only updates the operator card, documentation and register. See [continuity](06-continuity.md) and [T01–T12](06-acceptance.md#t--offline-trial-tools) for evidence and status. [Independent review requested changes](#independent-review). Owner acceptance remains pending.
 
 ## Changes and decisions
 
@@ -39,4 +39,18 @@ The operator card’s offline command also passed all 29 Stage T cases with both
 - As with the shared collector, a request already in flight cannot be recalled when a route or identity changes. The scope guard checks immediately before a request, at subsequent dispatches and before committing. The approved Q1 matrix still has to cover the real routes and operator use. A one-issue command can use more than one HTTP request.
 - The [operator card](03D-trial-card.md) explains the simulated sequence and the future supervised commands. Check the selected issuer path against current permissions separately. Unattended operation, legacy data publication, actual source performance, external backup and the real 3D.2 trial are unverified.
 
-Astra should review the named candidate against the T register. Re-run the changed-alias, linked subscription, busy-owner and two-issuer preservation tests first, then inspect the multiday receipts and restore proof. Keep other stages pending.
+The original handoff requested review of alias changes, linked subscription, busy ownership, two-issuer preservation, multiday receipts and restore proof.
+
+## Independent review
+
+**Changes requested · recorded 2 January 2027.** Astra reviewed `5bcbda371a381a82629abda3e83a5f68439bbaf1`. Its implementation and tests matched `fc085ef`. The isolated full Conda suite passed 886 tests in 66.08 s. The focused scope suite passed 29 in 6.21 s. Strict 3B guard and diff checks passed. Replay preserved the earlier pre-open decision while B was eligible. The multiday rehearsal retained four decisions and two outcomes with a 417,792-byte restored copy. Additional offline probes with fictional records, intercepted transport and independent SQLite connections exposed these gaps.
+
+| ID | Review observation | Impact |
+| --- | --- | --- |
+| F1 | With both jobs due, a 403 was followed by another GET to the same issuer page. A later 200 produced a subscription receipt and exit 2. Persistent denial produced two 403s. A rejected redirect toward B also allowed a second request to A. | Denial does not reliably end affected requests. |
+| F2 | A complete day-seven calendar returned only B. A was inactive in SQLite but had supported sessions. A's scoped dry run offered both jobs and execution stored both. Removing visibility during robots produced the same two receipts. | Retained evidence can grant new collection authority. |
+| F3 | A second connection installed A → B during robots with a timestamp 10 ms ahead of the collector. It completed both A jobs with exit 0. A same-time remapping control stopped after robots. | A lagging worker can act on a superseded identity. |
+| F4 | The contested transaction obtained write authority at or after 10:00:00.010 IST. A new pre-open decision was recorded at 09:59:59.950 and marked done. Opening was 10:00. | A missed checkpoint can appear to have been taken on time. |
+| F5 | Robots redirected to A’s page. The page was fetched as rules and then again as data. Both jobs completed with exit 0. | The initial data request preceded a valid access check. |
+
+The review also confirmed that a dry run on a closed WAL store created SQLite-managed sidecars without changing business data. See the proposed T04 qualification and reopened T05, T06, T08, T09 and T11 in the [register](06-acceptance.md#t--offline-trial-tools). These probes were temporary. Sol must add permanent reproductions under [TC1](06-01-corrections.md) before fixes. No live or production conclusion follows from this review.

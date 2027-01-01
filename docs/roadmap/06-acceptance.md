@@ -1,27 +1,45 @@
 # Shared website and real trial acceptance register
 
-**1 January 2027 · Stage T awaits Astra’s review.** Joy accepted Phase 5 at the PR #10 merge. T evidence is from local tests at `fc085ef`. Later stages have not run. See [active sequence](06-continuity.md) and [review packet](06-01-review.md).
+**2 January 2027 · Stage T changes requested.** Joy accepted Phase 5 at the PR #10 merge. T evidence from `fc085ef` is retained. [Independent review of 5bcbda3](06-01-review.md#independent-review) reopened five rows. See the [active sequence](06-continuity.md) and [corrective plan](06-01-corrections.md). Later stages have not run.
 
 Each owner-assigned section moves from PENDING to IN PROGRESS, PASS, FAIL or BLOCKED. Use DEFERRED only for an explicit scope decision. When an issue is fixed keep the failure and new evidence. An implementation pass needs named test or command, tested SHA, expected and observed outcome, date and limitation. A research row needs primary-source links, date, allowed uses and a disposition. A correct negative research conclusion can complete the investigation while leaving the affected route **blocked**. Never use research completion as a grant. Distinguish implementer, reviewer and Joy. Use safe references to private material only.
 
 ## T · Offline trial tools
 
-See [T0–T5](06-01-trial-tools.md). No network or user data.
+See [T0–T5](06-01-trial-tools.md) and [TC0–TC8](06-01-corrections.md). No external network or user data. FAIL supersedes the initial implementation pass where independent probes failed. Retained PASS rows still need confirmation against the corrected revision. No row grants owner approval.
 
 | ID | Proof required | Status | Evidence |
 | --- | --- | --- | --- |
 | T01 | Verified plan branch, clean baseline, isolated paths, reproducible Conda commands and child network trap | PASS | 54f21d0 baseline passed 857; fc085ef final passed 886. Disposable data, intercepted transport and independent child guards documented in the review. |
 | T02 | Two active issuers, same-name control and provisional row. Original unscoped requests and missing scoped behavior demonstrated before edits | PASS | tests/test_6_trial_scope.py reproduced two expected parser failures after calendar-only discovery. Unscoped control reached both distinct issuers and stored matching receipts. |
 | T03 | Calendar-only discovery issues no details, preserves full versus partial state, returns stable candidates and handles adjacent-year partials | PASS | Calendar-only same-name discovery, January adjacent-year partial and names-only fallback tests. |
-| T04 | Single-ID dry run reflects the scoped plan. No network, new store, claim, metadata writes or filesystem initialization. Test disabled and enabled settings | PASS | Tests assert identical business data and zero requests. A read-only connection sees committed WAL frames. SQLite manages its WAL and shared-memory sidecars. |
-| T05 | Blank, duplicate, wildcard, name, provisional, missing ID, alias change, missing DB and scheduled combination cannot broaden scope, initialize a writer or leak inputs | PASS | Syntax, unknown and ambiguous/superseded IDs, no home, missing store, corrupt store and disabled settings are exercised before collection. |
-| T06 | A and B due together. Only approved A calls occur even with global calendar overdue. Same-window repeat, next eligible slot, incomplete financials and post-listing skip match existing policy | PASS | Scope excludes calendar and B, respects repeated eligible windows, linked subscription route and after-listing skip. |
+| T04 | Single-ID dry run reflects the scoped plan. No network, new store, claim, metadata writes or application filesystem initialization. Test disabled and enabled settings. See proposed SQLite qualification below | PASS | Tests assert identical business data and zero requests. A read-only connection sees committed WAL frames. SQLite manages its WAL and shared-memory sidecars. TC6 must confirm both closed and active WAL cases. |
+| T05 | Blank, duplicate, wildcard, name, provisional, missing ID, inactive membership, alias change, missing DB and scheduled combination cannot broaden scope, initialize a writer or leak inputs | FAIL | Initial pass covered syntax, unknown and ambiguous/superseded IDs, no home, missing store, corrupt store and disabled settings before collection. F2 and F3 exposed inactive and superseded selections. Verify TC2. |
+| T06 | A and B due together. Only approved A calls occur even with global calendar overdue. Same-window repeat, next eligible slot, incomplete financials and post-listing skip match existing policy | FAIL | Initial scope excluded calendar and B, respected repeated eligible windows, linked subscription route and after-listing skip. F1, F2 and F5 exposed extra requests. Verify TC2–TC4. |
 | T07 | A-only decisions. B retains receipts, claims, frozen decisions and valid opportunities. No accidental bulk supersession. Unscoped operation and disabled scheduler still pass | PASS | Independent SQLite comparison preserves B’s receipts, claim, expectation and checkpoint bytes. Legacy fan-out control passes. |
-| T08 | Real SQLite connections and separate processes. Duplicate claim, changed mapping or route, expiry, delayed response and restart cannot produce unauthorized calls or writes | PASS | Child CLI observes a busy reservation, lease expiry recovers. Alias changes before claim and during response are fenced. Late response and redirects cannot commit out-of-scope data. |
-| T09 | Mixed, fatal, provider-denied, timeout, partial, no-work and success paths return intelligible exit status and scoped JSON. Cooldowns honored. No active claim stranded | PASS | Mixed timeout and denied cases, single terminal/fatal cases, partial success and no-work paths preserve structured summaries and end claims. |
+| T08 | Real SQLite connections and separate processes. Duplicate claim, changed mapping or route, expiry, delayed response and restart cannot produce unauthorized calls or writes | FAIL | Initial pass covered child busy reservation, expiry recovery, ordinary alias changes, late response and cross-issuer redirects. F2–F5 revealed gaps during membership change, clock skew, write contention and robots redirects. Verify TC2–TC6. |
+| T09 | Mixed, fatal, provider-denied, timeout, partial, no-work and success paths return intelligible exit status and scoped JSON. Cooldowns honored. No active claim stranded | FAIL | Initial mixed timeout and denied cases, single terminal/fatal cases, partial success and no-work paths preserved structured summaries and ended claims. F1 and F5 require stopping dependent requests and truthful counts. Verify TC3–TC4. |
 | T10 | Zero, negative, decrease, omission, carry, identical replay, failed attempt and historical cutoff retain correct provenance. No permanent live-value history | PASS | Scoped rehearsal checked QIB 12 to 0 to −1, omitted retail retaining 5 at the original time, replay and previous cutoff. No subscription snapshots were added. |
-| T11 | Supervised mocked lifecycle, documented closes, gap, pending to verified, correction, earlier cutoff, restore parity and zero new forecasts with terminal outputs checked | PASS | Multiday scoped CLI rehearsal verified pending, ₹22 then ₹23, four decisions, no new forecast, WAL backup, integrity and independent restored lifecycle parity. |
+| T11 | Supervised mocked lifecycle, documented closes, gap, pending to verified, correction, earlier cutoff, restore parity and zero new forecasts with terminal outputs checked | FAIL | Initial multiday rehearsal verified pending, ₹22 then ₹23, four decisions, no new forecast, WAL backup, integrity and independent restored lifecycle parity. F4 allowed an expired pre-open freeze. Verify TC5–TC6. |
 | T12 | Tested operator card, full Conda, focused and repeated cases, strict guard, clean diff and review document. No real writes, services or evidence claims | PASS | Operator card and review packet. Full 886 passed, focused 72/457/24, three scoped repeat runs of 29, strict guard clean. |
+
+### Corrective evidence
+
+**T04 proposal for Joy’s decision.** The original requirement said “no filesystem initialization”. The independent closed-WAL check created only SQLite-owned `-wal` and `-shm` files. Retain read-only source access and permit only SQLite's own sidecar management on an existing store. No application setup or business writes. Keep the limitation visible through re-review. No owner exception has been assumed.
+
+Append each result with revision, command or test name, observed state and remaining risk. Keep review failures visible when updating row dispositions. These are work steps within T, not additional acceptance IDs.
+
+| Step | Proof to append | Status | Evidence |
+| --- | --- | --- | --- |
+| TC0 | Branch, isolated baseline, planning commit and guard | PENDING | — |
+| TC1 | Five failing tests, original requests, exit and state deltas | PENDING | — |
+| TC2 | Current membership, identity under skew, history and recovery | PENDING | — |
+| TC3 | Robots and data request purpose checks at every hop | PENDING | — |
+| TC4 | Denial, mixed outcomes, independent jobs and recovery | PENDING | — |
+| TC5 | Actual lock-boundary cutoffs, replay and no stale writes | PENDING | — |
+| TC6 | T04 qualification, X1–X7 and lifecycle restore | PENDING | — |
+| TC7 | Focused, repeated, full suite, strict guard and diff | PENDING | — |
+| TC8 | Operator card, 12-row evidence, tested SHA and review handoff | PENDING | — |
 
 ## Q · Documentary qualification
 
@@ -103,3 +121,4 @@ Record new decisions below without erasing previous evidence. Link each to its s
 | Date | Decision | Next permitted action |
 | --- | --- | --- |
 | 1 Jan 2027 | Joy accepted Phase 5, chose the shared site first, supervised trial with manual confirmations and new verified openings only | Planning. No execution or live activation implied |
+| 2 Jan 2027 | Astra requested changes at `5bcbda3`. Reopen T05, T06, T08, T09 and T11. T04 wording proposed | [Corrective plan](06-01-corrections.md) ready for separate Sol assignment. Independent re-review and Joy's acceptance pending |
