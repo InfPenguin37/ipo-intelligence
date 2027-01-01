@@ -1,6 +1,6 @@
 # From the accepted preview to the shared website
 
-**2 January 2027 · Stage T ready for independent re-review.** [Corrective review packet](06-01-corrections-review.md) at `b5e992b`. Phase 5 remains accepted at PR #10 merge `938d94a`. The [initial review](06-01-review.md#independent-review) and corrective evidence are retained. Await Astra and Joy’s decisions.
+**2 January 2027 · Stage T offline merge review complete.** [Final corrective evidence](06-01-corrections-review.md#merge-review) at `7a2dceb`. Phase 5 remains accepted at PR #10 merge `938d94a`. The [initial review](06-01-review.md#independent-review) and corrective evidence are retained. Joy authorized a PR and merge after technical review. T04 wording and formal T acceptance remain separate decisions.
 
 ## What Joy decided
 
@@ -14,14 +14,14 @@
 
 | Stage | What Sol may do when that stage is assigned | Required before starting | End point |
 | --- | --- | --- | --- |
-| [T · Trial tools](06-01-trial-tools.md) | Initial implementation and rehearsal completed at `5bcbda3`. Follow [TC0–TC8](06-01-corrections.md) to correct F1–F5 | Joy assigns the corrective pass | Re-evidence T01–T12, tested command card and review packet. Stop offline for Astra, then Joy |
+| [T · Trial tools](06-01-trial-tools.md) | T0–T5 and [TC0–TC8](06-01-corrections.md) complete, including final review fixes | Assigned and reviewed | Offline only. Await Joy’s T decision including T04 |
 | [Q · Qualification](06-02-qualification.md) | Review official documentation for use, attribution, redistribution, retention, hosting and hard cost limits | Separate research assignment. Can overlap T | Separate Q1 collection, Q2 publication and Q3 hosting decisions. No data requests or provisioning |
 | [L · Phase 3D.2](03D-live.md) | One supervised real lifecycle using the private CLI | T reviewed and accepted, permitted Q1 routes, explicit time-bounded live instruction | L01–L07. Hand off between actual events. No deployment |
 | [P · Shared site](06-03-shared-site.md) | Build the publication path for the existing site locally, on invented fixtures | T accepted, documented Q2 and Q3 design inputs, separate implementation assignment | P01–P12 and review. Can overlap L. No real website or remote service |
 | [H · Operations](06-04-operations.md) | H1 local integration rehearsal, then H2 authorized target checks with synthetic data. H3 scheduling is optional | P accepted and Q3 candidate. H2 needs separate account and target authorization. H3 has its own decision | H01–H08, measured recommendation and recovery runbook |
 | [R · Readiness and launch](06-release.md) | Review the named build, rights, host, operating mode and lifecycle. Launch only on a subsequent go decision | L accepted, current Q2/Q3 and target evidence, P and H accepted, readiness assignment | R01–R05. Distinguish the decision, actual cutover and observed operation |
 
-**Fast path.** Correct and re-review T. Q1 can be researched separately if assigned while T is in review. After T acceptance, a permitted private trial can start under its own authority before public sharing rights are settled. Once Q2 and Q3 identify the allowed fields and delivery constraints, P can proceed with fake data under its own assignment while the real IPO moves through bidding. A missing permission remains denied. If no viable minimum publication scope or host exists, deliver Q’s reasons and continue the independent private work. Never turn a stalled public track into a private live website.
+**Fast path.** Q1 can be researched separately if assigned while T awaits owner acceptance. After T acceptance, a permitted private trial can start under its own authority before public sharing rights are settled. Once Q2 and Q3 identify the allowed fields and delivery constraints, P can proceed with fake data under its own assignment while the real IPO moves through bidding. A missing permission remains denied. If no viable minimum publication scope or host exists, deliver Q’s reasons and continue the independent private work. Never turn a stalled public track into a private live website.
 
 **Scope of approvals.** Plans, old approvals, local passing tests, a Git merge and the presence of a credential do not activate a later stage. Honor the precise assignment. A review may authorize one named next stage. Record who authorized what, the date, and any expiry. A change of data audience, provider, route, issue, storage location, cost exposure or automation needs matching authority. Never infer sign-off. Respect Joy's separate Astra coding confirmation. Sol should work through all authorized sections without asking for routine decisions.
 
@@ -80,6 +80,8 @@ For context, PR #10 recorded 857 Python tests, 30 unit tests, 67 Chrome journeys
 | 2 Jan 2027 | TC6 | Operator-style suite with both switches initially off passed 80 in 12.74 s. Then added a replacement-owner control and verified it and the membership rehearsal, 2 passed in 1.22 s. X1–X7 evidence and WAL limits are detailed in the corrective review packet. Rehearsal: 14 intercepted paths, four decisions, two outcomes and 417,792-byte verified copy in about 4 ms. Next TC7. |
 | 2 Jan 2027 | TC7 | Executable candidate `b5e992b`. Focused trial and 3D 124 passed in 20.68 s, collection and tracking 457 in 26.25 s, app and CLI 24 in 4.55 s. Three scoped repeats with both switches initially off passed 81 each in 14.67, 15.02 and 14.87 s. Full suite 938 passed in 77.83 s, strict 3B guard and both historical-base diffs clean. Next TC8. |
 | 2 Jan 2027 | TC8 | Updated operator card and all twelve dispositions. Review packet contains F1–F5 effects, X1–X7 recovery and test commands at `b5e992b`. T04 is evidenced under the proposed wording. Stop for independent re-review. |
+| 2 Jan 2027 | Re-review · `8db7811` | Original five probes passed. Reopened T03, T06 and T09 for calendar redirects, HTTP 451 and failure counts during concurrent changes. See [merge review](06-01-corrections-review.md#merge-review). |
+| 2 Jan 2027 | Final fixes · `c13a3c5`, `2323fb5`, `7a2dceb` | Reproduced 14 failures. All 28 focused checks passed after the fixes. Operator card passed 93 three times, full isolated Conda suite passed 950 and strict 3B guard passed. Joy requested review and merge. Stop before later stages. T04 and owner acceptance remain open. |
 
 ### Before accepting each handoff
 
@@ -89,7 +91,7 @@ For T re-review, inspect the actual candidate delta and retry F1–F5 independen
 
 ## Sol corrective pass
 
-**Archived corrective assignment.** Joy assigned Sol TC0–TC8 on this branch. The next action is independent re-review of the tested candidate.
+**Archived corrective assignment.** Joy assigned Sol TC0–TC8 on this branch. Review and subsequent fixes are recorded above.
 
 > Sol, implement the Stage T corrective pass only, following docs/roadmap/06-01-corrections.md from TC0 through TC8 in order. Read the master roadmap, continuity, acceptance register, initial T specification, independent review and the named owner and operating documents first. Resume phase-6-trial-tools containing 5bcbda3. Preserve all earlier commits and unrelated work. I authorize local offline implementation and separate logical local commits. Commit any uncommitted planning documents separately before development.
 >
@@ -101,7 +103,7 @@ For T re-review, inspect the actual candidate delta and retry F1–F5 independen
 
 ## Copy to Sol for the first assignment
 
-**Archived T0–T5 prompt.** This assignment has already run. Use the [corrective prompt](#sol-corrective-pass) for the current work.
+**Archived T0–T5 prompt.** This assignment has already run. The [corrective prompt](#sol-corrective-pass) has also run.
 
 > Sol, implement **T only** from docs/roadmap/06-01-trial-tools.md, T0 through T5 in order. Read docs/roadmap/README.md, 06-continuity.md, 06-acceptance.md, 03B-owner-decisions.md, 02-ml-deferred.md, 03D-operations.md and 03D-live.md first. Follow the scope and checks in those documents. The live runbook is context only.
 >

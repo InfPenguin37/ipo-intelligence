@@ -1,6 +1,6 @@
 # Stage T corrective pass for independent review
 
-**2 January 2027 · Implementation evidence.** Branch `phase-6-trial-tools`. The reviewed starting point was `5bcbda3`, with code and tests identical to `fc085ef`. The tested corrective revision is `b5e992bd36b27d1b90a98a245d73f3ab1f4b68a0`. Independent re-review and Joy’s acceptance are pending. [Original review](06-01-review.md#independent-review) · [Corrective plan](06-01-corrections.md) · [Acceptance register](06-acceptance.md#t--offline-trial-tools).
+**2 January 2027 · Implementation evidence.** Branch `phase-6-trial-tools`. The reviewed starting point was `5bcbda3`, with code and tests identical to `fc085ef`. The tested corrective revision is `b5e992bd36b27d1b90a98a245d73f3ab1f4b68a0`. See the [merge review](#merge-review) for subsequent findings and final tested code. Joy’s formal acceptance remains pending. [Original review](06-01-review.md#independent-review) · [Corrective plan](06-01-corrections.md) · [Acceptance register](06-acceptance.md#t--offline-trial-tools).
 
 ## Commits
 
@@ -59,10 +59,37 @@ Python 3.12.15, SQLite 3.54.1, existing `ipo-intel` Conda. Disposable, separate 
 | `python scripts/check_3b_acceptance.py --require-closure` | Pass, zero implementation criteria open |
 | `git diff --check`, `git diff --cached --check`, `git diff --check 5bcbda3...HEAD`, `git diff --check 54f21d0...HEAD` | Clean |
 
-The full count increased from 886 to 938 through 52 permanent regression and control cases. The tests include the original 29 scoped cases. The handoff changes documentation only. Verify with `git diff --exit-code b5e992b HEAD -- src tests`.
+The full count increased from 886 to 938 through 52 permanent regression and control cases. The tests include the original 29 scoped cases. That handoff changed documentation only. Verify with `git diff --exit-code b5e992b 8db7811 -- src tests`.
 
 ## Migration and limits
 
 Existing initialized databases require no schema migration. Restore and inspection still use the established SQLite snapshot and backup workflow. Cold and active WAL tests prove that read-only inspection preserves source records, uses committed WAL data and may create only SQLite-owned `-wal` and `-shm` files. The proposed T04 wording is awaiting Joy’s decision. The initial file inventory requirement remains visible in the register.
 
-An in-flight HTTP request cannot be recalled. A scope change stops later requests and disqualifies the obsolete receipt. The clock is checked under write authority and immediately before the decision insert. Physical completion of a SQLite commit has its own latency. The access stop is per invocation and existing durable cooldowns still apply. Live route shapes, access rights, provider latency and external recovery are unverified. Stage T stops at offline independent re-review.
+An in-flight HTTP request cannot be recalled. A scope change stops later requests and disqualifies the obsolete receipt. The clock is checked under write authority and immediately before the decision insert. Physical completion of a SQLite commit has its own latency. The access stop is per invocation and existing durable cooldowns still apply. Live route shapes, access rights, provider latency and external recovery are unverified. Stage T covers offline verification only.
+
+## Merge review
+
+**2 January 2027 · Offline changes recommended for merge.** Astra re-reviewed Sol's handoff `8db7811` against `938d94a`. The executable tree matched `b5e992b`. All five independent reproductions from the initial review now behaved correctly. The baseline passed 938 tests in 73.09 s and the strict 3B guard. Additional checks reopened three areas. Joy requested direct fixes, review and a merge if clean. Astra implemented and checked these last changes. This is a self-review of those changes, with no second reviewer or formal owner acceptance claimed.
+
+| Risk on the reviewed baseline | Correction and observed outcome |
+| --- | --- |
+| High · T03. Discovery with `--skip-details` could reach an issuer via the fallback page or its robots redirect. | `2323fb5` checks each managed robots redirect against the original robots URL and each calendar hop against the initial endpoint, including its query. A single slash normalization remains allowed. A fallback access refusal is visible even after invalid primary JSON. `test_calendar_only_stops_unapproved_hops` confirms no escaped request, stale prior candidates, one terminal calendar claim, zero details and successful next-day recovery. `test_calendar_slash_redirect_keeps_query_and_recovers` verifies the allowed case. |
+| High · T06. One-shot HTTP 451 could be followed by another issuer request and a subscription receipt, or a calendar fallback. | `2323fb5` shares refusal handling between calendar discovery and supervised detail jobs. `test_trial_access_stop_preserves_cause` covers 401, 402, 407, 451, 511, challenge, robots, redirects and 429. The new refusal cases stop after robots and the first denied page. The financial parse control still allows a permitted subscription. Existing 403 and cooldown checks pass. |
+| Medium · T09. A 403 during remapping counted twice, and a pre-claim rejection counted a job that never started. | `7a2dceb` counts failed jobs from recorded events. The invocation can separately report a fatal scope change. `test_trial_denial_and_remap_count_only_attempts` keeps the job's 403 and the summary's identity change. One failed attempt gives exit 1, or exit 2 with one prior usable receipt. The three before-claim cases in `test_trial_rechecks_current_authority` report zero jobs and exit 1. |
+
+### Final verification
+
+Tested `7a2dceb7bfbe1088f1dfd9fbe163a5d13270b8d6` on the existing Conda environment using the [isolated setup](06-continuity.md#verification-for-coding-assignments). The last handoff updates documentation only. Compare `git diff --exit-code 7a2dceb HEAD -- src tests` on the PR branch.
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q --tb=line -p no:cacheprovider tests/test_6_trial_corrections.py -k 'calendar_only or slash_redirect or denial_and_remap or access_stop_preserves_cause or rechecks_current_authority'` | Tests committed as `c13a3c5` on the old implementation gave 14 failed and 14 passed. All 28 passed in 2.43 s after both fixes. |
+| `python -m pytest -q --tb=short -p no:cacheprovider tests/test_6_trial_corrections.py tests/test_3c_reliability_closure.py tests/test_3c_corrections.py -k 'calendar or redirect or access_stop or robots or fallback'` | 96 passed in 5.68 s on the transport fix committed as `2323fb5`. |
+| [Operator card](03D-trial-card.md#offline-rehearsal) in three disposable roots | 93 passed each in 14.55, 14.36 and 14.34 s. The scoped rehearsal again recorded four decisions, two verified outcomes, a 417,792-byte copy and about 4 ms for restore and verification. |
+| `python -m pytest -q --tb=short -p no:cacheprovider` | 950 passed in 75.85 s. |
+| `python scripts/check_3b_acceptance.py --require-closure` | Passed with zero open implementation criteria in the Phase 3B guard. |
+| `git diff --check origin/main...HEAD`, `git diff --check` and `git diff --cached --check` | Clean against base `938d94a`, working tree and index. |
+
+Additional independent inputs to the real CLI used the rehearsal fixture in temporary roots. A 301 normalized the calendar slash and a subsequent 308 targeted the other issuer's subscription page. Only robots and two calendar URLs were requested. The CLI returned stale data and `unsupported_destination`. In a separate probe a competing SQLite writer held the lock across the 451 response and committed an alias dated one second ahead when the collector attempted its write. The run reported one terminal financial job, two HTTP requests including robots, no receipt, no decision and exit 1. The next invocation rejected the old identity.
+
+The branch review covered the read-only preflight, job selection, shared transport, request and receipt checks, checkpoint timing, whole-store reconciliation, original CLI modes, migration implications and the T01–T12 register. No remaining code blocker was found for the offline merge. T04 is technically satisfied under the SQLite qualification above. Joy still decides that wording and T acceptance. Keep qualification, live work, the shared website, automation and launch separately gated.

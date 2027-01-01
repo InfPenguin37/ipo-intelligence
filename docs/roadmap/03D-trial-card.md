@@ -43,6 +43,8 @@ Within the approved calendar window, with primary, possible adjacent year, robot
 IPO_ENABLE_SCRAPERS=1 python -m ipo_intel.cli refresh-calendar --skip-details
 ```
 
+Calendar redirects must stay on the same endpoint with the original query. Only a trailing slash may change. Robots redirects must stay on the original robots URL. Stop on a refused destination or access denial, including HTTP 451. Do not try a different route.
+
 Check `state`, `error`, `deferred`, `last_fetched_at`, `as_of`, `items` and any `provisional` entries. A full success makes current membership usable. A partial result can carry an earlier complete calendar. A names-only row may appear in `items` with an inferred ID and no detail URL. Treat it as provisional. Require fresh attributable discovery and an established numeric provider ID before the real bidding opens. If nothing qualifies, record the reason and next permitted check. Skip the force flag.
 
 Set `issue_id` to the exact canonical ID from that approved calendar entry. Use the same ID for scoped refreshes and evidence. If an alias or route changes, inspect the current record and confirm that the selection remains covered by the approved trial. Respect changed opening dates. Preserve actual gaps.
@@ -68,7 +70,7 @@ This command can perform both financial and subscription jobs. A linked subscrip
 | --- | --- |
 | Exit 0, complete or partial | Inspect supplied fields, their times, omissions and prior carried fields. A partial response is usable only for the supplied fields. |
 | Exit 0, disabled or no detail attempts | Inspect `summary.reason` and `plan`. A lease, cooldown, completed window or no eligible job can explain an empty attempt list. An eligible checkpoint can still be recorded when no details are due. |
-| Exit 1 or 2 | Read `summary.jobs`, `reason` and `next_retry`. Exit 1 includes fatal errors or all attempts failed. Exit 2 means some work succeeded and some failed. Apply the applicable stop condition and window before deciding whether to resume. |
+| Exit 1 or 2 | Read `summary.jobs`, `reason` and `next_retry`. Exit 1 includes fatal errors or all attempts failed. Exit 2 means usable work preceded or accompanied a failure or stop. The failure count covers recorded jobs only. A scope change before a claim can mean exit 1 with zero attempts. If scope changes during a refusal, read the job reason for the refusal and the summary reason for the scope change. Apply the applicable stop condition and window before deciding whether to resume. |
 | `trial_issue_inactive` | Check the latest calendar-only result. A complete refresh removing the IPO ends collection for that selection. Its history and supported opening evidence remain available. Resume a visible selection only within the authorized scope and current window. |
 | Identity or route changed | Inspect current discovery and reselect within the approved trial scope. Keep the original issue's history and preserve gaps. |
 | Denial, challenge, robots failure or destination rejected | Check the failed job and summary reason. Dependent jobs stop for that invocation. A denial on a linked subscription page leaves any successful financials and prior subscription values available. Confirm permission and the next eligible window before any further request. |
