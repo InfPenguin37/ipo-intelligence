@@ -181,15 +181,17 @@ class ObservationSession(PoliteSession):
             raise ObservationFetchError("request_budget_expired", retryable=True)
         return budget
 
-    def _response(self, url, *, redirect_check=True):
+    def _response(self, url, *, for_robots=False):
         from datetime import timedelta
         from email.utils import parsedate_to_datetime
         from ..collection_control import provider_retry_at, utc, write_transaction
         from ..checkpoints import instant
+        initial_url = url
+        check_destination = getattr(self.claim, "check_destination", None)
         for _ in range(4):
             host = managed_destination(url).hostname
-            if check_destination := getattr(self.claim, "check_destination", None):
-                check_destination(url)
+            if check_destination:
+                check_destination(url, for_robots=for_robots, initial_url=initial_url)
             while True:
                 if not config.scrapers_enabled():
                     raise ObservationFetchError("live_collection_disabled")
@@ -239,7 +241,9 @@ class ObservationSession(PoliteSession):
                     code = response.status_code
                     if code in (301, 302, 303, 307, 308) and response.headers.get("Location"):
                         target = managed_destination(response.headers["Location"], origin=url).geturl()
-                        if redirect_check and not self.allowed(target):
+                        if check_destination:
+                            check_destination(target, for_robots=for_robots, initial_url=initial_url)
+                        if not for_robots and not self.allowed(target):
                             raise ObservationFetchError("robots_denied")
                         url = target
                         continue
@@ -289,7 +293,7 @@ class ObservationSession(PoliteSession):
         if base not in self._robots:
             parser = RobotFileParser()
             try:
-                rules = self._response(f"{base}/robots.txt", redirect_check=False)
+                rules = self._response(f"{base}/robots.txt", for_robots=True)
             except ObservationFetchError as exc:
                 if str(exc) != "http_404":
                     raise

@@ -1556,11 +1556,17 @@ class TrialScope:
         if issue.get("detail_url") != self.detail_url or (installed_route and installed_route != self.detail_url):
             raise TrialScopeError("trial_route_changed")
 
-    def check_destination(self, url, subscriptions):
+    def check_destination(self, url, subscriptions, *, for_robots=False, initial_url=None):
         parts = urlsplit(url)
         if parts.query or parts.fragment or parts.netloc != "www.chittorgarh.com" or parts.scheme != "https":
             raise TrialScopeError("trial_destination_out_of_scope")
-        if url.rstrip("/") == self.detail_url.rstrip("/") or parts.path == "/robots.txt":
+        if for_robots:
+            if parts.path != "/robots.txt":
+                raise TrialScopeError("trial_destination_out_of_scope")
+            return
+        if initial_url and url.rstrip("/") != initial_url.rstrip("/"):
+            raise TrialScopeError("trial_destination_out_of_scope")
+        if url.rstrip("/") == self.detail_url.rstrip("/"):
             return
         provider_id = self.issue_id.split(":")[-1]
         if subscriptions and re.fullmatch(rf"/ipo_subscription/[\w-]+/{provider_id}/?", parts.path):
@@ -1621,7 +1627,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
 
         claim.check_scope = check_scope
         if trial_scope:
-            claim.check_destination = lambda url: trial_scope.check_destination(url, subscriptions)
+            claim.check_destination = lambda url, **purpose: trial_scope.check_destination(
+                url, subscriptions, **purpose)
         deadline = decision.deadline if subscriptions else None
         observed = None
         transport = None

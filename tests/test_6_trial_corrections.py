@@ -264,3 +264,37 @@ def test_trial_f5_robots_redirect_cannot_fetch_issuer(discovered, capsys, monkey
     assert (code, paths, claims, receipts, decisions) == (
         1, [ROBOTS], [(KEY, "financials", "terminal")], [], []), result
     assert report["summary"]["reason"] == "trial_destination_out_of_scope"
+
+
+@pytest.mark.parametrize(("start", "target", "expected", "reason"), [
+    (ROBOTS, ISSUER, [ROBOTS], "trial_destination_out_of_scope"),
+    (ROBOTS, "/ipo_subscription/example-50/50/", [ROBOTS], "trial_destination_out_of_scope"),
+    (ROBOTS, "/ipo/offer/51/", [ROBOTS], "trial_destination_out_of_scope"),
+    (ROBOTS, "/robots.txt?alt=1", [ROBOTS], "trial_destination_out_of_scope"),
+    (ROBOTS, "https://www.chittorgarh.com:invalid/robots.txt", [ROBOTS], "unsupported_destination"),
+    (ROBOTS, "https://chittorgarh.com/robots.txt", [ROBOTS], "cross_host_redirect"),
+    (ROBOTS, ROBOTS, [ROBOTS] * 4, "redirect_limit"),
+    (ISSUER, ROBOTS, [ROBOTS, ISSUER], "trial_destination_out_of_scope"),
+])
+def test_trial_redirect_preserves_request_purpose(discovered, capsys, monkeypatch, start, target, expected, reason):
+    def redirect(path, _):
+        if path == start:
+            return Response(status=302, headers={"Location": target})
+
+    code, report, paths, claims, receipts, decisions = probe(discovered, capsys, monkeypatch, redirect, at(6, 8))
+    assert (code, paths, receipts, decisions) == (1, expected, [], [])
+    assert report["summary"]["jobs"][0]["reason"] == reason
+    assert claims == [(KEY, "financials", "terminal")]
+
+
+@pytest.mark.parametrize(("rules", "expected", "code"), [
+    (Response("User-agent: *\nDisallow: /ipo/"), [ROBOTS], 1),
+    (Response("User-agent: *\nAllow: /"), [ROBOTS, ISSUER], 0),
+    (Response(status=404), [ROBOTS, ISSUER], 0),
+])
+def test_trial_robots_controls(discovered, capsys, monkeypatch, rules, expected, code):
+    actual, _, paths, _, receipts, _ = probe(
+        discovered, capsys, monkeypatch, lambda path, _: rules if path == ROBOTS else None, at(6, 8)
+    )
+    assert (actual, paths) == (code, expected)
+    assert receipts == ([] if code else [(KEY, "financials")])
