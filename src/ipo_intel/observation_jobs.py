@@ -632,12 +632,16 @@ def quality_report(db, jobs, at):
     return dict(date_ist=day.isoformat(), **daily_source_quality(db, day, day, at=at))
 
 
+def failed_observation(event):
+    return (event["result"] in ("retry", "terminal", "abandoned", "exhausted")
+            or event["reason"] == "source_component_failed")
+
+
 def observation_summary(events, *, disabled=False):
     from uuid import uuid4
 
     usable = sum(event["result"] in ("complete", "partial", "empty") for event in events)
-    failures = sum(event["result"] in ("retry", "terminal", "abandoned", "exhausted") or event["reason"] == "source_component_failed"
-                   for event in events)
+    failures = sum(failed_observation(event) for event in events)
     return dict(version=1, run_id=uuid4().hex, jobs=events, usable=usable, failures=failures,
                 disabled=disabled, exit_code=(2 if usable else 1) if failures else 0)
 
@@ -645,7 +649,8 @@ def observation_summary(events, *, disabled=False):
 def trial_report(scope, plan, results, events, *, disabled=False, error=None, access_stop=None, dry_run=False):
     summary = observation_summary(events, disabled=disabled)
     error = error or access_stop
-    if error and not any(event["reason"] == error for event in events):
+    if error and not any(failed_observation(event) and error in (event["reason"], event.get("stop_reason"))
+                         for event in events):
         summary["failures"] += 1
         summary["exit_code"] = 2 if summary["usable"] else 1
     if access_stop:

@@ -13,7 +13,7 @@ import requests
 from ipo_intel import calendar, cli, collection_control, config, operations
 from test_3c_bidding_day import HTML, Response
 from test_3d_lifecycle import rehearsal
-from test_6_trial_scope import KEY, OTHER, at, discovered, map_alias
+from test_6_trial_scope import KEY, OTHER, at, child_cli, discovered, map_alias
 
 
 ISSUER = "/ipo/offer/50/"
@@ -26,8 +26,9 @@ def read(sql, params=()):
 
 
 def observe(capsys, when, monkeypatch, *flags, key=KEY):
-    monkeypatch.setattr(calendar, "now", lambda: when)
-    code = cli.main(["observe", "--issue", key, *flags])
+    with monkeypatch.context() as branch:
+        branch.setattr(calendar, "now", lambda: when)
+        code = cli.main(["observe", "--issue", key, *flags])
     output = capsys.readouterr()
     assert not output.err
     return code, json.loads(output.out)
@@ -319,11 +320,16 @@ def test_trial_f5_robots_redirect_cannot_fetch_issuer(discovered, capsys, monkey
         if path == ROBOTS:
             return Response(status=302, headers={"Location": ISSUER})
 
-    result = probe(discovered, capsys, monkeypatch, redirect)
+    with monkeypatch.context() as branch:
+        result = probe(discovered, capsys, branch, redirect)
     code, report, paths, claims, receipts, decisions = result
     assert (code, paths, claims, receipts, decisions) == (
         1, [ROBOTS], [(KEY, "financials", "terminal")], [], []), result
     assert report["summary"]["reason"] == "trial_destination_out_of_scope"
+    run, _, calls, _, _ = discovered
+    calls.clear()
+    assert run(at(6, 10, 30), "observe", "--issue", KEY)["results"]["subscriptions"] == {KEY: "ok"}
+    assert [path for _, _, path in calls] == [ROBOTS, ISSUER]
 
 
 @pytest.mark.parametrize(("start", "target", "expected", "reason"), [
@@ -442,3 +448,211 @@ def test_trial_link_denial_preserves_prior_subscription_and_recovers(discovered,
     calls.clear()
     assert run(at(7, 10, 30), "observe", "--issue", KEY)["results"]["subscriptions"] == {KEY: "ok"}
     assert [path for _, _, path in calls] == [ROBOTS, ISSUER]
+
+
+def test_trial_partial_removal_reappearance_and_hidden_settlement(discovered, capsys, monkeypatch, tmp_path):
+    run, _, calls, _, feed = discovered
+    import_terms(discovered, tmp_path)
+    issuer = feed.pop(0)
+    get = requests.Session.get
+
+    def partial(session, url, **kwargs):
+        response = get(session, url, **kwargs)
+        if "/cloud/" in url:
+            payload = json.loads(response.body)
+            payload["totalRecords"] += 1
+            response.body = json.dumps(payload)
+        return response
+
+    with monkeypatch.context() as branch:
+        branch.setattr(requests.Session, "get", partial)
+        assert run(at(7, 7, 5), "refresh-calendar", "--skip-details")["state"] == "partial"
+    assert due_jobs(capsys, at(7, 10), monkeypatch) == {"financials", "subscriptions"}
+    assert run(at(7, 10), "observe", "--issue", KEY)["results"]["subscriptions"] == {KEY: "ok"}
+    original = read("SELECT * FROM detail_receipts WHERE issue_id=?", (KEY,))
+    assert original
+    assert run(at(8, 7, 5), "refresh-calendar", "--skip-details")["state"] == "live"
+    calls.clear()
+    result = run(at(8, 10), "observe", "--issue", KEY, code=1)
+    assert result["summary"]["reason"] == "trial_issue_inactive"
+    assert not calls
+    assert read("SELECT * FROM detail_receipts WHERE issue_id=?", (KEY,)) == original
+    feed.insert(0, issuer)
+    calendar_result = run(at(9, 7, 5), "refresh-calendar", "--skip-details")
+    assert KEY in {row["issue_id"] for row in calendar_result["items"]}, (
+        calendar_result, read("SELECT issue_id,changed_at,visible FROM calendar_visibility_events")
+    )
+    calls.clear()
+    assert run(at(9, 10), "observe", "--issue", KEY)["results"]["subscriptions"] == {KEY: "ok"}
+    assert [path for _, _, path in calls] == [ROBOTS, ISSUER]
+    assert read("SELECT count(*) FROM detail_receipts WHERE job='subscriptions' AND issue_id=?", (KEY,)) == [(2,)]
+    del feed[0]
+    run(at(10, 7, 5), "refresh-calendar", "--skip-details")
+    prices = tmp_path / "opening.csv"
+    prices.write_text("issue_id,listing_date,exchanges,final_issue_price,nse_open,outcome_source,observed_at\n"
+                      f'{KEY},2026-04-10,"NSE,BSE",98,120,Fixture,{at(10, 10).isoformat()}\n')
+    run(at(10, 10), "refresh-outcomes", str(prices))
+    lifecycle = run(at(10, 10), "observation-lifecycle", "--issue", KEY)
+    assert not lifecycle["issue"]["visible"]
+    assert lifecycle["outcome"]["listing_open_gain_rupees"] == 22
+
+
+def test_trial_complete_removal_without_schedule_rejects_before_writer(discovered, capsys, monkeypatch):
+    run, _, calls, _, feed = discovered
+    del feed[0]
+    run(at(7, 7, 5), "refresh-calendar", "--skip-details")
+    calls.clear()
+    connect = sqlite3.connect
+    writer_opens = []
+
+    def watched(path, *args, **kwargs):
+        if path != ":memory:" and not str(path).endswith("?mode=ro"):
+            writer_opens.append(path)
+        return connect(path, *args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", watched)
+    code, report = observe(capsys, at(7, 10), monkeypatch)
+    assert (code, report["summary"]["reason"]) == (1, "trial_issue_inactive")
+    assert not (calls or writer_opens)
+
+
+@pytest.mark.parametrize("change", ["alias", "membership"])
+def test_trial_contention_and_scope_loss_do_not_replay(discovered, capsys, monkeypatch, tmp_path, change):
+    run, root, calls, _, _ = discovered
+    run(at(6, 7, 6), "observe", "--issue", KEY)
+    import_terms(discovered, tmp_path)
+    release = at(6, 10)
+    start = release - timedelta(milliseconds=50)
+    assert due_jobs(capsys, start, monkeypatch) == {"pre_open"}
+    calls.clear()
+
+    def amend(db):
+        when = operations.stamp(release + timedelta(milliseconds=10))
+        if change == "alias":
+            db.execute("INSERT INTO reviewed_source_aliases VALUES (?,?,?,?,?)",
+                       (KEY, OTHER, when, "Fixture", "Concurrent"))
+        else:
+            db.execute("UPDATE ipos SET active=0 WHERE id=?", (KEY,))
+            db.execute("INSERT INTO calendar_visibility_events(issue_id,changed_at,visible) VALUES (?,?,0)", (KEY, when))
+
+    code, report = contend(capsys, monkeypatch, start, release, amend)
+    reason = "trial_identity_changed" if change == "alias" else "trial_issue_inactive"
+    assert (code, report["summary"]["reason"]) == (1, reason)
+    assert not calls
+    restarted = child_cli(root, release + timedelta(milliseconds=100), ["observe", "--issue", KEY])
+    assert restarted.returncode == 1 and not restarted.stderr
+    assert json.loads(restarted.stdout)["summary"]["reason"] == reason
+    assert not read("SELECT 1 FROM checkpoint_decision_revisions")
+    assert not read("SELECT 1 FROM collection_decisions")
+
+
+def reserve(db, key, job, when):
+    issue = operations.tracked_issue(db, key, when)
+    decision = operations.collection_decision(db, when, item=issue, job=job)
+    claim = collection_control.Reservation(db, job, key, decision.window, when, source=decision.source,
+                                           context=decision.context)
+    assert claim.reason is None
+    return claim.token
+
+
+def issuer_evidence(key):
+    return {table: read(f"SELECT * FROM {table} WHERE issue_id=? ORDER BY rowid", (key,))
+            for table in ("collection_jobs", "detail_receipts", "checkpoint_decision_revisions",
+                          "observation_expectations", "expectation_supersessions")}
+
+
+def test_trial_denial_after_lease_replacement_preserves_new_owner(discovered, capsys, monkeypatch):
+    started = at(6, 10)
+    clock = [started]
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    get = requests.Session.get
+    paths, tokens = [], []
+
+    def replace_owner(session, url, **kwargs):
+        path = urlsplit(url).path
+        paths.append(path)
+        if path == ISSUER:
+            clock[0] = at(6, 10, 3)
+            with closing(sqlite3.connect(config.DB_PATH)) as db, collection_control.write_transaction(db):
+                tokens.append(reserve(db, KEY, "financials", clock[0]))
+            return Response(status=403)
+        return get(session, url, **kwargs)
+
+    monkeypatch.setattr(requests.Session, "get", replace_owner)
+    assert cli.main(["observe", "--issue", KEY]) == 1
+    summary = json.loads(capsys.readouterr().out)["summary"]
+    assert (summary["reason"], summary["failures"], len(summary["jobs"])) == ("http_403", 1, 1)
+    assert paths == [ROBOTS, ISSUER]
+    assert read("SELECT token,state FROM collection_jobs WHERE issue_id=?", (KEY,)) == [(tokens[0], "running")]
+    assert not read("SELECT 1 FROM detail_receipts")
+
+
+@pytest.mark.parametrize("during", [ROBOTS, ISSUER])
+def test_trial_skewed_remapping_preserves_other_issuer(discovered, capsys, monkeypatch, tmp_path, during):
+    run, _, _, _, _ = discovered
+    import_terms(discovered, tmp_path)
+    run(at(6, 8), "observe", "--issue", OTHER)
+    when = at(6, 10)
+    with closing(sqlite3.connect(config.DB_PATH)) as db, collection_control.write_transaction(db):
+        token = reserve(db, OTHER, "subscriptions", when)
+    before = issuer_evidence(OTHER)
+
+    def supersede(path, _):
+        if path == during:
+            map_alias(when + timedelta(milliseconds=10))
+
+    code, report, paths, _, receipts, _ = probe(discovered, capsys, monkeypatch, supersede, when)
+    assert (code, report["summary"]["reason"]) == (1, "trial_identity_changed")
+    assert paths == ([ROBOTS] if during == ROBOTS else [ROBOTS, ISSUER])
+    assert receipts == [(OTHER, "financials")]
+    assert issuer_evidence(OTHER) == before
+    assert read("SELECT token,state FROM collection_jobs WHERE issue_id=? AND job='subscriptions'",
+                (OTHER,)) == [(token, "running")]
+
+
+def test_trial_replay_preserves_independent_owner_and_recovers(discovered, tmp_path):
+    run, root, calls, _, _ = discovered
+    import_terms(discovered, tmp_path)
+    run(at(6, 8), "observe", "--issue", KEY)
+    first_decision = issuer_evidence(KEY)["checkpoint_decision_revisions"]
+    assert first_decision
+    when = at(6, 8, 1)
+    with closing(sqlite3.connect(config.DB_PATH)) as db, collection_control.write_transaction(db):
+        token = reserve(db, OTHER, "financials", when)
+    before = issuer_evidence(OTHER)
+    child = child_cli(root, when, ["observe", "--issue", OTHER])
+    assert child.returncode == 0 and not child.stderr
+    # B may take its own eligible decision with the existing job still owned.
+    assert read("SELECT token,state FROM collection_jobs WHERE issue_id=?", (OTHER,)) == [(token, "running")]
+    after_child = issuer_evidence(OTHER)
+    assert after_child["detail_receipts"] == before["detail_receipts"]
+    calls.clear()
+    run(at(6, 8, 2), "observe", "--issue", KEY)
+    assert not calls
+    assert issuer_evidence(OTHER) == after_child
+    assert issuer_evidence(KEY)["checkpoint_decision_revisions"] == first_decision
+    assert run(at(6, 8, 4), "observe", "--issue", OTHER)["results"]["financials"] == {OTHER: "ok"}
+    assert [path for _, _, path in calls] == [ROBOTS, "/ipo/offer/51/"]
+    assert issuer_evidence(KEY)["checkpoint_decision_revisions"] == first_decision
+
+
+@pytest.mark.parametrize("switch", [None, "0", "1"])
+def test_trial_dry_run_on_closed_wal_allows_only_sqlite_sidecars(discovered, monkeypatch, capsys, switch):
+    _, _, calls, _, _ = discovered
+    assert read("PRAGMA journal_mode=WAL") == [("wal",)]
+    db_path = config.DB_PATH
+    before = {path.name: path.read_bytes() for path in db_path.parent.iterdir() if path.is_file()}
+    assert db_path.name in before and not any(name.endswith(("-wal", "-shm")) for name in before)
+    if switch is None:
+        monkeypatch.delenv("IPO_ENABLE_SCRAPERS")
+    else:
+        monkeypatch.setenv("IPO_ENABLE_SCRAPERS", switch)
+    calls.clear()
+    for key in ("chittorgarh:999", KEY):
+        code, _ = observe(capsys, at(6, 8), monkeypatch, "--dry-run", key=key)
+        assert code == (1 if key != KEY else 0)
+    assert not calls
+    after = {path.name: path.read_bytes() for path in db_path.parent.iterdir() if path.is_file()}
+    assert set(after) - set(before) <= {db_path.name + "-wal", db_path.name + "-shm"}
+    assert {name: after[name] for name in before} == before
+    assert read("SELECT issue_id FROM collection_jobs") == [("",)]

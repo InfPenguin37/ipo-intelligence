@@ -77,6 +77,7 @@ For context, PR #10 recorded 857 Python tests, 30 unit tests, 67 Chrome journeys
 | 2 Jan 2027 | TC3 | Purpose, redirect, linked and January selection passed 15 controls in 2.64 s. The integrated F5 case now contacts only robots, twice because both jobs were due. No data redirect was dispatched or stored. TC4 must stop the second job to close F5. Next TC4. |
 | 2 Jan 2027 | TC4 | Scoped suite excluding pending F4 passed 64 in 8.18 s. F1 stops after one issuer 403 and F5 after one robots GET, with one actual failed job each. Challenge, 401, 429, blocked redirect, robots denial, timeout and encoding controls pass. Permitted subscriptions still survive a financial parse error. Linked denial retains prior retail and a later eligible slot recovers. Next TC5. |
 | 2 Jan 2027 | TC5 | Focused freeze, reconciliation, multiday and checkpoint selection passed 15 in 5.26 s. Real write lock released at 09:59:59.990 records one fresh cutoff. Releases at 10:00:00.000 and 10:00:00.010 record none. Both daily and final midnight boundaries and expiry during evaluation pass. Final plan and whole-store reconciliation use fresh time. Next TC6. |
+| 2 Jan 2027 | TC6 | Operator-style suite with both switches initially off passed 80 in 12.74 s. Then added a replacement-owner control and verified it and the membership rehearsal, 2 passed in 1.22 s. X1–X7 evidence and WAL limits are detailed in the corrective review packet. Rehearsal: 14 intercepted paths, four decisions, two outcomes and 417,792-byte verified copy in about 4 ms. Next TC7. |
 
 ### Before accepting each handoff
 
