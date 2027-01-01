@@ -1,0 +1,3200 @@
+[
+  {
+    "mobile": true,
+    "view": "home",
+    "run": 1,
+    "visit": "cold",
+    "usable": 2068.600000143051,
+    "shell": 1026.7000000476837,
+    "lcp": 2084,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.09999990463257,
+        "duration": 965
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150.09999990463257,
+        "duration": 696.4000000953674
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150.10000014305115,
+        "duration": 223
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 923.2999999523163
+      }
+    ],
+    "interactions": {
+      "search": 31.59999990463257,
+      "navigate": 66.80000019073486
+    }
+  },
+  {
+    "mobile": true,
+    "view": "home",
+    "run": 1,
+    "visit": "warm",
+    "usable": 1873,
+    "shell": 896,
+    "lcp": 1868,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 887.8999998569489
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 217.5
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 695.9000000953674
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 916.7999999523163
+      }
+    ],
+    "interactions": {
+      "search": 28,
+      "navigate": 26.5
+    }
+  },
+  {
+    "mobile": true,
+    "view": "home",
+    "run": 2,
+    "visit": "cold",
+    "usable": 2067.2000000476837,
+    "shell": 1025.7999999523163,
+    "lcp": 2084,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.09999990463257,
+        "duration": 963.5
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 697
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 216.39999985694885
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 927.5
+      }
+    ],
+    "interactions": {
+      "search": 28.09999990463257,
+      "navigate": 65.09999990463257
+    }
+  },
+  {
+    "mobile": true,
+    "view": "home",
+    "run": 2,
+    "visit": "warm",
+    "usable": 1874,
+    "shell": 894.8000001907349,
+    "lcp": 1876,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.10000014305115,
+        "duration": 886.8000001907349
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150.09999990463257,
+        "duration": 693
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150.09999990463257,
+        "duration": 214.10000014305115
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 923.8999998569489
+      }
+    ],
+    "interactions": {
+      "search": 30.09999990463257,
+      "navigate": 26.200000047683716
+    }
+  },
+  {
+    "mobile": true,
+    "view": "home",
+    "run": 3,
+    "visit": "cold",
+    "usable": 2073.7999999523163,
+    "shell": 1027.7000000476837,
+    "lcp": 2092,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 966.5999999046326
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 692.2999999523163
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 149.90000009536743,
+        "duration": 219.79999995231628
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 925.5
+      }
+    ],
+    "interactions": {
+      "search": 30.100000143051147,
+      "navigate": 65.80000019073486
+    }
+  },
+  {
+    "mobile": true,
+    "view": "home",
+    "run": 3,
+    "visit": "warm",
+    "usable": 1873.4000000953674,
+    "shell": 893,
+    "lcp": 1876,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 885.7000000476837
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150.09999990463257,
+        "duration": 695.6999998092651
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 222.20000004768372
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150.09999990463257,
+        "duration": 924
+      }
+    ],
+    "interactions": {
+      "search": 28.59999990463257,
+      "navigate": 24.799999952316284
+    }
+  },
+  {
+    "mobile": true,
+    "view": "home",
+    "run": 4,
+    "visit": "cold",
+    "usable": 2060.7999999523163,
+    "shell": 1019,
+    "lcp": 2080,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.10000014305115,
+        "duration": 956.5999999046326
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 697
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 218
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 926.1999998092651
+      }
+    ],
+    "interactions": {
+      "search": 30.200000047683716,
+      "navigate": 66.09999990463257
+    }
+  },
+  {
+    "mobile": true,
+    "view": "home",
+    "run": 4,
+    "visit": "warm",
+    "usable": 1875.2000000476837,
+    "shell": 892.9000000953674,
+    "lcp": 1868,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.09999990463257,
+        "duration": 884.5
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 695.1000001430511
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 215.80000019073486
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 919.7999999523163
+      }
+    ],
+    "interactions": {
+      "search": 28.40000009536743,
+      "navigate": 27.09999990463257
+    }
+  },
+  {
+    "mobile": true,
+    "view": "home",
+    "run": 5,
+    "visit": "cold",
+    "usable": 2049.699999809265,
+    "shell": 1015.3999998569489,
+    "lcp": 2068,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.09999990463257,
+        "duration": 953.0999999046326
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150.09999990463257,
+        "duration": 688
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 206.70000004768372
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 917
+      }
+    ],
+    "interactions": {
+      "search": 29.59999990463257,
+      "navigate": 68.29999995231628
+    }
+  },
+  {
+    "mobile": true,
+    "view": "home",
+    "run": 5,
+    "visit": "warm",
+    "usable": 1873.2000000476837,
+    "shell": 890.2000000476837,
+    "lcp": 1872,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 882.4000000953674
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 696.4000000953674
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 224.70000004768372
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150.10000014305115,
+        "duration": 923.3000001907349
+      }
+    ],
+    "interactions": {
+      "search": 29.299999952316284,
+      "navigate": 25.90000009536743
+    }
+  },
+  {
+    "mobile": true,
+    "view": "detail",
+    "run": 1,
+    "visit": "cold",
+    "usable": 2063.0999999046326,
+    "shell": 1024.2000000476837,
+    "lcp": 2076,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 959.7999999523163
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 149.89999985694885,
+        "duration": 695.0999999046326
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150.09999990463257,
+        "duration": 214.70000004768372
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 924.2999999523163
+      }
+    ],
+    "interactions": {
+      "search": 28.90000009536743,
+      "navigate": 57.59999990463257
+    }
+  },
+  {
+    "mobile": true,
+    "view": "detail",
+    "run": 1,
+    "visit": "warm",
+    "usable": 1877.2000000476837,
+    "shell": 891.3999998569489,
+    "lcp": 1872,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 882.2999999523163
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 697.6000001430511
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150.09999990463257,
+        "duration": 215.69999980926514
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150.10000014305115,
+        "duration": 925.1000001430511
+      }
+    ],
+    "interactions": {
+      "search": 29.299999952316284,
+      "navigate": 27.399999856948853
+    }
+  },
+  {
+    "mobile": true,
+    "view": "detail",
+    "run": 2,
+    "visit": "cold",
+    "usable": 2048.4000000953674,
+    "shell": 1007.1000001430511,
+    "lcp": 2064,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.10000014305115,
+        "duration": 943.9000000953674
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150.10000014305115,
+        "duration": 689.0999999046326
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 217.40000009536743
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 926.2000000476837
+      }
+    ],
+    "interactions": {
+      "search": 28.5,
+      "navigate": 48.40000009536743
+    }
+  },
+  {
+    "mobile": true,
+    "view": "detail",
+    "run": 2,
+    "visit": "warm",
+    "usable": 1874,
+    "shell": 892.7999999523163,
+    "lcp": 1876,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 885.4000000953674
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 695.1999998092651
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 149.90000009536743,
+        "duration": 224.5
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 925
+      }
+    ],
+    "interactions": {
+      "search": 29.59999990463257,
+      "navigate": 27.700000047683716
+    }
+  },
+  {
+    "mobile": true,
+    "view": "detail",
+    "run": 3,
+    "visit": "cold",
+    "usable": 2072.7000000476837,
+    "shell": 1028.4000000953674,
+    "lcp": 2088,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.09999990463257,
+        "duration": 963.4000000953674
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 696.5999999046326
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 149.90000009536743,
+        "duration": 226
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 928.2000000476837
+      }
+    ],
+    "interactions": {
+      "search": 28,
+      "navigate": 47.799999952316284
+    }
+  },
+  {
+    "mobile": true,
+    "view": "detail",
+    "run": 3,
+    "visit": "warm",
+    "usable": 1862.0999999046326,
+    "shell": 888.5999999046326,
+    "lcp": 1864,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 149.90000009536743,
+        "duration": 881.5999999046326
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150.09999990463257,
+        "duration": 696.5999999046326
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 149.90000009536743,
+        "duration": 223.39999985694885
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 919
+      }
+    ],
+    "interactions": {
+      "search": 29.90000009536743,
+      "navigate": 25.5
+    }
+  },
+  {
+    "mobile": true,
+    "view": "detail",
+    "run": 4,
+    "visit": "cold",
+    "usable": 2054.5999999046326,
+    "shell": 1015.0999999046326,
+    "lcp": 2068,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 952.5999999046326
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 688.2999999523163
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 149.90000009536743,
+        "duration": 216.5
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 926.7999999523163
+      }
+    ],
+    "interactions": {
+      "search": 28.700000047683716,
+      "navigate": 46.39999985694885
+    }
+  },
+  {
+    "mobile": true,
+    "view": "detail",
+    "run": 4,
+    "visit": "warm",
+    "usable": 1875.8000001907349,
+    "shell": 893.4000000953674,
+    "lcp": 1880,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 885.9000000953674
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 694.4000000953674
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 214.29999995231628
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150.09999990463257,
+        "duration": 925
+      }
+    ],
+    "interactions": {
+      "search": 26.5,
+      "navigate": 26.100000143051147
+    }
+  },
+  {
+    "mobile": true,
+    "view": "detail",
+    "run": 5,
+    "visit": "cold",
+    "usable": 2053.7000000476837,
+    "shell": 1017.7000000476837,
+    "lcp": 2068,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 954.2000000476837
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150.09999990463257,
+        "duration": 695
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150.10000014305115,
+        "duration": 225
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150.10000014305115,
+        "duration": 922.9000000953674
+      }
+    ],
+    "interactions": {
+      "search": 29.90000009536743,
+      "navigate": 47
+    }
+  },
+  {
+    "mobile": true,
+    "view": "detail",
+    "run": 5,
+    "visit": "warm",
+    "usable": 1875.2999999523163,
+    "shell": 904.7999999523163,
+    "lcp": 1872,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.09999990463257,
+        "duration": 897.5999999046326
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150.09999990463257,
+        "duration": 697.7000000476837
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 222.19999980926514
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150.09999990463257,
+        "duration": 913.0999999046326
+      }
+    ],
+    "interactions": {
+      "search": 31.700000047683716,
+      "navigate": 26.199999809265137
+    }
+  },
+  {
+    "mobile": true,
+    "view": "results",
+    "run": 1,
+    "visit": "cold",
+    "usable": 2088.2999999523163,
+    "shell": 1019.0999999046326,
+    "lcp": 2096,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.09999990463257,
+        "duration": 957.8999998569489
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 690.5999999046326
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 215.5
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 927.2000000476837
+      }
+    ],
+    "interactions": {
+      "search": 27.299999952316284,
+      "sort": 23.5,
+      "navigate": 63.799999952316284
+    }
+  },
+  {
+    "mobile": true,
+    "view": "results",
+    "run": 1,
+    "visit": "warm",
+    "usable": 1877.5,
+    "shell": 887.1000001430511,
+    "lcp": 1880,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 879.6000001430511
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 225.20000004768372
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150.09999990463257,
+        "duration": 694.9000000953674
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 919.9000000953674
+      }
+    ],
+    "interactions": {
+      "search": 28.09999990463257,
+      "sort": 21,
+      "navigate": 26.700000047683716
+    }
+  },
+  {
+    "mobile": true,
+    "view": "results",
+    "run": 2,
+    "visit": "cold",
+    "usable": 2090,
+    "shell": 1024.2000000476837,
+    "lcp": 2100,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 961.9000000953674
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 698.5
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 222.59999990463257
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 924.2999999523163
+      }
+    ],
+    "interactions": {
+      "search": 27.90000009536743,
+      "sort": 23.100000143051147,
+      "navigate": 64.5
+    }
+  },
+  {
+    "mobile": true,
+    "view": "results",
+    "run": 2,
+    "visit": "warm",
+    "usable": 1884.4000000953674,
+    "shell": 897.5,
+    "lcp": 1888,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 890.7000000476837
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 149.90000009536743,
+        "duration": 689
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 215.29999995231628
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 917.2999999523163
+      }
+    ],
+    "interactions": {
+      "search": 27.90000009536743,
+      "sort": 35.5,
+      "navigate": 25.5
+    }
+  },
+  {
+    "mobile": true,
+    "view": "results",
+    "run": 3,
+    "visit": "cold",
+    "usable": 2081.2999999523163,
+    "shell": 1017.7999999523163,
+    "lcp": 2092,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.10000014305115,
+        "duration": 955.2999999523163
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 695.7000000476837
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 216
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 149.90000009536743,
+        "duration": 925.0999999046326
+      }
+    ],
+    "interactions": {
+      "search": 26.899999856948853,
+      "sort": 22.700000047683716,
+      "navigate": 65.40000009536743
+    }
+  },
+  {
+    "mobile": true,
+    "view": "results",
+    "run": 3,
+    "visit": "warm",
+    "usable": 1889.7999999523163,
+    "shell": 896.9000000953674,
+    "lcp": 1892,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 889.2999999523163
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 694.5999999046326
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150.10000014305115,
+        "duration": 214
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 922.7000000476837
+      }
+    ],
+    "interactions": {
+      "search": 30.799999952316284,
+      "sort": 22.40000009536743,
+      "navigate": 24.5
+    }
+  },
+  {
+    "mobile": true,
+    "view": "results",
+    "run": 4,
+    "visit": "cold",
+    "usable": 2083.899999856949,
+    "shell": 1020.7000000476837,
+    "lcp": 2096,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 956.5
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 689.4000000953674
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 215.20000004768372
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 926.5999999046326
+      }
+    ],
+    "interactions": {
+      "search": 27.399999856948853,
+      "sort": 22.200000047683716,
+      "navigate": 62.700000047683716
+    }
+  },
+  {
+    "mobile": true,
+    "view": "results",
+    "run": 4,
+    "visit": "warm",
+    "usable": 1882.1000001430511,
+    "shell": 889.9000000953674,
+    "lcp": 1884,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150.10000014305115,
+        "duration": 882.2999999523163
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 694.5999999046326
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 217.59999990463257
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 920.2000000476837
+      }
+    ],
+    "interactions": {
+      "search": 30.5,
+      "sort": 20.299999952316284,
+      "navigate": 25.399999856948853
+    }
+  },
+  {
+    "mobile": true,
+    "view": "results",
+    "run": 5,
+    "visit": "cold",
+    "usable": 2085,
+    "shell": 1024.5,
+    "lcp": 2096,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 960.7999999523163
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 694.8999998569489
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 214.5
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 150,
+        "duration": 922.5
+      }
+    ],
+    "interactions": {
+      "search": 28.799999952316284,
+      "sort": 22.5,
+      "navigate": 62.299999952316284
+    }
+  },
+  {
+    "mobile": true,
+    "view": "results",
+    "run": 5,
+    "visit": "warm",
+    "usable": 1885.7000000476837,
+    "shell": 892.6000001430511,
+    "lcp": 1888,
+    "cls": 0.0009399221499620749,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 150,
+        "duration": 885.2000000476837
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 150,
+        "duration": 693.7999999523163
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 150,
+        "duration": 224.20000004768372
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 149.90000009536743,
+        "duration": 921.5999999046326
+      }
+    ],
+    "interactions": {
+      "search": 28.200000047683716,
+      "sort": 21.59999990463257,
+      "navigate": 24.100000143051147
+    }
+  },
+  {
+    "mobile": false,
+    "view": "home",
+    "run": 1,
+    "visit": "cold",
+    "usable": 93.90000009536743,
+    "shell": 57.10000014305115,
+    "lcp": 128,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.40000009536743164,
+        "duration": 41.80000019073486
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.7999999523162842,
+        "duration": 10.400000095367432
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.8000001907348633,
+        "duration": 10.599999904632568
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.599999904632568,
+        "duration": 9.900000095367432
+      }
+    ],
+    "interactions": {
+      "search": 30.40000009536743,
+      "navigate": 40.90000009536743
+    }
+  },
+  {
+    "mobile": false,
+    "view": "home",
+    "run": 1,
+    "visit": "warm",
+    "usable": 60,
+    "shell": 20.09999990463257,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.2999999523162842,
+        "duration": 18.5
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.2999999523162842,
+        "duration": 4.5
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.7000000476837158,
+        "duration": 5
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.199999809265137,
+        "duration": 10.800000190734863
+      }
+    ],
+    "interactions": {
+      "search": 29.899999856948853,
+      "navigate": 30.59999990463257
+    }
+  },
+  {
+    "mobile": false,
+    "view": "home",
+    "run": 2,
+    "visit": "cold",
+    "usable": 106,
+    "shell": 56.90000009536743,
+    "lcp": 128,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 1.5,
+        "duration": 41.59999990463257
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.40000009536743164,
+        "duration": 6.099999904632568
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.9000000953674316,
+        "duration": 6.6000001430511475
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.5,
+        "duration": 9.899999856948853
+      }
+    ],
+    "interactions": {
+      "search": 28.699999809265137,
+      "navigate": 41.30000019073486
+    }
+  },
+  {
+    "mobile": false,
+    "view": "home",
+    "run": 2,
+    "visit": "warm",
+    "usable": 60.10000014305115,
+    "shell": 21.40000009536743,
+    "lcp": 64,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.20000004768371582,
+        "duration": 19.700000047683716
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.5,
+        "duration": 6.099999904632568
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.2999999523162842,
+        "duration": 5
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7,
+        "duration": 10.200000047683716
+      }
+    ],
+    "interactions": {
+      "search": 30.199999809265137,
+      "navigate": 31.899999856948853
+    }
+  },
+  {
+    "mobile": false,
+    "view": "home",
+    "run": 3,
+    "visit": "cold",
+    "usable": 109,
+    "shell": 61.299999952316284,
+    "lcp": 140,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.2999999523162842,
+        "duration": 44.299999952316284
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.9000000953674316,
+        "duration": 11.099999904632568
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.2999999523162842,
+        "duration": 11.700000047683716
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 8.299999952316284,
+        "duration": 11.099999904632568
+      }
+    ],
+    "interactions": {
+      "search": 31.600000143051147,
+      "navigate": 38.299999952316284
+    }
+  },
+  {
+    "mobile": false,
+    "view": "home",
+    "run": 3,
+    "visit": "warm",
+    "usable": 59.5,
+    "shell": 20.100000143051147,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.3000001907348633,
+        "duration": 18.300000190734863
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.2999999523162842,
+        "duration": 4.900000095367432
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.5,
+        "duration": 4.700000047683716
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 8.099999904632568,
+        "duration": 12.599999904632568
+      }
+    ],
+    "interactions": {
+      "search": 29.700000047683716,
+      "navigate": 30.299999952316284
+    }
+  },
+  {
+    "mobile": false,
+    "view": "home",
+    "run": 4,
+    "visit": "cold",
+    "usable": 110.5,
+    "shell": 57.700000047683716,
+    "lcp": 132,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.2999999523162842,
+        "duration": 42.09999990463257
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.39999985694885254,
+        "duration": 9.5
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.2999999523162842,
+        "duration": 10.599999904632568
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.099999904632568,
+        "duration": 9.799999952316284
+      }
+    ],
+    "interactions": {
+      "search": 26.59999990463257,
+      "navigate": 39.19999980926514
+    }
+  },
+  {
+    "mobile": false,
+    "view": "home",
+    "run": 4,
+    "visit": "warm",
+    "usable": 57.799999952316284,
+    "shell": 22.799999952316284,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.20000004768371582,
+        "duration": 21
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.39999985694885254,
+        "duration": 6.400000095367432
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.5,
+        "duration": 6.8999998569488525
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 10.899999856948853,
+        "duration": 15.299999952316284
+      }
+    ],
+    "interactions": {
+      "search": 30,
+      "navigate": 30.399999856948853
+    }
+  },
+  {
+    "mobile": false,
+    "view": "home",
+    "run": 5,
+    "visit": "cold",
+    "usable": 99.40000009536743,
+    "shell": 58.40000009536743,
+    "lcp": 132,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.40000009536743164,
+        "duration": 41.60000014305115
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.40000009536743164,
+        "duration": 6.6000001430511475
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.2999999523162842,
+        "duration": 7.099999904632568
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 8.100000143051147,
+        "duration": 10.600000143051147
+      }
+    ],
+    "interactions": {
+      "search": 30,
+      "navigate": 41.59999990463257
+    }
+  },
+  {
+    "mobile": false,
+    "view": "home",
+    "run": 5,
+    "visit": "warm",
+    "usable": 58.90000009536743,
+    "shell": 21.200000047683716,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "H1",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.20000004768371582,
+        "duration": 19.5
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.5,
+        "duration": 6.200000047683716
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.7999999523162842,
+        "duration": 6.299999952316284
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 6.799999952316284,
+        "duration": 10.299999952316284
+      }
+    ],
+    "interactions": {
+      "search": 28.299999952316284,
+      "navigate": 31.100000143051147
+    }
+  },
+  {
+    "mobile": false,
+    "view": "detail",
+    "run": 1,
+    "visit": "cold",
+    "usable": 102.70000004768372,
+    "shell": 65.40000009536743,
+    "lcp": 120,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "DIV",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.5,
+        "duration": 48.60000014305115
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.7000000476837158,
+        "duration": 12.300000190734863
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.39999985694885254,
+        "duration": 13.099999904632568
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.200000047683716,
+        "duration": 9.700000047683716
+      }
+    ],
+    "interactions": {
+      "search": 30.700000047683716,
+      "navigate": 40.90000009536743
+    }
+  },
+  {
+    "mobile": false,
+    "view": "detail",
+    "run": 1,
+    "visit": "warm",
+    "usable": 58.19999980926514,
+    "shell": 20.5,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "DIV",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.2999999523162842,
+        "duration": 18.899999856948853
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.5,
+        "duration": 5.099999904632568
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.40000009536743164,
+        "duration": 4.1000001430511475
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.299999952316284,
+        "duration": 10.5
+      }
+    ],
+    "interactions": {
+      "search": 28.399999856948853,
+      "navigate": 29.399999856948853
+    }
+  },
+  {
+    "mobile": false,
+    "view": "detail",
+    "run": 2,
+    "visit": "cold",
+    "usable": 108.20000004768372,
+    "shell": 61.60000014305115,
+    "lcp": 116,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "DIV",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.5,
+        "duration": 45.40000009536743
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.40000009536743164,
+        "duration": 6.299999952316284
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.2999999523162842,
+        "duration": 6.200000047683716
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.6000001430511475,
+        "duration": 10.199999809265137
+      }
+    ],
+    "interactions": {
+      "search": 28,
+      "navigate": 41
+    }
+  },
+  {
+    "mobile": false,
+    "view": "detail",
+    "run": 2,
+    "visit": "warm",
+    "usable": 59.30000019073486,
+    "shell": 22.200000047683716,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "DIV",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.20000004768371582,
+        "duration": 20.5
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.5,
+        "duration": 6.5
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.2999999523162842,
+        "duration": 5.700000047683716
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.700000047683716,
+        "duration": 11.200000047683716
+      }
+    ],
+    "interactions": {
+      "search": 31.700000047683716,
+      "navigate": 30.59999990463257
+    }
+  },
+  {
+    "mobile": false,
+    "view": "detail",
+    "run": 3,
+    "visit": "cold",
+    "usable": 100,
+    "shell": 61,
+    "lcp": 120,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "DIV",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.39999985694885254,
+        "duration": 44.80000019073486
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.7000000476837158,
+        "duration": 6.6000001430511475
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.40000009536743164,
+        "duration": 5.299999952316284
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7,
+        "duration": 9.5
+      }
+    ],
+    "interactions": {
+      "search": 28.799999952316284,
+      "navigate": 40.700000047683716
+    }
+  },
+  {
+    "mobile": false,
+    "view": "detail",
+    "run": 3,
+    "visit": "warm",
+    "usable": 58.5,
+    "shell": 21.200000047683716,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "DIV",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.19999980926513672,
+        "duration": 19.5
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.7999999523162842,
+        "duration": 5.900000095367432
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.5,
+        "duration": 5.700000047683716
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.5,
+        "duration": 10.900000095367432
+      }
+    ],
+    "interactions": {
+      "search": 30.600000143051147,
+      "navigate": 29.899999856948853
+    }
+  },
+  {
+    "mobile": false,
+    "view": "detail",
+    "run": 4,
+    "visit": "cold",
+    "usable": 98.20000004768372,
+    "shell": 58.799999952316284,
+    "lcp": 112,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "DIV",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.39999985694885254,
+        "duration": 42.799999952316284
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.6000001430511475,
+        "duration": 9.699999809265137
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.7000000476837158,
+        "duration": 10
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 8.900000095367432,
+        "duration": 11.300000190734863
+      }
+    ],
+    "interactions": {
+      "search": 30.299999952316284,
+      "navigate": 40.09999990463257
+    }
+  },
+  {
+    "mobile": false,
+    "view": "detail",
+    "run": 4,
+    "visit": "warm",
+    "usable": 59.09999990463257,
+    "shell": 19.5,
+    "lcp": 48,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "DIV",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.3000001907348633,
+        "duration": 17.90000009536743
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.20000004768371582,
+        "duration": 4.799999952316284
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.2999999523162842,
+        "duration": 4.700000047683716
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 6.799999952316284,
+        "duration": 9.700000047683716
+      }
+    ],
+    "interactions": {
+      "search": 30.600000143051147,
+      "navigate": 30.09999990463257
+    }
+  },
+  {
+    "mobile": false,
+    "view": "detail",
+    "run": 5,
+    "visit": "cold",
+    "usable": 99.5,
+    "shell": 59.5,
+    "lcp": 116,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "DIV",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.40000009536743164,
+        "duration": 44
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.7000000476837158,
+        "duration": 9.200000047683716
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.40000009536743164,
+        "duration": 9.900000095367432
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 9,
+        "duration": 11.5
+      }
+    ],
+    "interactions": {
+      "search": 29.5,
+      "navigate": 39.19999980926514
+    }
+  },
+  {
+    "mobile": false,
+    "view": "detail",
+    "run": 5,
+    "visit": "warm",
+    "usable": 58.09999990463257,
+    "shell": 20.5,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "DIV",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.2999999523162842,
+        "duration": 18.899999856948853
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.39999985694885254,
+        "duration": 5.6000001430511475
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.9000000953674316,
+        "duration": 6.299999952316284
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.299999952316284,
+        "duration": 10.300000190734863
+      }
+    ],
+    "interactions": {
+      "search": 29.800000190734863,
+      "navigate": 31.40000009536743
+    }
+  },
+  {
+    "mobile": false,
+    "view": "results",
+    "run": 1,
+    "visit": "cold",
+    "usable": 107.40000009536743,
+    "shell": 57,
+    "lcp": 116,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.40000009536743164,
+        "duration": 41.799999952316284
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.39999985694885254,
+        "duration": 6.900000095367432
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.5999999046325684,
+        "duration": 7.099999904632568
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 6.699999809265137,
+        "duration": 9.300000190734863
+      }
+    ],
+    "interactions": {
+      "search": 29.700000047683716,
+      "sort": 20.399999856948853,
+      "navigate": 42.30000019073486
+    }
+  },
+  {
+    "mobile": false,
+    "view": "results",
+    "run": 1,
+    "visit": "warm",
+    "usable": 55.39999985694885,
+    "shell": 23.199999809265137,
+    "lcp": 56,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.6000001430511475,
+        "duration": 21.5
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.39999985694885254,
+        "duration": 6.599999904632568
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.20000004768371582,
+        "duration": 6.3999998569488525
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 6.300000190734863,
+        "duration": 9.799999952316284
+      }
+    ],
+    "interactions": {
+      "search": 29.09999990463257,
+      "sort": 21.799999952316284,
+      "navigate": 30.200000047683716
+    }
+  },
+  {
+    "mobile": false,
+    "view": "results",
+    "run": 2,
+    "visit": "cold",
+    "usable": 104.29999995231628,
+    "shell": 59.200000047683716,
+    "lcp": 120,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.40000009536743164,
+        "duration": 43.59999990463257
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.7999999523162842,
+        "duration": 7.299999952316284
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.40000009536743164,
+        "duration": 6
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.200000047683716,
+        "duration": 9.700000047683716
+      }
+    ],
+    "interactions": {
+      "search": 28.299999952316284,
+      "sort": 22.100000143051147,
+      "navigate": 40.700000047683716
+    }
+  },
+  {
+    "mobile": false,
+    "view": "results",
+    "run": 2,
+    "visit": "warm",
+    "usable": 58.5,
+    "shell": 24.700000047683716,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.20000004768371582,
+        "duration": 22.90000009536743
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.5,
+        "duration": 7.900000095367432
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.40000009536743164,
+        "duration": 7.299999952316284
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 6.299999952316284,
+        "duration": 10.199999809265137
+      }
+    ],
+    "interactions": {
+      "search": 30.100000143051147,
+      "sort": 21.40000009536743,
+      "navigate": 29.399999856948853
+    }
+  },
+  {
+    "mobile": false,
+    "view": "results",
+    "run": 3,
+    "visit": "cold",
+    "usable": 100.70000004768372,
+    "shell": 57,
+    "lcp": 120,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.20000004768371582,
+        "duration": 41.10000014305115
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.5999999046325684,
+        "duration": 8.700000047683716
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 1.1000001430511475,
+        "duration": 9.699999809265137
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 6.700000047683716,
+        "duration": 9.299999952316284
+      }
+    ],
+    "interactions": {
+      "search": 31,
+      "sort": 21.799999952316284,
+      "navigate": 41.700000047683716
+    }
+  },
+  {
+    "mobile": false,
+    "view": "results",
+    "run": 3,
+    "visit": "warm",
+    "usable": 56.90000009536743,
+    "shell": 25.09999990463257,
+    "lcp": 52,
+    "cls": 0,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.3000001907348633,
+        "duration": 23.299999952316284
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.2999999523162842,
+        "duration": 5.700000047683716
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.5999999046325684,
+        "duration": 5.599999904632568
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 6.299999952316284,
+        "duration": 9.5
+      }
+    ],
+    "interactions": {
+      "search": 28.09999990463257,
+      "sort": 22.59999990463257,
+      "navigate": 29.5
+    }
+  },
+  {
+    "mobile": false,
+    "view": "results",
+    "run": 4,
+    "visit": "cold",
+    "usable": 100.90000009536743,
+    "shell": 58.5,
+    "lcp": 120,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.3000001907348633,
+        "duration": 42.200000047683716
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.6000001430511475,
+        "duration": 10
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.7000000476837158,
+        "duration": 10.200000047683716
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.300000190734863,
+        "duration": 9.799999952316284
+      }
+    ],
+    "interactions": {
+      "search": 29.700000047683716,
+      "sort": 21.899999856948853,
+      "navigate": 40.59999990463257
+    }
+  },
+  {
+    "mobile": false,
+    "view": "results",
+    "run": 4,
+    "visit": "warm",
+    "usable": 57.10000014305115,
+    "shell": 23.90000009536743,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.20000004768371582,
+        "duration": 22.200000047683716
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.39999985694885254,
+        "duration": 7.400000095367432
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.3000001907348633,
+        "duration": 6.799999952316284
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 6.599999904632568,
+        "duration": 10.900000095367432
+      }
+    ],
+    "interactions": {
+      "search": 31.59999990463257,
+      "sort": 23.299999952316284,
+      "navigate": 31.299999952316284
+    }
+  },
+  {
+    "mobile": false,
+    "view": "results",
+    "run": 5,
+    "visit": "cold",
+    "usable": 104.29999995231628,
+    "shell": 58.89999985694885,
+    "lcp": 120,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.39999985694885254,
+        "duration": 42.5
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.2999999523162842,
+        "duration": 5.799999952316284
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.39999985694885254,
+        "duration": 5.8999998569488525
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 7.599999904632568,
+        "duration": 10.399999856948853
+      }
+    ],
+    "interactions": {
+      "search": 30.399999856948853,
+      "sort": 22.899999856948853,
+      "navigate": 41.09999990463257
+    }
+  },
+  {
+    "mobile": false,
+    "view": "results",
+    "run": 5,
+    "visit": "warm",
+    "usable": 58,
+    "shell": 23.59999990463257,
+    "lcp": 60,
+    "cls": 0.00013991809735082304,
+    "lcpNode": "P",
+    "interaction": 0,
+    "shifts": [
+      "BUTTON"
+    ],
+    "resources": [
+      {
+        "path": "/",
+        "body": 345,
+        "decoded": 560,
+        "transfer": 645,
+        "firstByte": 0.2999999523162842,
+        "duration": 21.899999856948853
+      },
+      {
+        "path": "/assets/index-Dt75R7eV.css",
+        "body": 4467,
+        "decoded": 16194,
+        "transfer": 4767,
+        "firstByte": 0.09999990463256836,
+        "duration": 8.299999952316284
+      },
+      {
+        "path": "/assets/index-CfTf1KPJ.js",
+        "body": 98747,
+        "decoded": 327625,
+        "transfer": 99047,
+        "firstByte": 0.2999999523162842,
+        "duration": 7.700000047683716
+      },
+      {
+        "path": "/current.json",
+        "body": 152401,
+        "decoded": 152401,
+        "transfer": 152701,
+        "firstByte": 6.299999952316284,
+        "duration": 10.900000095367432
+      }
+    ],
+    "interactions": {
+      "search": 28.700000047683716,
+      "sort": 23.700000047683716,
+      "navigate": 30
+    }
+  }
+]

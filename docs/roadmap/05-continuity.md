@@ -1,10 +1,10 @@
 # Phase 5 · Continuity and execution prompts
 
-**31 December 2026 · Local 5C verification handed off for review.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. Joy assigned local 5C and separately confirmed coding with Astra. This document grants no execution authority by itself.
+**1 January 2027 · K1 retested on the local 5C branch.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. Joy assigned local 5C and separately confirmed coding with Astra. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · Verify the K1 commit from clean archives. Rerun the full local gate, review the diff and refresh measurement evidence. Keep VoiceOver pending and local approval open.
+Current step · Review [5af1cc2](05C-review.md#k1-correction-and-verification) independently. Safari and the full human keyboard walkthrough remain open. Leave VoiceOver pending until Joy resumes it. Use the [isolated preview](05B-review.md#try-the-local-preview) if assigned. No C15 approval, remote work or Phase 6.
 
 ## R0 · Review only
 
@@ -89,6 +89,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 1 Jan 2027 · Keyboard review | dd6892c, assets fc7e203 | [Walkthrough and K1 reproduction](05C-review.md#keyboard-review-follow-up). B09 reopened and C07 failed on both widths. Safari session refused. VoiceOver remains pending. Next use the isolated local preview to retest Back after slash search. |
 | 1 Jan 2027 · K1 regression | From e552805 | Joy separately confirmed coding. On e552805, offline build identical to fc7e203. Chrome reproduced both deep row failures, reflow, Change IPO, missing pager and hidden menu target in search-focus.spec.ts. |
 | 1 Jan 2027 · K1 correction | From fe2cc0d | Capture dialog origin before focus moves. Verify return scroll, reveal a moved target and recover to available controls. Two more failures for unfocused scrolling and missing detail reproduced and fixed. TypeScript and three rounds of eight browser cases passed (24 in 12.7 s). |
+| 1 Jan 2027 · K1 verification | From 5af1cc2 | [5af1cc2 evidence](05C-review.md#k1-handoff). B09 passes. TypeScript, 30 unit, 62 browser, 81 repeats, Conda 857 and strict guard passed. Two builds matched. Interactive phone and desktop Back restored identical row positions. Full lab and three traffic rounds passed. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 

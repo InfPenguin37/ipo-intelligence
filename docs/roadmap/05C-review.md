@@ -1,6 +1,6 @@
 # Phase 5C · Verification of the local website
 
-**1 January 2027 update.** The [keyboard walkthrough](#keyboard-review-follow-up) found a focus restoration defect on the 31 December candidate. See [K1](#k1--back-after-slash-search) before relying on the initial automated results.
+**1 January 2027 update.** The [K1 correction at 5af1cc2](#k1-correction-and-verification) supersedes the 31 December candidate. The original failure and the original measurements remain below. See the [register](05-acceptance.md#5c--integrated-evidence) for outstanding manual checks.
 
 Started 31 December 2026 at 21:52 IST on `phase-5c-verification` from [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9) at `0f030bc`. Joy assigned this phase separately. [Register](05-acceptance.md) · [Execution log](05-continuity.md) · [Matrix and commands](05C-verification.md). This packet covers fictional local data only.
 
@@ -81,7 +81,7 @@ The final 60 visits at `84bda08` had cold mobile p75 LCP of 2.068 s on Home, 2.0
 
 ## C5 · Recovery and handoff
 
-**Candidate `fc7e203d1a66ffa794026fafe76cdd52cb29f393`** on `phase-5c-verification`. The last application and server change was `84bda08`. The lab summary, recovery test and pager test followed. Confirm `git diff --exit-code 84bda08..HEAD -- scripts web/src web/package.json web/package-lock.json` and `git diff --exit-code fc7e203..HEAD -- web scripts tests src design` before relying on the evidence.
+**Original candidate `fc7e203d1a66ffa794026fafe76cdd52cb29f393`** on `phase-5c-verification`. The last application and server change was `84bda08`. The lab summary, recovery test and pager test followed. Confirm `git diff --exit-code 84bda08..HEAD -- scripts web/src web/package.json web/package-lock.json` and `git diff --exit-code fc7e203..HEAD -- web scripts tests src design` when reproducing the original handoff at `dd6892c`. Use the [new checks](#candidate-commands) for the corrected candidate.
 
 [Recovery test](../../web/tests/browser/rollback.spec.ts) · `npm run test:e2e -- rollback.spec.ts`. The first local site has no deployed predecessor. We served a known-good build with v1, switched atomically to v2, confirmed dated receipts and stopped the server. A second build with damaged metadata failed to start and returned a generic error. Restarting the known-good assets restored the v2 view without changing its inode, modification time or bytes. The final rehearsal took 251 ms including 1.3 ms to stop and 62.8 ms to reject the bad build. A synthetic loopback rehearsal excludes diagnosis time and any remote recovery.
 
@@ -105,7 +105,7 @@ Two clean builds of `fc7e203` match the timed build. Only index.html, one JS bun
 
 ## Decision
 
-Local verification finished on 31 December 2026 at 22:19 IST. The tested candidate is `fc7e203`. Two offline restores of the locked 61 packages produced byte-identical builds. TypeScript passed, 30 unit tests passed in 0.908 s, all 54 Chrome journeys passed and 57 overlapping repeats passed in 30.5 s. The final full Conda run passed 857 tests in 66.72 s. The strict 3B guard reported zero open implementation criteria. Both publication versions passed the CLI and loopback smoke checks. The 60 timed visits and three traffic rounds are separate from the 54 journeys. The handoff changes only documentation and captures.
+Initial local verification finished on 31 December 2026 at 22:19 IST. The tested candidate is `fc7e203`. Two offline restores of the locked 61 packages produced byte-identical builds. TypeScript passed, 30 unit tests passed in 0.908 s, all 54 Chrome journeys passed and 57 overlapping repeats passed in 30.5 s. The final full Conda run passed 857 tests in 66.72 s. The strict 3B guard reported zero open implementation criteria. Both publication versions passed the CLI and loopback smoke checks. The 60 timed visits and three traffic rounds are separate from the 54 journeys. The handoff changes only documentation and captures.
 
 **11 of 15 local criteria pass.** See the [register](05-acceptance.md#5c--integrated-evidence). The transfer exception in C10 remains relevant for hosting estimates. There is no field performance, public capacity or redistribution approval.
 
@@ -115,7 +115,7 @@ Local verification finished on 31 December 2026 at 22:19 IST. The tested candida
 
 ## Keyboard review follow-up
 
-**1 January 2027 · B09 reopened and C07 failed.** Reviewed the built assets of `fc7e203` with the handoff at `dd6892c`. The local preview served only disposable, validated [fictional scenarios](../../web/tests/scenarios.py). The first three asset digests and manifest matched the C5 table. The 31 December session continued on 1 January after a usage interruption. The in-app browser used its real clock, a 1280 × 720 desktop viewport and 320 × 568 phone emulation. The sample is from 10 April 2026. These were assistant-operated interactive checks with keyboard input, focus inspection, screenshots and browser history traversal. They do not establish a human keyboard study, physical phone, Safari or VoiceOver result.
+**1 January 2027 · B09 reopened and C07 failed.** Reviewed the built assets of `fc7e203` with the handoff at `dd6892c`. The local preview served only disposable, validated [fictional scenarios](../../web/tests/scenarios.py). The three asset digests and manifest matched the C5 table. The 31 December session continued on 1 January after a usage interruption. The in-app browser used its real clock, a 1280 × 720 desktop viewport and 320 × 568 phone emulation. The sample is from 10 April 2026. These were assistant-operated interactive checks with keyboard input, focus inspection, screenshots and browser history traversal. They do not establish a human keyboard study, physical phone, Safari or VoiceOver result.
 
 | [Walkthrough](05A-design.md#a6--developer-walkthrough) | Observed on the built reader |
 | --- | --- |
@@ -135,3 +135,65 @@ Local verification finished on 31 December 2026 at 22:19 IST. The tested candida
 4. Retest both return paths and widths. Preserve a stable reference to the actual opener before the dialog takes focus, including the keyboard shortcut, Change IPO, menu and header controls. Save only navigation coordinates. Restore a surviving visible opener with the old scroll position when possible. If the target disappeared, moved, became disabled or is hidden after reflow, keep focus reachable and visible. Check Escape, Forward, removal, resize, disclosure links, pagination and unchanged publication request counts.
 
 SafariDriver 27.0.1 answered its status check but refused a test session on both days because Allow remote automation was off. Direct native Safari access also timed out. No setting was changed. Joy requested that VoiceOver remain pending. No audio was recorded. Both local services were stopped. Keep C06, C07, C08 and C15 open.
+
+## K1 correction and verification
+
+**1 January 2027.** Joy separately confirmed coding. Tests `fe2cc0d`, corrected application and additional tests `5af1cc2569cdd2bce05106ba5b4bd67f639e5980`. This section supersedes the initial candidate for keyboard review. All runs used the same approved tools and isolated fictional publications. No service activation, real data or model changes.
+
+### Reproduction and repair
+
+The fresh `e552805` build matched the original dist. The [search tests](../../web/tests/browser/search-focus.spec.ts) reproduced K1 at 320 and 1280 px and found missing focus on reflow, Change IPO, a removed pager and a hidden mobile menu. One early run clicked the header before initial data arrived. The fixture now waits for the issuer heading to test the loaded page. The header case passed and Change IPO still failed. The first correction passed all six cases. Two further checks exposed scrolling without tabbing to a control and a withdrawn detail without a surviving row. Both are now permanent cases.
+
+Search and menu capture the initiating control and scroll before the dialog takes focus. History receives only navigation coordinates when a choice is followed. With focus on the page itself, slash search uses a visible control in the reading area. On return, restore the original target where possible, reopen a containing disclosure for a nested link, and adjust the old scroll only if it puts the control out of view. If a target disappears or is hidden, use an available result, equivalent navigation control or local action. Escape cancels the dialog without adding a history entry.
+
+### Interactive retest
+
+Repeated the original sequence in the in-app browser with the real clock and the old 43-issue fixture. Both returns had a visible solid outline. The first Tab after Back stayed in listing history.
+
+| Layout and return | Focus before search and after Back | Scroll before and after | Top of focus before and after | Next Tab |
+| --- | --- | ---: | ---: | --- |
+| 320 × 568 emulated, in-page Back | Sandstone | 2342.5 px | 274.42 px | Pavan Solar Systems |
+| 1280 × 720, browser Back | Sample Industries 7 | 1170 px | 560.72 px | Sample Industries 8 |
+
+The preview was stopped and the viewport reset. This assistant-operated retest establishes the K1 behavior. It cannot establish a human walkthrough, physical-device result or Safari compatibility.
+
+### Candidate commands
+
+Use two independent `git archive 5af1cc2` extractions with the [C0 shell and approved offline cache](05C-verification.md#c0--reproduce-from-a-known-revision). Run `npm ci --offline --ignore-scripts --no-audit --no-fund` and `npm run build` from each web folder. Compare the two dist trees with `diff -r`. Run the C0 Python checks from the second archive root, then the following in the first web folder with PYTHONPATH pointing to that archive's src. Run the [C4 opt-in commands](#c4--performance-privacy-and-transfer) separately after the other suites exit.
+
+```sh
+npm run typecheck
+npm test
+npm run test:e2e -- --output=test-results/full
+npm run test:e2e -- --repeat-each=3 -g 'K1 |J0[4-9]|J11|P[12] |visibility and persisted|late response|field withdrawal|deliberate rollback' --output=test-results/repeated
+```
+
+The focused pre-commit command `npm run test:e2e -- search-focus.spec.ts --repeat-each=3` passed 24/24 in 12.7 s. Both clean archives produced the same files as that build. The local ignored dist was refreshed after verifying and preserving the previous dist outside the checkout.
+
+| Check at 5af1cc2 | Result |
+| --- | --- |
+| Strict TypeScript and Vitest | Passed, 30 unit tests in 0.979 s |
+| Chrome | 62 passed in 41.6 s including all eight K1 cases, actual 200% zoom, 42 layouts and 20 axe scans |
+| Three repetitions | 81 passed in 45.9 s, covering 24 K1 and the earlier 57 race and recovery executions |
+| J16 recovery | 279.8 ms including 1.4 ms to stop and 78.0 ms to reject the broken build. Current publication inode, time and bytes unchanged |
+| Conda | 217 CLI and tracking in 12.50 s, 236 Phase 4 in 36.03 s, overlapping full 857 in 76.96 s. Strict 3B guard zero open |
+| Asset inspection | Four built files plus the unchanged lock. No fixture names, provider URLs, local paths, credentials, source maps, storage APIs or test controls detected by the marker checks. The existing ID validator includes the literal chittorgarh prefix. |
+| Gallery | All 26 recaptured and compared with fc7e203. 23 byte matches. The other three have unchanged dimensions and at most six intensity levels of channel difference. Original captures retained. |
+
+| File | SHA-256 |
+| --- | --- |
+| package-lock.json | `b80e5a2f8e46e3061705dda92f64fc452525db9c6df176b2585c408aa2a6a2b4` |
+| index.html | `c04e832ec07921d458aac744ee4027f21a7f4570851a3833666c11a474a02e04` |
+| assets/index-CfTf1KPJ.js | `93d3195d5b7974990ff1afecf6c4991b3ecf88c062bd87878077625c597ceebf` |
+| assets/index-Dt75R7eV.css | `a906e79dd4b4251f2f7db8d08eda9d28e6bf43592e29cfcbee4206c2dfbe4685` |
+| .vite/manifest.json | `4966266ccc28ee866c728c32036eed7b2ad0e3131535d1ba49a08f19a23256e9` |
+
+### K1 handoff
+
+Both unchanged fixture versions passed publication-check and publication-inspect at 10:00 IST on 10 April. The refreshed preview returned HTTP 200 and matched the 560-byte shell and the 3,819 and 8,994 byte document bodies. The two inspector results correctly distinguished unverified and verified activation. No data or schema migration is required.
+
+The [new lab and traffic evidence](05C-evidence/k1-lab.md) covers 60 visits and three separate rounds of 1,285 protocol reads each. Cold mobile p75 LCP peaked at 2.096 s, usable content at 2.088 s, and CLS stayed below 0.001. The highest p75 interaction proxy was 63.8 ms. Initial bodies totalled 255,960 bytes, up 387 bytes. A changed 152,401-byte JSON still exceeds the 50 KiB repeat assumption. No field performance or free hosting capacity follows from these results. The traffic runs returned 2,487 complete responses, 1,218 unchanged and exactly 150 planned denials during withdrawal. All three rounds recovered without a mixed response or unexpected error. The protocol counts exclude each round's five browser reads.
+
+For the documentation handoff, check `git diff --check 0f030bc...HEAD`, `git diff --check 9e1f735...HEAD` and `git diff --exit-code 5af1cc2..HEAD -- web scripts src tests design`. To regenerate the latest lab tables from the root, run `PYTHONPATH=src python web/tests/report_lab.py docs/roadmap/05C-evidence/k1-{lab,traffic}.json` in Bash or Zsh.
+
+**B09 passes the corrective retest.** C07 returns to in progress. The interactive checks and the browser suite cover the reported defect. Leave the full human walkthrough open. C06 awaits Safari evidence. C08 stays pending at Joy's request. Independent review and Joy's decision under C15 are outstanding. No push, PR, merge, deployment or Phase 6.

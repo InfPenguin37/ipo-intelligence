@@ -2,7 +2,7 @@
 
 Joy assigned local 5C after PR #9 merged. Run C0–C5 on a fresh local branch from `0f030bc`. Use fictional publications, offline tooling and disposable profiles only. Keep missing manual evidence open. Read [5B](05B-website.md) and the [scenario catalogue](05-website.md#4--shared-fictional-scenario-catalogue).
 
-**Verification record.** See the [handoff for fc7e203](05C-review.md#decision) and [manual checks](05C-review.md#c3--browser-and-accessibility). When reproducing, add the [C2 repeats](05C-review.md#c2--combined-journeys) and [C4 lab and traffic commands](05C-review.md#c4--performance-privacy-and-transfer) to the standard browser run.
+**Verification record.** See the [corrected candidate at 5af1cc2](05C-review.md#k1-correction-and-verification), [updated repeat selection](05C-review.md#candidate-commands), [original handoff](05C-review.md#decision) and [manual checks](05C-review.md#c3--browser-and-accessibility). When reproducing, add the [C2 repeats](05C-review.md#c2--combined-journeys) and [C4 lab and traffic commands](05C-review.md#c4--performance-privacy-and-transfer) to the standard browser run.
 
 ## C0 · Reproduce from a known revision
 
