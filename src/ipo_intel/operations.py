@@ -1510,6 +1510,11 @@ class TrialScopeError(ValueError):
 TRIAL_SCOPE_LOST = frozenset({
     "trial_identity_changed", "trial_issue_inactive", "trial_route_changed",
 })
+TRIAL_ACCESS_STOP = frozenset({
+    "http_401", "http_403", "robots_denied", "access_challenge", "unsupported_destination",
+    "trial_destination_out_of_scope", "redirect_limit", "cross_host_redirect",
+    "rate_limited", "source_cooldown",
+})
 
 
 @dataclass(frozen=True)
@@ -1684,10 +1689,18 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             continue
         except (FetchError, ValueError) as exc:
             finished = instant or calendar.now()
+            if isinstance(exc, TrialScopeError):
+                message = str(exc)
+            elif isinstance(exc, FetchError):
+                message = diagnostic_code(str(exc))
+            else:
+                message = "invalid_detail_or_obsolete_receipt"
+            if trial_scope and (message in TRIAL_SCOPE_LOST or message in TRIAL_ACCESS_STOP
+                                or (transport and transport.robots_failed)):
+                # Keep the stop reason even if a replacement owner now holds this claim.
+                claim.event["stop_reason"] = message
             try:
                 with write_transaction(db):
-                    message = (str(exc) if isinstance(exc, TrialScopeError) else diagnostic_code(str(exc))
-                               if isinstance(exc, FetchError) else "invalid_detail_or_obsolete_receipt")
                     retryable = isinstance(exc, FetchError) and getattr(exc, "retryable", True)
                     claim.finish(finished, "retry" if retryable else "terminal", deadline, reason=message)
                     log(db, job, finished, url, message, False, key, claim=claim)

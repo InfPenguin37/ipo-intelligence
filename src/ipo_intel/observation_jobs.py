@@ -642,11 +642,16 @@ def observation_summary(events, *, disabled=False):
                 disabled=disabled, exit_code=(2 if usable else 1) if failures else 0)
 
 
-def trial_report(scope, plan, results, events, *, disabled=False, error=None, dry_run=False):
+def trial_report(scope, plan, results, events, *, disabled=False, error=None, access_stop=None, dry_run=False):
     summary = observation_summary(events, disabled=disabled)
+    error = error or access_stop
     if error and not any(event["reason"] == error for event in events):
         summary["failures"] += 1
         summary["exit_code"] = 2 if summary["usable"] else 1
+    if access_stop:
+        plan = [dict(row, status="skipped", reason=f"Stopped in this invocation: {access_stop}")
+                if row["job"] in ("financials", "subscriptions") and row["status"] in ("due", "overdue")
+                else row for row in plan]
     report = dict(scope=dict(issue_id=scope.issue_id, mode="manual", calendar_excluded=True),
                   plan=plan, results=results, summary=summary)
     if dry_run:
@@ -669,6 +674,7 @@ def observe_once(db, at=None, fetcher=None, *, trial_scope=None):
     results = {}
     events = []
     scope_error = None
+    access_stop = None
     if config.scrapers_enabled():
         fetcher = fetcher or ChittorgarhFetcher()
         if isinstance(fetcher, ChittorgarhFetcher):
@@ -692,8 +698,12 @@ def observe_once(db, at=None, fetcher=None, *, trial_scope=None):
                 except TrialScopeError as exc:
                     scope_error = str(exc)
                     break
-                scope_error = next((row["reason"] for row in events if row["reason"] in TRIAL_SCOPE_LOST), None)
-                if scope_error:
+                stop = next((row["stop_reason"] for row in events if "stop_reason" in row), None)
+                if stop:
+                    if stop in TRIAL_SCOPE_LOST:
+                        scope_error = stop
+                    else:
+                        access_stop = stop
                     break
         if isinstance(fetcher, ChittorgarhFetcher):
             fetcher.clear_detail_cache()
@@ -715,11 +725,12 @@ def observe_once(db, at=None, fetcher=None, *, trial_scope=None):
         except TrialScopeError as exc:
             scope_error = scope_error or str(exc)
     if scope_error:
-        return trial_report(trial_scope, [], results, events, error=scope_error)
+        return trial_report(trial_scope, [], results, events, error=scope_error, access_stop=access_stop)
     with write_transaction(db):
         reconcile_expectations(db, at)
     final = plan_jobs(db, at, historical=False, issue_id=issue_id)
     if trial_scope:
-        return trial_report(trial_scope, final, results, events, disabled=not config.scrapers_enabled())
+        return trial_report(trial_scope, final, results, events,
+                            disabled=not config.scrapers_enabled(), access_stop=access_stop)
     return dict(plan=final, results=results, quality=quality_report(db, final, at), coverage=coverage_report(db, at),
                 summary=observation_summary(events, disabled=not config.scrapers_enabled()))

@@ -172,6 +172,7 @@ class ObservationSession(PoliteSession):
         self.requests = 0
         self.received_at = None
         self.blocked_until = None
+        self.robots_failed = False
 
     def remaining(self):
         budget = 90 - self.claim.elapsed()
@@ -296,11 +297,13 @@ class ObservationSession(PoliteSession):
                 rules = self._response(f"{base}/robots.txt", for_robots=True)
             except ObservationFetchError as exc:
                 if str(exc) != "http_404":
+                    self.robots_failed = True
                     raise
                 rules = ""
             try:
                 parser.parse(rules.splitlines())
             except ValueError:
+                self.robots_failed = True
                 raise ObservationFetchError("invalid_robots") from None
             self._robots[base] = parser
         return self._robots[base].can_fetch(config.USER_AGENT, url)

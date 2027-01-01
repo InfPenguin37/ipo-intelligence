@@ -298,3 +298,87 @@ def test_trial_robots_controls(discovered, capsys, monkeypatch, rules, expected,
     )
     assert (actual, paths) == (code, expected)
     assert receipts == ([] if code else [(KEY, "financials")])
+
+
+@pytest.mark.parametrize(("failure", "reason", "expected"), [
+    ("challenge", "access_challenge", [ROBOTS, ISSUER]),
+    ("wrong_redirect", "trial_destination_out_of_scope", [ROBOTS, ISSUER]),
+    ("401", "http_401", [ROBOTS, ISSUER]),
+    ("429", "rate_limited", [ROBOTS, ISSUER]),
+    ("disallow", "robots_denied", [ROBOTS]),
+    ("robots_timeout", "network_error", [ROBOTS]),
+    ("robots_encoding", "invalid_response_encoding", [ROBOTS]),
+])
+def test_trial_access_stop_preserves_cause(discovered, capsys, monkeypatch, failure, reason, expected):
+    assert due_jobs(capsys, at(6, 10), monkeypatch) == {"financials", "subscriptions"}
+
+    def fail(path, _):
+        if path == ROBOTS:
+            if failure == "disallow":
+                return Response("User-agent: *\nDisallow: /ipo/")
+            if failure == "robots_timeout":
+                raise requests.Timeout("private provider text")
+            if failure == "robots_encoding":
+                response = Response("User-agent: *\nAllow: /")
+                response.encoding = "unrecognized-codec"
+                return response
+        if path == ISSUER:
+            if failure == "challenge":
+                return Response("<title>Just a moment</title>")
+            if failure == "wrong_redirect":
+                return Response(status=302, headers={"Location": "/ipo/offer/51/"})
+            if failure.isdecimal():
+                return Response(status=int(failure), headers={"Retry-After": "900"})
+
+    code, report, paths, claims, receipts, decisions = probe(discovered, capsys, monkeypatch, fail)
+    assert (code, paths, receipts, decisions) == (1, expected, [], [])
+    assert len(claims) == 1 and claims[0][0:2] == (KEY, "financials")
+    summary = report["summary"]
+    assert (summary["reason"], summary["failures"], summary["usable"]) == (reason, 1, 0)
+    assert summary["jobs"][0]["result"] == ("retry" if failure in ("429", "robots_timeout") else "terminal")
+    assert "private provider text" not in json.dumps(report)
+    assert all(row["status"] != "due" for row in report["plan"] if row["job"] == "subscriptions")
+    if failure == "429":
+        assert summary["jobs"][0]["next_retry"] == operations.stamp(at(6, 10, 15))
+
+
+def test_trial_permitted_subscription_survives_invalid_financial_table(discovered, capsys, monkeypatch):
+    subscription_table = HTML.split("</table>", 1)[0] + "</table>"
+    code, report, paths, _, receipts, _ = probe(
+        discovered, capsys, monkeypatch,
+        lambda path, _: Response(subscription_table) if path == ISSUER else None,
+    )
+    assert (code, paths, receipts) == (2, [ROBOTS, ISSUER], [(KEY, "subscriptions")])
+    assert [job["reason"] for job in report["summary"]["jobs"]] == ["invalid_financial_structure", None]
+
+
+def test_trial_link_denial_preserves_prior_subscription_and_recovers(discovered, capsys, monkeypatch):
+    prior = at(6, 10)
+    with monkeypatch.context() as branch:
+        code, _, _, _, receipts, _ = probe(
+            discovered, capsys, branch,
+            lambda path, _: Response(HTML.split("</table>", 1)[0] + "</table>") if path == ISSUER else None,
+            prior,
+        )
+    assert (code, receipts) == (2, [(KEY, "subscriptions")])
+    # Advance to the next eligible financial day. Yesterday's subscription remains provable.
+    now = at(7, 10)
+    linked = "/ipo_subscription/example-50/50/"
+
+    def deny_link(path, _):
+        if path == linked:
+            return Response(status=403)
+        if path == ISSUER:
+            return Response(HTML + f'<a href="{linked}">Subscription</a>')
+
+    with monkeypatch.context() as branch:
+        code, report, paths, _, receipts, _ = probe(discovered, capsys, branch, deny_link, now)
+    assert (code, paths) == (2, [ROBOTS, ISSUER, linked])
+    assert receipts.count((KEY, "subscriptions")) == 1
+    assert report["summary"]["usable"] == report["summary"]["failures"] == 1
+    run, _, calls, _, _ = discovered
+    field = run(now, "observation-lifecycle", "--issue", KEY)["subscriptions"]["fields"]["sub_retail"]
+    assert field["observed_at"] == operations.stamp(prior) and field["value"] == 0
+    calls.clear()
+    assert run(at(7, 10, 30), "observe", "--issue", KEY)["results"]["subscriptions"] == {KEY: "ok"}
+    assert [path for _, _, path in calls] == [ROBOTS, ISSUER]
