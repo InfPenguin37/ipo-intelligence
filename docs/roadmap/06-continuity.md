@@ -1,6 +1,6 @@
 # From the accepted preview to the shared website
 
-**1 January 2027 · Plans only.** Joy accepted [Phase 5](05C-review.md#owner-acceptance) after [PR #10](https://github.com/InfPenguin37/ipo-intelligence/pull/10). Baseline `938d94a`, tested implementation `7904d93`. No implementation, source check, trial, account, hosting or release has started under this plan. The first task available for assignment is **T, offline trial tools**.
+**1 January 2027 · Stage T implemented and verified offline.** [Joy accepted Phase 5](05C-review.md#owner-acceptance) at PR #10 merge `938d94a`. [Stage T review](06-01-review.md) is ready for Astra at tested SHA `fc085ef`. No other stage is assigned.
 
 ## What Joy decided
 
@@ -70,6 +70,10 @@ For context, PR #10 recorded 857 Python tests, 30 unit tests, 67 Chrome journeys
 | 1 Jan 2027 | T2 · CLI preflight | Single option, explicit IPO_HOME and live switch, existing-store read-only snapshot. Initial focused execution and 3D lifecycle checks passed 12 cases. T3 will add race and transport checks. |
 
 | 1 Jan 2027 | T3 · Shared scoped runner | Scoped planner, pinned detail route, managed HTTP destination check and pre-commit identity check. Scoped execution preserves the global reconciliation sweep. Added child ownership, two-issuer isolation and provider failure coverage. Next run the full operator sequence and test suite. |
+
+| 1 Jan 2027 | T4 · fc085ef | Scoped rehearsal covered four days and 4 h 55 min. Four decisions, two verified opening revisions, no B receipt or new prediction. Backup read parity in a separate CLI process. Operator card linked. Next complete T5. |
+
+| 1 Jan 2027 | T5 · fc085ef | 886 Conda tests passed. Focused matrices 72, 457 and 24. All 29 passed in three repeats. Strict guard and diff checks passed. [Stage T review](06-01-review.md) ready for Astra. |
 
 ### Before accepting each handoff
 
