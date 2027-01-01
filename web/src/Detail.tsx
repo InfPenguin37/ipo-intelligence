@@ -1,4 +1,4 @@
-import type {ReactNode} from "react"
+import type {MouseEventHandler, ReactNode} from "react"
 import type {Issue} from "./publication"
 import {band, capital, crore, date, gainPerShare, gainPercent, missing, money, num, reason, restricted, signWord, tone} from "./format"
 import {Icon} from "./icons"
@@ -35,7 +35,7 @@ const terms:Record<string,string> = {
   final_issue_price:"Final issue price",listing_open_price:"Opening price",
 }
 function Sources({i}:{i:Issue}) {
-  return <details className="rule"><summary>Sources and times <Icon name="down"/></summary><div className="stack sub">
+  return <details className="rule"><summary id="sources">Sources and times <Icon name="down"/></summary><div className="stack sub">
     {"calendar_receipts" in i ? Object.entries(i.calendar_receipts).map(([key,r])=>
       <p key={key}>{terms[key]} · {r.source} · Observed <Stamp at={r.observed_at}/>{r.carried && " · Carried"}
         {r.ingested_at && <> · Recorded <Stamp at={r.ingested_at}/></>}</p>)
@@ -54,13 +54,13 @@ function Milestones({i}:{i:Issue}) {
   </div>
     {i.milestones.length ? <table className="grid milestones"><caption className="sr">Reported subscription events</caption><thead><tr><th scope="col">Event</th>
       {keys.map(k=><th key={k} scope="col">{categories[k]}</th>)}</tr></thead>
-      <tbody>{i.milestones.map(m=><tr key={m.event_at}>
+      <tbody>{i.milestones.map((m,index)=><tr key={m.event_at}>
         <td><b>{m.roles.map(r=>roles[r]).join(" · ")}</b><small><Stamp at={m.event_at}/></small></td>
         {keys.map(k=>{
           const f = m.fields[k]
           return <td key={k}><span className="cell-label">{categories[k]}</span>
             {!f ? <small>{missing}</small> : <><strong>{num(f.value,"×")}</strong>{f.carried && <small>Carried</small>}
-              <details><summary>Times <Icon name="down"/></summary><small>{f.source}<br/>
+              <details><summary id={`times-${index}-${k}`}>Times <Icon name="down"/></summary><small>{f.source}<br/>
                 Published <Stamp at={f.published_at}/><br/>Observed <Stamp at={f.observed_at}/><br/>
                 Recorded <Stamp at={f.ingested_at}/></small></details></>}</td>
         })}
@@ -81,13 +81,13 @@ function Financials({i}:{i:Issue}) {
   </section>
 }
 
-export function Detail({i,search}:{i:Issue,search:()=>void}) {
+export function Detail({i,search}:{i:Issue,search:MouseEventHandler<HTMLButtonElement>}) {
   const {old,asOf,now} = useView()
   const early = i.status==="listed" || i.status==="closed"
   const settled = i.outcome.status==="verified"
   const state = session(i,now)
   return <>
-    <div className="spread"><Back/><button className="action" onClick={search} aria-haspopup="dialog">Change IPO <Icon name="search"/></button></div>
+    <div className="spread"><Back/><button id="change-ipo" className="action" onClick={search} aria-haspopup="dialog">Change IPO <Icon name="search"/></button></div>
     <div className="detail-head stack">
       <div className="flex sub"><span className={i.status==="closing today" && !old ? "tag amber":"tag"}>{status(i,old,asOf)}</span>
         {i.exchanges.join(", ")}{!i.visible && " · Outside current discovery"}</div>

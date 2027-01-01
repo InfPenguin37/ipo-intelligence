@@ -24,7 +24,7 @@ export function Action({href,children}:{href:string,children:ReactNode}) {
   return <a className="action" href={href}>{children}<Icon name="arrow"/></a>
 }
 export function Back() {
-  return history.state?.internal ? <button className="action" onClick={()=>history.back()}><Icon name="back"/>Back</button>
+  return history.state?.internal ? <button id="back" className="action" onClick={()=>history.back()}><Icon name="back"/>Back</button>
     : <Action href="#/">Back to Home</Action>
 }
 export function Coverage() {
@@ -32,7 +32,7 @@ export function Coverage() {
   const f = doc.freshness
   const sameDay = f.calendar_attempt_at && dayIST(instant(f.calendar_attempt_at))===today
   return <details className="coverage">
-    <summary><Icon name="clock"/> <span>Calendar <span className="checked">{f.calendar_attempt_result ?? "unknown"} · </span>
+    <summary id="calendar"><Icon name="clock"/> <span>Calendar <span className="checked">{f.calendar_attempt_result ?? "unknown"} · </span>
         {sameDay && <span className="full-date">{date(today)}, </span>}<Stamp at={f.calendar_attempt_at} compact={!!sameDay}/></span> <Icon name="down"/></summary>
     <p>Last complete calendar · <Stamp at={f.calendar_full_at}/></p>
     <p>Data as of <Stamp at={doc.as_of}/> · Published <Stamp at={doc.published_at}/></p>

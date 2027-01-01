@@ -58,9 +58,9 @@ function Controls({current, page, change}:Props) {
         <input type={result?"date":"number"} step={result?1:"any"} value={range[k]} aria-invalid={!!error}
           onChange={e=>edit(k,e.target.value)}/></label>)}
       <label>Sort by<select value={sort} onChange={e=>update({sort:e.target.value,dir:undefined})}>{options(sorts[page])}</select></label>
-      <button className="control" onClick={()=>update({dir:direction==="asc"?"desc":"asc"})}>
+      <button id="sort-direction" className="control" onClick={()=>update({dir:direction==="asc"?"desc":"asc"})}>
         {direction==="asc"?"↑ Ascending":"↓ Descending"}</button>
-      <button className="control" onClick={()=>{setQuery("");setRange({[lo]:"",[hi]:""});setError(undefined)
+      <button id="clear-filters" className="control" onClick={()=>{setQuery("");setRange({[lo]:"",[hi]:""});setError(undefined)
         change({page,params:{}})}}>Clear all</button>
     </div>
     {error && <p role="alert" className="warn">{error} Showing the last valid results.</p>}
