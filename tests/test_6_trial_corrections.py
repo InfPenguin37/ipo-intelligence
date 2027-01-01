@@ -12,6 +12,7 @@ import requests
 
 from ipo_intel import calendar, cli, collection_control, config, operations
 from test_3c_bidding_day import HTML, Response
+from test_3c_bidding_day import ROBOTS as ALLOW
 from test_3d_lifecycle import rehearsal
 from test_6_trial_scope import KEY, OTHER, at, child_cli, discovered, map_alias
 
@@ -185,6 +186,7 @@ def test_trial_rechecks_current_authority(discovered, capsys, monkeypatch, when_
     code, report, paths, claims, receipts, decisions = probe(discovered, capsys, monkeypatch, fault, when)
     expected = {"before_claim": [], ROBOTS: [ROBOTS], ISSUER: [ROBOTS, ISSUER]}[when_changed]
     assert (code, report["summary"]["reason"], paths) == (1, reason, expected)
+    assert report["summary"]["failures"] == len(report["summary"]["jobs"]) == int(when_changed != "before_claim")
     assert receipts == [(OTHER, "financials")]
     assert not decisions
     assert not any(state == "running" for _, _, state in claims)
@@ -370,6 +372,10 @@ def test_trial_robots_controls(discovered, capsys, monkeypatch, rules, expected,
     ("challenge", "access_challenge", [ROBOTS, ISSUER]),
     ("wrong_redirect", "trial_destination_out_of_scope", [ROBOTS, ISSUER]),
     ("401", "http_401", [ROBOTS, ISSUER]),
+    ("402", "http_402", [ROBOTS, ISSUER]),
+    ("407", "http_407", [ROBOTS, ISSUER]),
+    ("451", "http_451", [ROBOTS, ISSUER]),
+    ("511", "http_511", [ROBOTS, ISSUER]),
     ("429", "rate_limited", [ROBOTS, ISSUER]),
     ("disallow", "robots_denied", [ROBOTS]),
     ("robots_timeout", "network_error", [ROBOTS]),
@@ -378,7 +384,7 @@ def test_trial_robots_controls(discovered, capsys, monkeypatch, rules, expected,
 def test_trial_access_stop_preserves_cause(discovered, capsys, monkeypatch, failure, reason, expected):
     assert due_jobs(capsys, at(6, 10), monkeypatch) == {"financials", "subscriptions"}
 
-    def fail(path, _):
+    def fail(path, paths):
         if path == ROBOTS:
             if failure == "disallow":
                 return Response("User-agent: *\nDisallow: /ipo/")
@@ -393,7 +399,7 @@ def test_trial_access_stop_preserves_cause(discovered, capsys, monkeypatch, fail
                 return Response("<title>Just a moment</title>")
             if failure == "wrong_redirect":
                 return Response(status=302, headers={"Location": "/ipo/offer/51/"})
-            if failure.isdecimal():
+            if failure.isdecimal() and paths.count(ISSUER) == 1:
                 return Response(status=int(failure), headers={"Retry-After": "900"})
 
     code, report, paths, claims, receipts, decisions = probe(discovered, capsys, monkeypatch, fail)
@@ -656,3 +662,80 @@ def test_trial_dry_run_on_closed_wal_allows_only_sqlite_sidecars(discovered, mon
     assert set(after) - set(before) <= {db_path.name + "-wal", db_path.name + "-shm"}
     assert {name: after[name] for name in before} == before
     assert read("SELECT issue_id FROM collection_jobs") == [("",)]
+
+
+@pytest.mark.parametrize("stage", ["primary", "fallback_robots", "fallback", "query", "denied"])
+def test_calendar_only_stops_unapproved_hops(discovered, monkeypatch, stage):
+    run, _, _, _, _ = discovered
+    requests_seen = []
+    expected = ["primary_robots", "primary"]
+    if stage.startswith("fallback"):
+        expected.extend(["fallback_robots", "fallback"] if stage == "fallback" else ["fallback_robots"])
+
+    def intercept(session, url, **kwargs):
+        parts = urlsplit(url)
+        role = "primary" if parts.hostname == "webnodejs.chittorgarh.com" else "fallback"
+        if parts.path == ROBOTS:
+            role += "_robots"
+        requests_seen.append(role)
+        if len(requests_seen) > len(expected):
+            return Response(HTML)
+        if role == stage:
+            return Response(status=302, headers={"Location": "/ipo/offer/51/"})
+        if parts.path == ROBOTS:
+            return Response(ALLOW)
+        if stage == "denied":
+            return Response(status=451)
+        if stage == "query":
+            return Response(status=307, headers={"Location": "?search=51"})
+        return Response("invalid JSON")
+
+    with monkeypatch.context() as branch:
+        branch.setattr(requests.Session, "get", intercept)
+        result = run(at(7, 8), "refresh-calendar", "--skip-details")
+    assert requests_seen == expected
+    reason = "http_451" if stage == "denied" else "unsupported_destination"
+    assert (result["state"], result["error"]) == ("stale", reason)
+    assert {row["issue_id"] for row in result["items"]} == {KEY, OTHER}
+    assert read("SELECT state FROM collection_jobs") == [("terminal",)]
+    assert not read("SELECT 1 FROM detail_receipts")
+    assert run(at(8, 8), "refresh-calendar", "--skip-details")["state"] == "live"
+
+
+def test_calendar_slash_redirect_keeps_query_and_recovers(discovered, monkeypatch):
+    run, _, calls, _, _ = discovered
+    get = requests.Session.get
+    calls.clear()
+
+    def redirect(session, url, **kwargs):
+        parts = urlsplit(url)
+        if parts.path.endswith("/0"):
+            return Response(status=308, headers={"Location": parts._replace(path=parts.path + "/").geturl()})
+        return get(session, url, **kwargs)
+
+    monkeypatch.setattr(requests.Session, "get", redirect)
+    assert run(at(7, 8), "refresh-calendar", "--skip-details")["state"] == "live"
+    assert len(calls) == 2 and calls[-1][2].endswith("/0/")
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_trial_denial_and_remap_count_only_attempts(discovered, capsys, monkeypatch, linked):
+    subscription = "/ipo_subscription/example-50/50/"
+
+    def deny(path, _):
+        if linked and path == ISSUER:
+            return Response(HTML + f'<a href="{subscription}">Subscription</a>')
+        if path == (subscription if linked else ISSUER):
+            map_alias(at(6, 10) + timedelta(milliseconds=333))
+            return Response(status=403)
+
+    code, report, paths, claims, receipts, decisions = probe(discovered, capsys, monkeypatch, deny)
+    summary = report["summary"]
+    assert paths == [ROBOTS, ISSUER] + ([subscription] if linked else [])
+    assert code == summary["exit_code"] == (2 if linked else 1)
+    assert summary["reason"] == "trial_identity_changed"
+    assert summary["jobs"][-1]["reason"] == "http_403"
+    assert len(summary["jobs"]) == len(claims) == 1 + int(linked)
+    assert (summary["failures"], summary["usable"]) == (1, int(linked))
+    assert receipts == ([(KEY, "financials")] if linked else [])
+    assert not decisions and all(state != "running" for _, _, state in claims)
