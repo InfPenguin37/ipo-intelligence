@@ -235,21 +235,81 @@ def contend(capsys, monkeypatch, start, release, change=None):
     return code, json.loads(capsys.readouterr().out)
 
 
-def test_trial_f4_pre_open_freeze_waits_for_write_authority(discovered, capsys, monkeypatch, tmp_path):
+@pytest.mark.parametrize("offset_ms", [-10, 0, 10])
+def test_trial_f4_pre_open_freeze_waits_for_write_authority(discovered, capsys, monkeypatch, tmp_path, offset_ms):
     run, _, calls, _, _ = discovered
     run(at(6, 7, 6), "observe", "--issue", KEY)
     import_terms(discovered, tmp_path)
     start = at(6, 10) - timedelta(milliseconds=50)
-    release = at(6, 10) + timedelta(milliseconds=10)
+    release = at(6, 10) + timedelta(milliseconds=offset_ms)
     assert due_jobs(capsys, start, monkeypatch) == {"pre_open"}
     assert not read("SELECT 1 FROM checkpoint_decision_revisions")
     calls.clear()
     code, report = contend(capsys, monkeypatch, start, release)
     decisions = read("SELECT payload FROM checkpoint_decision_revisions")
-    assert not decisions, (report, decisions, release.isoformat())
-    assert not read("SELECT 1 FROM collection_decisions")
     assert code == 0 and not calls
-    assert not any(row["job"] == "pre_open" and row["status"] in {"due", "done"} for row in report["plan"])
+    if offset_ms < 0:
+        assert len(decisions) == 1
+        payload = json.loads(decisions[0][0])
+        assert (payload["issue_id"], payload["cutoff_at"]) == (KEY, operations.stamp(release))
+        assert read("SELECT payload FROM collection_decisions") == decisions
+    else:
+        assert not decisions, (report, decisions, release.isoformat())
+        assert not read("SELECT 1 FROM collection_decisions")
+        assert not any(row["job"] == "pre_open" and row["status"] in {"due", "done"} for row in report["plan"])
+
+
+@pytest.mark.parametrize(("checkpoint", "close_day", "end_day"), [
+    ("day_1_close", 6, 7),
+    ("final_subscription", 9, 10),
+])
+def test_trial_expired_close_freeze_waits_for_write_authority(
+    discovered, capsys, monkeypatch, tmp_path, checkpoint, close_day, end_day
+):
+    run, _, calls, _, _ = discovered
+    run(at(6, 7, 6), "observe", "--issue", KEY)
+    import_terms(discovered, tmp_path)
+    close, observed = at(close_day, 17), at(close_day, 17, 30)
+    proof = tmp_path / "close.csv"
+    proof.write_text("issue_id,checkpoint,source,revision,published_at,observed_at,session_close,sub_retail\n"
+                     f"{KEY},{checkpoint},Fixture,close,{observed.isoformat()},{observed.isoformat()},"
+                     f"{close.isoformat()},0\n")
+    assert run(observed, "refresh-subscriptions", "--confirm", str(proof))["confirmed"] == 1
+    release = at(end_day, 0)
+    start = release - timedelta(milliseconds=50)
+    assert due_jobs(capsys, start, monkeypatch) == {checkpoint}
+    calls.clear()
+    code, _ = contend(capsys, monkeypatch, start, release)
+    assert code == 0 and not calls
+    assert not read("SELECT 1 FROM checkpoint_decision_revisions")
+    assert not read("SELECT 1 FROM collection_decisions")
+
+
+def test_trial_does_not_insert_when_window_expires_during_evaluation(discovered, capsys, monkeypatch, tmp_path):
+    from ipo_intel import observation_jobs
+
+    run, _, calls, _, _ = discovered
+    run(at(6, 7, 6), "observe", "--issue", KEY)
+    import_terms(discovered, tmp_path)
+    start = at(6, 10) - timedelta(milliseconds=1)
+    assert due_jobs(capsys, start, monkeypatch) == {"pre_open"}
+    inputs = observation_jobs.checkpoint_inputs
+    clock = [start]
+
+    def delayed(db, item, checkpoint, when):
+        result = inputs(db, item, checkpoint, when)
+        if db.in_transaction and checkpoint == "pre_open":
+            assert result[2] == "ready"
+            clock[0] = at(6, 10)
+        return result
+
+    monkeypatch.setattr(observation_jobs, "checkpoint_inputs", delayed)
+    monkeypatch.setattr(calendar, "now", lambda: clock[0])
+    calls.clear()
+    assert cli.main(["observe", "--issue", KEY]) == 0
+    assert not calls
+    assert not read("SELECT 1 FROM checkpoint_decision_revisions")
+    assert not read("SELECT 1 FROM collection_decisions")
 
 
 def test_trial_f5_robots_redirect_cannot_fetch_issuer(discovered, capsys, monkeypatch):

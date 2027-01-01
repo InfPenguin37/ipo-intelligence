@@ -668,6 +668,7 @@ def trial_report(scope, plan, results, events, *, disabled=False, error=None, ac
 def observe_once(db, at=None, fetcher=None, *, trial_scope=None):
     from .collection_control import write_transaction
     injected_clock = at is not None
+    clock = None if injected_clock else calendar.now
     at = at or calendar.now()
     issue_id = trial_scope.issue_id if trial_scope else None
     scheduled = plan_jobs(db, at, historical=False, issue_id=issue_id)
@@ -707,9 +708,9 @@ def observe_once(db, at=None, fetcher=None, *, trial_scope=None):
                     break
         if isinstance(fetcher, ChittorgarhFetcher):
             fetcher.clear_detail_cache()
-        at = at if injected_clock else calendar.now()
         try:
             with write_transaction(db):
+                at = clock() if clock else at
                 if trial_scope:
                     trial_scope.check_identity(db, issue_id, at)
                     item = tracked_issue(db, issue_id, at)
@@ -719,15 +720,18 @@ def observe_once(db, at=None, fetcher=None, *, trial_scope=None):
                     items = tracked_issues(db, at)
                 for item in items:
                     for checkpoint in CHECKPOINTS:
-                        decision, _, state = checkpoint_inputs(db, item, checkpoint, at)
+                        decision_at = clock() if clock else at
+                        decision, _, state = checkpoint_inputs(db, item, checkpoint, decision_at)
                         if state == "ready":
-                            freeze_decision(db, decision)
+                            freeze_decision(db, decision, clock=clock)
         except TrialScopeError as exc:
             scope_error = scope_error or str(exc)
     if scope_error:
         return trial_report(trial_scope, [], results, events, error=scope_error, access_stop=access_stop)
     with write_transaction(db):
+        at = clock() if clock else at
         reconcile_expectations(db, at)
+    at = clock() if clock else at
     final = plan_jobs(db, at, historical=False, issue_id=issue_id)
     if trial_scope:
         return trial_report(trial_scope, final, results, events,
