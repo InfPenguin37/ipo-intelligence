@@ -1,6 +1,6 @@
 # Phase 5C · Verification of the local website
 
-**1 January 2027 update.** The [K1 correction at 5af1cc2](#k1-correction-and-verification) supersedes the 31 December candidate. The [pre-merge review](#pre-merge-review-at-2e87f2e) found three additional issues. The original failure and the original measurements remain below. See the [register](05-acceptance.md#5c--integrated-evidence) for outstanding manual checks.
+**1 January 2027 update.** The [K1 correction at 5af1cc2](#k1-correction-and-verification) supersedes the 31 December candidate. The [personal-use retest](#personal-use-retest) at `7904d93` resolves the three additional [pre-merge findings](#pre-merge-review-at-2e87f2e). The original failure and the original measurements remain below. See the [register](05-acceptance.md#5c--integrated-evidence) for outstanding manual checks.
 
 Started 31 December 2026 at 21:52 IST on `phase-5c-verification` from [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9) at `0f030bc`. Joy assigned this phase separately. [Register](05-acceptance.md) · [Execution log](05-continuity.md) · [Matrix and commands](05C-verification.md). This packet covers fictional local data only.
 
@@ -53,7 +53,7 @@ The first [keyboard and contrast checks](../../web/tests/browser/access.spec.ts)
 
 J15 covers keyboard-only browser actions including skip, Tab, Enter, /, menu, source disclosure, real zero and negative values, forecast and accuracy explanations, reduced motion, invalidation and retry. The additional keyboard paths exercise no-open to renamed offer, sorting, filtered results, formula to benchmark and return, correction, pending, loss and missing ID. All seven focused checks passed after fixes. Automated keystrokes and inspected focus are partial evidence for the [seven manual tasks](05A-design.md#a6--developer-walkthrough).
 
-**Manual gates.** SafariDriver returned ready but refused a session with HTTP 500 because Allow remote automation was off. No settings changed. For a manual pass, use the [local preview](05B-review.md#try-the-local-preview) in Safari. Verify navigation, reflow, text zoom, keyboard and focus on the seven tasks with publication replacements from the harness. With VoiceOver, record actual speech for reading order, table headers, sort change, cutoff, signs, zero, disclosure, unavailable states and restored focus. Record device, OS, browser, route, exact result and any retest. No Safari, physical phone, manual screen-reader or full WCAG pass is claimed.
+**Original manual gates before the [scope update](#personal-use-retest).** SafariDriver returned ready but refused a session with HTTP 500 because Allow remote automation was off. No settings changed. For a manual pass, use the [local preview](05B-review.md#try-the-local-preview) in Safari. Verify navigation, reflow, text zoom, keyboard and focus on the seven tasks with publication replacements from the harness. With VoiceOver, record actual speech for reading order, table headers, sort change, cutoff, signs, zero, disclosure, unavailable states and restored focus. Record device, OS, browser, route, exact result and any retest. No Safari, physical phone, manual screen-reader or full WCAG pass is claimed.
 
 ## C4 · Performance, privacy and transfer
 
@@ -222,4 +222,28 @@ Used the built app on loopback with [fictional scenarios](../../web/tests/scenar
 
 Rebuilt separate git archives of both revisions using a copy of the existing approved dependencies. No installations. On `2e87f2e`, `npm run build` passed including TypeScript. Output matched the K1 archive byte for byte. `npm test` passed 30 tests. `npm run test:e2e -- --output=test-results/review` passed 62 in 40.0 s. `python -m pytest -q tests/test_5_preview.py` passed 9. [C0](05C-verification.md#c0--reproduce-from-a-known-revision) full suite and guard passed with 857 tests in 62.63 s and zero open Phase 3B implementation criteria. Both lab tables regenerated identically, all five digests matched and `git diff --check 0f030bc...HEAD` passed. Earlier repeated, traffic and lab results remain historical evidence.
 
-Next, after separate coding authorization, reproduce K2–K4 in permanent browser tests before correcting the underlying behavior. Rerun the [candidate checks](#candidate-commands) and reopen review on the tested revision. C06 still needs Safari, C07 also needs the human keyboard walkthrough and C08 remains pending at Joy's request. No owner acceptance or launch decision.
+At that review the next step was to reproduce K2–K4 in permanent browser tests before correcting the underlying behavior. Rerun the [candidate checks](#candidate-commands) and reopen review on the tested revision. C06 still needs Safari, C07 also needs the human keyboard walkthrough and C08 remains pending at Joy's request. No owner acceptance or launch decision.
+
+## Personal-use retest
+
+**1 January 2027 · No remaining K1–K4 blocker for merging the local preview.** Joy requested a small fix for personal and small-group use. Keep basic search, navigation, contrast and automated checks. VoiceOver and a formal seven-task keyboard walkthrough are optional. C08 is deferred, with no claim of screen-reader compatibility. SafariDriver still returned HTTP 500 because Allow remote automation is disabled. No settings changed. C06 and C15 stay open. This is an implementer retest. Formal acceptance, hosting and release are separate.
+
+[Regression tests](../../web/tests/browser/search-focus.spec.ts) at `4c0f6d1` failed all four new cases on the previous build. The corrected revision is `7904d935b212b1831c4dc3c7c6d2dac6d9146507`. The first K3 retest used a mouse click before checking a keyboard-only outline. Using Enter for that interaction exercises the expected focus style. A fifth case checks rejection and Retry.
+
+| Path | Observed in Chrome at 320 × 568 and 1280 × 720 |
+| --- | --- |
+| K2 | Close the active modal before restoring the page. Back from Search or the mobile menu restored Sandstone at scroll 2,128 px or Sample Industries 7 at 1,281 px. Tab moved to the next issuer. |
+| K3 | Stable IDs distinguish links sharing a destination. Adding or removing a calendar warning returned to Reading subscription times. Calendar stayed closed. |
+| K4 | The input remains mounted during loading. Typing Tara works during and after the first read. No match appears before validation. The denial and retry regression also passed. |
+
+Used the [candidate commands](#candidate-commands) with existing approved dependencies copied into isolated builds, no installation. Replaced `K1 ` with `K[1-4] ` in the repeat selection. Both builds matched byte for byte. Strict TypeScript, 30 unit tests, 67 Chrome journeys (42.2 s), 96 overlapping repetitions (52.0 s), 857 full Conda tests (83.56 s) and the strict Phase 3B guard passed. J16 recovered in 266 ms with the same publication. No schema or data migration. The distribution hashes for this revision follow.
+
+| File | SHA-256 |
+| --- | --- |
+| package-lock.json | `b80e5a2f8e46e3061705dda92f64fc452525db9c6df176b2585c408aa2a6a2b4` |
+| index.html | `791fd29fec04b12f30b3910798dd3b064d9f597ebd7e4b26234d10755e2f2102` |
+| assets/index-Cu-or_-I.js | `192c62f7545b74ca799dda76a2be5466b95aef6cae45b281e761d17c83b294d2` |
+| assets/index-Dt75R7eV.css | `a906e79dd4b4251f2f7db8d08eda9d28e6bf43592e29cfcbee4206c2dfbe4685` |
+| .vite/manifest.json | `482a48b614935d4bd03f337937d5a7097a312fe904da54e3c6de82cbd531ff3e` |
+
+The [C4 lab and traffic commands](#c4--performance-privacy-and-transfer) ran again on this build. Across 60 local visits the highest cold mobile p75 LCP was 2.096 s and time to usable content was 2.086 s. The initial body total was 256,012 bytes. The 152,401-byte changed document still exceeds the 50 KiB repeat assumption. Three rounds at up to 50 concurrent clients returned 2,486 complete responses, 1,219 unchanged and 150 expected denials during withdrawal. All 3,855 protocol reads were accounted for. No hosting cost or field performance is inferred.
