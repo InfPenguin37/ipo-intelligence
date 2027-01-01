@@ -15,7 +15,7 @@ from bs4 import BeautifulSoup
 from .. import config
 from . import tables as T
 from .base import FetchError, Fetcher
-from .http import ObservationFetchError, PoliteSession, retryable_status
+from .http import ACCESS_STOPS, ObservationFetchError, PoliteSession, retryable_status
 
 LINK_RE = re.compile(r'<a[^>]+href="(?P<href>[^"]*?/ipo/[^"#?]+)"[^>]*>(?P<text>[^<]{3,})</a>', re.I)
 
@@ -430,10 +430,8 @@ def performance_tracker_url(year: int) -> str:
     return config.URLS["perf_tracker"].format(year=year, financial_year=fiscal_year)
 
 
-CALENDAR_NO_FALLBACK = {
-    "rate_limited", "source_cooldown", "robots_denied", "invalid_robots", "http_401", "http_403",
-    "access_challenge", "invalid_response_encoding", "request_budget_expired",
-    "live_collection_disabled", "unsupported_destination", "cross_host_redirect",
+CALENDAR_NO_FALLBACK = ACCESS_STOPS | {
+    "invalid_response_encoding", "request_budget_expired", "live_collection_disabled",
 }
 
 
@@ -450,6 +448,8 @@ def calendar_fallback_failure(primary, fallback):
     """Keep required-scope terminal failures across an optional fallback."""
     if not isinstance(fallback, ObservationFetchError):
         fallback = ObservationFetchError("invalid_calendar_html")
+    if not fallback.retryable and str(fallback) in ACCESS_STOPS:
+        return fallback
     if isinstance(primary, ObservationFetchError) and not primary.retryable:
         return primary
     if not fallback.retryable and not permanent_html_failure(str(fallback)):

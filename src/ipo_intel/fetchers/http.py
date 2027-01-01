@@ -119,6 +119,14 @@ class ObservationFetchError(FetchError):
         self.retryable = retryable
 
 
+# A second job or alternate calendar endpoint must not bypass a refusal.
+ACCESS_STOPS = frozenset({
+    "http_401", "http_402", "http_403", "http_407", "http_451", "http_511",
+    "robots_denied", "invalid_robots", "access_challenge", "unsupported_destination",
+    "cross_host_redirect", "rate_limited", "source_cooldown",
+})
+
+
 def retryable_status(code):
     return code in (408, 429) or 500 <= code <= 504
 
@@ -157,6 +165,13 @@ def managed_destination(url, *, origin=None):
             or parts.username is not None or parts.password is not None or port not in (None, 443)):
         raise ObservationFetchError("unsupported_destination")
     return parts
+
+
+def same_calendar_endpoint(initial_url, target):
+    """Allow only canonicalization of the trailing slash, including across hops."""
+    original = urlparse(initial_url)
+    alternate = original.path.removesuffix("/") if original.path.endswith("/") else original.path + "/"
+    return target in (original, original._replace(path=alternate))
 
 
 class ObservationSession(PoliteSession):
@@ -241,10 +256,16 @@ class ObservationSession(PoliteSession):
                 with response:
                     code = response.status_code
                     if code in (301, 302, 303, 307, 308) and response.headers.get("Location"):
-                        target = managed_destination(response.headers["Location"], origin=url).geturl()
+                        destination = managed_destination(response.headers["Location"], origin=url)
+                        target = destination.geturl()
                         if check_destination:
                             check_destination(target, for_robots=for_robots, initial_url=initial_url)
-                        if not for_robots and not self.allowed(target):
+                        if for_robots:
+                            if target != initial_url:
+                                raise ObservationFetchError("unsupported_destination")
+                        elif self.claim.key[0] == "calendar" and not same_calendar_endpoint(initial_url, destination):
+                            raise ObservationFetchError("unsupported_destination")
+                        elif not self.allowed(target):
                             raise ObservationFetchError("robots_denied")
                         url = target
                         continue

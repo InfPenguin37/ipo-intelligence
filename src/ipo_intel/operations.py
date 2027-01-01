@@ -15,7 +15,7 @@ from .collection_control import ClaimLost, Reservation, SCHEMA as CONTROL_SCHEMA
 from .checkpoints import instant as parse_time
 from .fetchers import ChittorgarhFetcher, FetchError
 from .fetchers.chittorgarh import permanent_html_failure
-from .fetchers.http import ObservationFetchError, ObservationSession, PoliteSession
+from .fetchers.http import ACCESS_STOPS, ObservationFetchError, ObservationSession, PoliteSession
 from .ml.features import SUB_COLS
 from .outcomes import benchmark
 from .observation_time import opening_eligible
@@ -1510,11 +1510,7 @@ class TrialScopeError(ValueError):
 TRIAL_SCOPE_LOST = frozenset({
     "trial_identity_changed", "trial_issue_inactive", "trial_route_changed",
 })
-TRIAL_ACCESS_STOP = frozenset({
-    "http_401", "http_403", "robots_denied", "access_challenge", "unsupported_destination",
-    "trial_destination_out_of_scope", "redirect_limit", "cross_host_redirect",
-    "rate_limited", "source_cooldown",
-})
+TRIAL_ACCESS_STOP = ACCESS_STOPS | {"trial_destination_out_of_scope", "redirect_limit"}
 
 
 @dataclass(frozen=True)
