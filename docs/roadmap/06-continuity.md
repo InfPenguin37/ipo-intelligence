@@ -71,6 +71,8 @@ For context, PR #10 recorded 857 Python tests, 30 unit tests, 67 Chrome journeys
 | 1 Jan 2027 | T5 · fc085ef | 886 Conda tests passed. Focused matrices 72, 457 and 24. All 29 passed in three repeats. Strict guard and diff checks passed. [Stage T review](06-01-review.md) ready for Astra. |
 | 2 Jan 2027 | Astra review · 5bcbda3 | 886 full tests passed in 66.08 s, 29 focused passed and strict guard clean. [Five additional probes failed](06-01-review.md#independent-review). T05, T06, T08, T09 and T11 reopened. T04 clarification proposed. |
 | 2 Jan 2027 | Planning only · TC0–TC8 | [Corrective guide](06-01-corrections.md) ready. Await Joy's assignment to Sol. First command after assignment is `git status --short --branch`. Preserve the planning changes and commit them separately if needed. |
+| 2 Jan 2027 | TC0 | Plan commit `946c706`. Verified ancestry and docs-only handoff. Python 3.12.15 and SQLite 3.54.1. Isolated full pytest passed 886 in 67.86 s, strict 3B guard passed. Next TC1. |
+| 2 Jan 2027 | TC1 | Focused `pytest -k` for `trial_f1` through `trial_f5` reproduced six expected failures (F1 twice) in 1.82 s. F1 made two issuer GETs, with exit 2 and one subscription receipt on transient denial. F2 gave exit 0 twice and created two A receipts. F3 reached issuer after robots and wrote two A receipts. F4 recorded 09:59:59.950 after release at 10:00:00.010. F5 fetched robots, issuer as rules, then issuer as data and wrote two receipts. Next TC2. |
 
 ### Before accepting each handoff
 

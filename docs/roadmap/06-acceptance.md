@@ -31,8 +31,8 @@ Append each result with revision, command or test name, observed state and remai
 
 | Step | Proof to append | Status | Evidence |
 | --- | --- | --- | --- |
-| TC0 | Branch, isolated baseline, planning commit and guard | PENDING | — |
-| TC1 | Five failing tests, original requests, exit and state deltas | PENDING | — |
+| TC0 | Branch, isolated baseline, planning commit and guard | PASS | Plan commit `946c706`. Verified ancestry and docs-only handoff. Python 3.12.15 and SQLite 3.54.1. Isolated full pytest passed 886 in 67.86 s, strict 3B guard passed. Next TC1. |
+| TC1 | Five failing tests, original requests, exit and state deltas | PASS | Focused `pytest -k` for `trial_f1` through `trial_f5` reproduced six expected failures (F1 twice) in 1.82 s. F1 made two issuer GETs, with exit 2 and one subscription receipt on transient denial. F2 gave exit 0 twice and created two A receipts. F3 reached issuer after robots and wrote two A receipts. F4 recorded 09:59:59.950 after release at 10:00:00.010. F5 fetched robots, issuer as rules, then issuer as data and wrote two receipts. Next TC2. |
 | TC2 | Current membership, identity under skew, history and recovery | PENDING | — |
 | TC3 | Robots and data request purpose checks at every hop | PENDING | — |
 | TC4 | Denial, mixed outcomes, independent jobs and recovery | PENDING | — |
