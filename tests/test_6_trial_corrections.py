@@ -138,6 +138,74 @@ def test_trial_f3_committed_alias_vetoes_skewed_reader(discovered, capsys, monke
     assert report["summary"]["reason"] == "trial_identity_changed"
 
 
+@pytest.mark.parametrize("when_changed", ["before_claim", ROBOTS, ISSUER])
+@pytest.mark.parametrize("change", ["membership", "route", "alias"])
+def test_trial_rechecks_current_authority(discovered, capsys, monkeypatch, when_changed, change):
+    from ipo_intel import observation_jobs
+
+    run, _, _, _, _ = discovered
+    run(at(6, 8), "observe", "--issue", OTHER)
+    when = at(6, 10)
+    future = when + timedelta(milliseconds=10)
+    before = read("SELECT * FROM detail_receipts WHERE issue_id=?", (OTHER,))
+    reason = {"membership": "trial_issue_inactive", "route": "trial_route_changed",
+              "alias": "trial_identity_changed"}[change]
+
+    def amend():
+        if change == "alias":
+            map_alias(future)
+        else:
+            with closing(sqlite3.connect(config.DB_PATH)) as db, db:
+                if change == "membership":
+                    db.execute("UPDATE ipos SET active=0 WHERE id=?", (KEY,))
+                    db.execute("INSERT INTO calendar_visibility_events(issue_id,changed_at,visible) VALUES (?,?,0)",
+                               (KEY, operations.stamp(future)))
+                else:
+                    raw, = db.execute("SELECT data FROM ipos WHERE id=?", (KEY,)).fetchone()
+                    row = json.loads(raw)
+                    row["detail_url"] = "https://www.chittorgarh.com/ipo/renamed/50/"
+                    operations.save_calendar_observation(db, KEY, future, "Fixture", json.dumps(row), "accepted")
+                    db.execute("UPDATE ipos SET data=?,observed_at=? WHERE id=?",
+                               (json.dumps(row), operations.stamp(future), KEY))
+
+    if when_changed == "before_claim":
+        refresh = observation_jobs.refresh_details
+
+        def changed(*args, **kwargs):
+            amend()
+            return refresh(*args, **kwargs)
+
+        monkeypatch.setattr(observation_jobs, "refresh_details", changed)
+
+    def fault(path, _):
+        if path == when_changed:
+            amend()
+
+    code, report, paths, claims, receipts, decisions = probe(discovered, capsys, monkeypatch, fault, when)
+    expected = {"before_claim": [], ROBOTS: [ROBOTS], ISSUER: [ROBOTS, ISSUER]}[when_changed]
+    assert (code, report["summary"]["reason"], paths) == (1, reason, expected)
+    assert receipts == [(OTHER, "financials")]
+    assert not decisions
+    assert not any(state == "running" for _, _, state in claims)
+    assert read("SELECT * FROM detail_receipts WHERE issue_id=?", (OTHER,)) == before
+    old = run(when, "observation-lifecycle", "--issue", KEY)
+    assert old["issue"]["visible"]
+
+
+def test_trial_rejects_identity_cycle_before_collection(discovered, capsys, monkeypatch):
+    _, _, calls, _, _ = discovered
+    when = at(6, 8)
+    map_alias(when)
+    with closing(sqlite3.connect(config.DB_PATH)) as db, db:
+        db.execute("INSERT INTO reviewed_source_aliases VALUES (?,?,?,?,?)",
+                   (OTHER, KEY, operations.stamp(when), "Fixture", "Cycle"))
+    calls.clear()
+    for flags in ((), ("--dry-run",)):
+        code, report = observe(capsys, when, monkeypatch, *flags)
+        assert (code, report["summary"]["reason"]) == (1, "trial_identity_changed")
+    assert not calls
+
+
 def contend(capsys, monkeypatch, start, release, change=None):
     """Advance the CLI clock while a separate SQLite writer owns the lock."""
     clock = [start]

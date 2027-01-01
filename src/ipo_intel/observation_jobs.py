@@ -9,7 +9,7 @@ from .checkpoints import CHECKPOINTS, available_times, bidding_sessions, checkpo
 from .collection_evidence import applicable_decision, artifact_inventory, checkpoint_inputs, decode_payload, forecast_exclusion, freeze_decision, records, schedule_at, select_schedule
 from .fetchers import ChittorgarhFetcher
 from .ml.features import SUB_COLS
-from .operations import (CORE_FINANCIALS, TrialScopeError, collection_decision, financial_fields,
+from .operations import (CORE_FINANCIALS, TRIAL_SCOPE_LOST, TrialScopeError, collection_decision, financial_fields,
                          canonical_calendar_history, canonical_issue, dated_attempts, financial_refresh_window,
                          issue_aliases, refresh_calendar, refresh_details, review_job, settlement_at, stamp,
                          subscription_readings, tracked_issue, tracked_issues, live_subscription_fields)
@@ -692,8 +692,7 @@ def observe_once(db, at=None, fetcher=None, *, trial_scope=None):
                 except TrialScopeError as exc:
                     scope_error = str(exc)
                     break
-                scope_error = next((row["reason"] for row in events
-                                    if row["reason"] in {"trial_identity_changed", "trial_route_changed"}), None)
+                scope_error = next((row["reason"] for row in events if row["reason"] in TRIAL_SCOPE_LOST), None)
                 if scope_error:
                     break
         if isinstance(fetcher, ChittorgarhFetcher):
@@ -702,6 +701,7 @@ def observe_once(db, at=None, fetcher=None, *, trial_scope=None):
         try:
             with write_transaction(db):
                 if trial_scope:
+                    trial_scope.check_identity(db, issue_id, at)
                     item = tracked_issue(db, issue_id, at)
                     trial_scope.verify(db, at, item)
                     items = [item] if scope_error is None else []

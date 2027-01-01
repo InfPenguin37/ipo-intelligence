@@ -1507,6 +1507,11 @@ class TrialScopeError(ValueError):
     """The selected issuer or its collection route is no longer usable."""
 
 
+TRIAL_SCOPE_LOST = frozenset({
+    "trial_identity_changed", "trial_issue_inactive", "trial_route_changed",
+})
+
+
 @dataclass(frozen=True)
 class TrialScope:
     issue_id: str
@@ -1514,20 +1519,41 @@ class TrialScope:
 
     @classmethod
     def select(cls, db, issue_id, at):
-        if follow_identity(db, issue_id, at) != issue_id:
-            raise TrialScopeError("trial_identity_changed")
+        cls.check_identity(db, issue_id, at)
         issue = tracked_issue(db, issue_id, at)
         if issue is None:
             raise TrialScopeError("trial_issue_not_found")
         url = issue.get("detail_url")
         if not url or calendar.detail_url(url) != url or url.rstrip("/").rsplit("/", 1)[-1] != issue_id.split(":")[-1]:
             raise TrialScopeError("trial_route_unavailable")
-        return cls(issue_id, url)
+        scope = cls(issue_id, url)
+        scope.verify(db, at, issue)
+        return scope
+
+    @staticmethod
+    def check_identity(db, issue_id, at):
+        # A committed mapping can veto dispatch even if a worker's clock is behind.
+        if follow_identity(db, issue_id) != issue_id or follow_identity(db, issue_id, at) != issue_id:
+            raise TrialScopeError("trial_identity_changed")
 
     def verify(self, db, at, issue):
-        if follow_identity(db, self.issue_id, at) != self.issue_id or not issue or issue["issue_id"] != self.issue_id:
+        self.check_identity(db, self.issue_id, at)
+        if not issue or issue["issue_id"] != self.issue_id:
             raise TrialScopeError("trial_identity_changed")
-        if issue.get("detail_url") != self.detail_url:
+
+        # The calendar writer installs current membership and field values in ipos
+        # in the same transaction as dated evidence. Use that projection only as
+        # a veto. The dated view still supplies all facts used by the planner.
+        row = db.execute("SELECT data,active FROM ipos WHERE id=?", (self.issue_id,)).fetchone()
+        if not issue["visible"] or not row:
+            raise TrialScopeError("trial_issue_inactive")
+        if not row[1] and not any(
+            db.execute("SELECT 1 FROM ipos WHERE id=? AND active=1", (alias,)).fetchone()
+            for alias in issue_aliases(db, self.issue_id) if alias != self.issue_id
+        ):
+            raise TrialScopeError("trial_issue_inactive")
+        installed_route = json.loads(row[0]).get("detail_url")
+        if issue.get("detail_url") != self.detail_url or (installed_route and installed_route != self.detail_url):
             raise TrialScopeError("trial_route_changed")
 
     def check_destination(self, url, subscriptions):
@@ -1559,6 +1585,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
         last_log_id = db.execute("SELECT COALESCE(MAX(id),0) FROM refresh_log").fetchone()[0] if force else None
         with write_transaction(db):
             at = instant or calendar.now()
+            if trial_scope:
+                trial_scope.check_identity(db, candidate, at)
             key = canonical_issue(db, candidate, at)
             if key in visited:
                 continue
@@ -1579,6 +1607,8 @@ def refresh_details(db, subscriptions=False, fetcher=None, instant=None, issue_i
             if claim.reason:
                 continue
         def check_scope(when):
+            if trial_scope:
+                trial_scope.check_identity(db, key, when)
             current = tracked_issue(db, key, when)
             if trial_scope:
                 trial_scope.verify(db, when, current)

@@ -73,6 +73,7 @@ For context, PR #10 recorded 857 Python tests, 30 unit tests, 67 Chrome journeys
 | 2 Jan 2027 | Planning only · TC0–TC8 | [Corrective guide](06-01-corrections.md) ready. Await Joy's assignment to Sol. First command after assignment is `git status --short --branch`. Preserve the planning changes and commit them separately if needed. |
 | 2 Jan 2027 | TC0 | Plan commit `946c706`. Verified ancestry and docs-only handoff. Python 3.12.15 and SQLite 3.54.1. Isolated full pytest passed 886 in 67.86 s, strict 3B guard passed. Next TC1. |
 | 2 Jan 2027 | TC1 | Focused `pytest -k` for `trial_f1` through `trial_f5` reproduced six expected failures (F1 twice) in 1.82 s. F1 made two issuer GETs, with exit 2 and one subscription receipt on transient denial. F2 gave exit 0 twice and created two A receipts. F3 reached issuer after robots and wrote two A receipts. F4 recorded 09:59:59.950 after release at 10:00:00.010. F5 fetched robots, issuer as rules, then issuer as data and wrote two receipts. Next TC2. |
+| 2 Jan 2027 | TC2 | Focused `pytest tests/test_6_trial*.py -k` for F2, F3, current authority, cycle and ownership passed 15 in 4.27 s. Current committed membership, route and mapping veto scoped reads and writes. Nine race cases cover admission, robots and receipt. Remaining combined recovery and freeze checks are TC5–TC6. Next TC3. |
 
 ### Before accepting each handoff
 
