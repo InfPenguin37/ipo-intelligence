@@ -1,10 +1,10 @@
 # Phase 5 · Continuity and execution prompts
 
-**31 December 2026 · Local 5B reviewed for merge.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. 5C requires separate assignment. This document grants no execution authority by itself.
+**1 January 2027 · Phase 5C corrections verified locally.** Joy accepted the [local Phase 4 corrections](04-followup-review.md#local-acceptance) merged through PR #7 at `56a50a1` and [approved the design at 8a63979](05A-review.md#design-decision). Keep the symbol beside the name provisional. Joy assigned local 5B and authorized the scoped tools. Joy assigned local 5C and separately confirmed coding with Astra. This document grants no execution authority by itself.
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9) passed the [local merge review](05B-corrections-review.md#merge-review). B20 remains blocked pending separate 5C assignment. Once assigned, confirm the PR merge SHA and compare that tree with `git diff --exit-code a063e49..HEAD -- web scripts tests src design` before C0. Investigate any difference before relying on prior evidence.
+Current step · Use the [tested build at 7904d93](05C-review.md#personal-use-retest). No outstanding K1–K4 fixes. Keep Safari evidence and formal functional acceptance separate from merging the local preview. VoiceOver and a formal keyboard walkthrough are optional. Do not start Phase 6.
 
 ## R0 · Review only
 
@@ -71,7 +71,27 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · P5 | From 2f57cb9 | 30 unit cases and 3 focused browser journeys passed. The original price pair renders ₹98.004 − ₹98.00 = +₹0.004. Detail, Home and history share the formatting rule. |
 | 31 Dec · 5B corrections retest | From 7d22426 | [Retest and reproduction](05B-corrections-review.md) · 852 Python tests, 30 frontend unit tests, 26 Chrome journeys and 54 repeated checks passed. Strict 3B guard zero open. Byte-identical static build. |
 | 31 Dec · 5B merge review | a063e49 | [Reviewed P1–P5 and B01–B19](05B-corrections-review.md#merge-review). All 852 Python, 30 unit, 26 browser and 54 repeated checks passed. Joy authorized PR and merge after review. |
-| C0–C5 | Blocked | [Verification guide](05C-verification.md). Await separate assignment. |
+| C0–C5 | Assigned | [Verification guide](05C-verification.md). Only local checks, using the existing toolchain. Stop for review before any remote action. |
+| 31 Dec · 5C assignment | From 0f030bc | Verified PR #9 merge, clean tree and unchanged executable diff from a063e49. Started 21:52 IST on phase-5c-verification. |
+| 31 Dec · C0 | From dbf1be7 | [Baseline](05C-review.md#baseline) passed. 217 targeted, 236 Phase 4, 852 full, guard 0 open, unit 30, browser 26. Both fixture smoke checks passed. |
+| 31 Dec · C1 | From fe3fce0 | Truth cases 10 and unit 30 passed. Added independent results, later return, missing final and boundary fixtures. |
+| 31 Dec · C2 | From 8e07779 | [Combined checks](05C-review.md#c2--combined-journeys) passed 11 plus 57 repeats. No product failures. |
+| 31 Dec · C3 findings | From 2d2a838 | npm run test:e2e -- access.spec.ts on 2d2a838. Native zoom and keyboard passed. Field edges measured 1.75:1. Sorting left the live summary unchanged. |
+| 31 Dec · C3 | From eedcebf | [Chrome and keyboard evidence](05C-review.md#c3--browser-and-accessibility). Fixed contrast, announcement, duplicate close and Back focus. 7/7 including zoom. SafariDriver permission and human review pending. |
+| 31 Dec · C4 pilot | From bcf6fbc | Pilot at bcf6fbc. Mobile cold Home LCP measured footer at 2240 ms, useful list 3237 ms. CLS 0.202. Compression and loading stability tests failed as expected. |
+| 31 Dec · C4 remedy | From f9e554d | Preview now compresses the static shell once per start and reserves space while loading. JSON bytes and tag unchanged. Five HTTP checks and the loading regression passed. |
+| 31 Dec · C4 load reproduction | From f9eb8e5 | Native lab passed on f9eb8e5. J14 failed twice with ECONNRESET during the 25-client burst. Python accept backlog was 5. |
+| 31 Dec · C4 concurrency fix | From a9236f1 | 25 clients then exposed an unlinked descriptor during replacement. Deterministic test failed 503 before remedy. Raised accept backlog, bounded reopening and tested denial. 9 Python and three 1285-read J14 runs passed. |
+| 31 Dec · C4 | From 84bda08 | [Measured performance](05C-evidence/lab.md) from 84bda08. 60 lab visits passed. Highest mobile p75 LCP 2.080 s. Cold bodies 255573 bytes. Changed JSON exceeds the repeat assumption. |
+| 31 Dec · C5 recovery | From e1fb2f9 | J16 passed through real CLI. Stop 1.69 ms, rejected candidate 63.23 ms, v2 redisplayed in 251.60 ms total. Document inode, modification time and bytes unchanged. |
+| 31 Dec · C5 pager retest | From f0b3b93 | Two clean builds matched. Browser 52/54 on f0b3b93. Page text matched visible and hidden versions. Explicit pager and announcement assertions passed 9/9 across three rounds. |
+| 31 Dec · C5 local handoff | From fc7e203 | [Final verification](05C-review.md#decision) passed 857 Python tests, 30 unit tests, 54 Chrome journeys and 57 overlapping repeats. Strict guard zero open. C09, C13 and C14 passed. C06–C08 and C15 remain open. |
+| 1 Jan 2027 · Keyboard review | dd6892c, assets fc7e203 | [Walkthrough and K1 reproduction](05C-review.md#keyboard-review-follow-up). B09 reopened and C07 failed on both widths. Safari session refused. VoiceOver remains pending. Next use the isolated local preview to retest Back after slash search. |
+| 1 Jan 2027 · K1 regression | From e552805 | Joy separately confirmed coding. On e552805, offline build identical to fc7e203. Chrome reproduced both deep row failures, reflow, Change IPO, missing pager and hidden menu target in search-focus.spec.ts. |
+| 1 Jan 2027 · K1 correction | From fe2cc0d | Capture dialog origin before focus moves. Verify return scroll, reveal a moved target and recover to available controls. Two more failures for unfocused scrolling and missing detail reproduced and fixed. TypeScript and three rounds of eight browser cases passed (24 in 12.7 s). |
+| 1 Jan 2027 · K1 verification | From 5af1cc2 | [5af1cc2 evidence](05C-review.md#k1-handoff). B09 passes. TypeScript, 30 unit, 62 browser, 81 repeats, Conda 857 and strict guard passed. Two builds matched. Interactive phone and desktop Back restored identical row positions. Full lab and three traffic rounds passed. |
+| 1 Jan 2027 · Pre-merge review | From 2e87f2e | [K2–K4](05C-review.md#pre-merge-review-at-2e87f2e) reproduced on two widths. Reopened B09 and failed C07. Build matched, 30 unit, 62 browser, 857 Conda and strict guard passed. Hold PR and merge. |
+| 1 Jan 2027 · Personal-use retest | From 7904d93 | [K2–K4 retest](05C-review.md#personal-use-retest). Four failures before the fix. Build, 30 unit, 67 browser, 96 repeated and 857 Python checks passed. B09 and C07 pass. C08 optional. C06 and C15 still open. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 
@@ -86,6 +106,8 @@ Historical prompt for the completed prototype. Do not restart 5A from this instr
 > Work only on isolated prototype assets, design checks and planning evidence. No production frontend, package installs, live sources, activation, ML, user runtime data, Streamlit changes, external hosting, push, PR or merge. Use separate logical commits and update continuity and acceptance after every section. Finish all authorized checks, record blockers exactly and stop for Joy's explicit design review before 5B.
 
 ## Prompt for Sol · 5B and 5C after design approval
+
+Historical prompt. 5B merged and local C0–C5 ran. Follow the current step above for the remaining checks.
 
 > Implement Phase 5B and 5C in the order B0–B6 then C0–C5 from docs/roadmap/05B-website.md and 05C-verification.md. Read the master roadmap, continuity, product contract, acceptance register, Phase 4 publication contract and the approved 5A review first. Verify the exact approved prototype SHA and authorization for these milestones. Complete the package inventory and get separate named approval before downloading or installing anything. If permission is missing, complete independent planning work and pause before installation.
 >

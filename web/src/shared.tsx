@@ -20,11 +20,11 @@ export const useView = () => useContext(Context)!
 export function Stamp({at,compact=false}:{at?:string|null,compact?:boolean}) {
   return at ? <time dateTime={at} title={at}>{when(at,compact)}</time> : <>{missing}</>
 }
-export function Action({href,children}:{href:string,children:ReactNode}) {
-  return <a className="action" href={href}>{children}<Icon name="arrow"/></a>
+export function Action({id,href,children}:{id?:string,href:string,children:ReactNode}) {
+  return <a id={id} className="action" href={href}>{children}<Icon name="arrow"/></a>
 }
 export function Back() {
-  return history.state?.internal ? <button className="action" onClick={()=>history.back()}><Icon name="back"/>Back</button>
+  return history.state?.internal ? <button id="back" className="action" onClick={()=>history.back()}><Icon name="back"/>Back</button>
     : <Action href="#/">Back to Home</Action>
 }
 export function Coverage() {
@@ -32,13 +32,13 @@ export function Coverage() {
   const f = doc.freshness
   const sameDay = f.calendar_attempt_at && dayIST(instant(f.calendar_attempt_at))===today
   return <details className="coverage">
-    <summary><Icon name="clock"/> <span>Calendar <span className="checked">{f.calendar_attempt_result ?? "unknown"} · </span>
+    <summary id="calendar"><Icon name="clock"/> <span>Calendar <span className="checked">{f.calendar_attempt_result ?? "unknown"} · </span>
         {sameDay && <span className="full-date">{date(today)}, </span>}<Stamp at={f.calendar_attempt_at} compact={!!sameDay}/></span> <Icon name="down"/></summary>
     <p>Last complete calendar · <Stamp at={f.calendar_full_at}/></p>
     <p>Data as of <Stamp at={doc.as_of}/> · Published <Stamp at={doc.published_at}/></p>
     <p>Activation · {doc.schema_version===2 ? <Stamp at={doc.activated_at}/> : "Unverified in this format"}</p>
     {doc.next_refresh_at && <p>Planned refresh · <Stamp at={doc.next_refresh_at}/></p>}
-    <Action href="#/methodology?topic=freshness">How updates work</Action>
+    <Action id="calendar-help" href="#/methodology?topic=freshness">How updates work</Action>
   </details>
 }
 export function Warnings() {
@@ -49,7 +49,7 @@ export function Warnings() {
     {partial && <strong>Partial calendar · Some IPOs may be missing. </strong>}
     {failed && <strong>Latest calendar check failed. </strong>}
     {overdue && <strong>Calendar overdue. </strong>}
-    Last complete calendar · <Stamp at={doc.freshness.calendar_full_at}/>. <a href="#/methodology?topic=freshness">What this means</a>
+    Last complete calendar · <Stamp at={doc.freshness.calendar_full_at}/>. <a id="warning-help" href="#/methodology?topic=freshness">What this means</a>
   </aside>
 }
 export function Heading({children,count,action}:{children:ReactNode,count?:number,action?:ReactNode}) {

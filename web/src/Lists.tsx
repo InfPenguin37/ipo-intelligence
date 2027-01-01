@@ -58,9 +58,9 @@ function Controls({current, page, change}:Props) {
         <input type={result?"date":"number"} step={result?1:"any"} value={range[k]} aria-invalid={!!error}
           onChange={e=>edit(k,e.target.value)}/></label>)}
       <label>Sort by<select value={sort} onChange={e=>update({sort:e.target.value,dir:undefined})}>{options(sorts[page])}</select></label>
-      <button className="control" onClick={()=>update({dir:direction==="asc"?"desc":"asc"})}>
+      <button id="sort-direction" className="control" onClick={()=>update({dir:direction==="asc"?"desc":"asc"})}>
         {direction==="asc"?"↑ Ascending":"↓ Descending"}</button>
-      <button className="control" onClick={()=>{setQuery("");setRange({[lo]:"",[hi]:""});setError(undefined)
+      <button id="clear-filters" className="control" onClick={()=>{setQuery("");setRange({[lo]:"",[hi]:""});setError(undefined)
         change({page,params:{}})}}>Clear all</button>
     </div>
     {error && <p role="alert" className="warn">{error} Showing the last valid results.</p>}
@@ -83,11 +83,16 @@ export function Lists(props:Props) {
     if (Number(p.page??1)!==n) change(route(link(current,{page:String(n)})),{replace:true})
   },[p.page,n,change,current])
   const title = page==="results"?"Listing results":page==="open"?"Open IPOs":"Upcoming IPOs"
+  const sort = p.sort ?? defaultSort[page]
+  const sortLabel = Object.entries(sorts[page]).find(([key])=>key===sort)?.[1]
+  const direction = (p.dir ?? defaultDir(sort))==="asc" ? "ascending" : "descending"
   return <>
     <Heading count={!total && (overdue || partial || failed || old) ? undefined : total}>{title}{old && page!=="results" && " as of "+date(asOf)}</Heading>
     {page==="results" && <><Summary/><h2 className="block">Listing history</h2></>}
     <Controls {...props}/>
-    <p className="line sub" role="status">{rows.length} matching {rows.length===1?"IPO":"IPOs"}{page==="upcoming" && " across schedule groups"}{page==="results" && " · Pending dates are expected. Prices in ₹ per share."}</p>
+    <p className="line sub" role="status">{rows.length} matching {rows.length===1?"IPO":"IPOs"}{page==="upcoming" && " across schedule groups"}
+      <span className="sr"> · Sorted by {sortLabel}, {direction}. Page {n} of {pages}.</span>
+      {page==="results" && " · Pending dates are expected. Prices in ₹ per share."}</p>
     {!rows.length && <div className="panel empty"><h2>No matching IPOs in this publication</h2>
       <p>Clear filters or search for a different name.</p></div>}
     {!!shown.length && <section className="panel" id="list-page">
