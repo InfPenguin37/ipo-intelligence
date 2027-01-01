@@ -1,6 +1,6 @@
 # Stage T corrective pass for Sol
 
-**2 January 2027 · Planned, awaiting assignment.** Resume `phase-6-trial-tools` at or after `5bcbda3`. This is the only remaining implementation work in T. Read the [master](README.md), [continuity and assignment](06-continuity.md#sol-corrective-pass), [register](06-acceptance.md#t--offline-trial-tools), [initial specification](06-01-trial-tools.md), [review findings](06-01-review.md#independent-review), [owner decisions](03B-owner-decisions.md), [ML hold](02-ml-deferred.md), [collection runbook](03C-operations.md), [operator card](03D-trial-card.md) and [live boundaries](03D-live.md). Follow TC0 through TC8 in order. Keep the original T0–T5 work and evidence.
+**2 January 2027 · Implemented, awaiting independent re-review.** See the [Corrective review packet](06-01-corrections-review.md). The following was the implementation assignment. Resume `phase-6-trial-tools` at or after `5bcbda3`. This is the only remaining implementation work in T. Read the [master](README.md), [continuity and assignment](06-continuity.md#sol-corrective-pass), [register](06-acceptance.md#t--offline-trial-tools), [initial specification](06-01-trial-tools.md), [review findings](06-01-review.md#independent-review), [owner decisions](03B-owner-decisions.md), [ML hold](02-ml-deferred.md), [collection runbook](03C-operations.md), [operator card](03D-trial-card.md) and [live boundaries](03D-live.md). Follow TC0 through TC8 in order. Keep the original T0–T5 work and evidence.
 
 ## Outcome and scope
 

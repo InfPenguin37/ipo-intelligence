@@ -1,6 +1,6 @@
 # From the accepted preview to the shared website
 
-**2 January 2027 · Stage T corrective pass planned.** [Joy accepted Phase 5](05C-review.md#owner-acceptance) at PR #10 merge `938d94a`. [Independent review of 5bcbda3](06-01-review.md#independent-review) requested changes. When assigned, resume [TC0–TC8](06-01-corrections.md) on `phase-6-trial-tools` using the [Sol prompt](#sol-corrective-pass). Keep T0–T5 as evidence. No approval or live authority is implied.
+**2 January 2027 · Stage T ready for independent re-review.** [Corrective review packet](06-01-corrections-review.md) at `b5e992b`. Phase 5 remains accepted at PR #10 merge `938d94a`. The [initial review](06-01-review.md#independent-review) and corrective evidence are retained. Await Astra and Joy’s decisions.
 
 ## What Joy decided
 
@@ -78,6 +78,8 @@ For context, PR #10 recorded 857 Python tests, 30 unit tests, 67 Chrome journeys
 | 2 Jan 2027 | TC4 | Scoped suite excluding pending F4 passed 64 in 8.18 s. F1 stops after one issuer 403 and F5 after one robots GET, with one actual failed job each. Challenge, 401, 429, blocked redirect, robots denial, timeout and encoding controls pass. Permitted subscriptions still survive a financial parse error. Linked denial retains prior retail and a later eligible slot recovers. Next TC5. |
 | 2 Jan 2027 | TC5 | Focused freeze, reconciliation, multiday and checkpoint selection passed 15 in 5.26 s. Real write lock released at 09:59:59.990 records one fresh cutoff. Releases at 10:00:00.000 and 10:00:00.010 record none. Both daily and final midnight boundaries and expiry during evaluation pass. Final plan and whole-store reconciliation use fresh time. Next TC6. |
 | 2 Jan 2027 | TC6 | Operator-style suite with both switches initially off passed 80 in 12.74 s. Then added a replacement-owner control and verified it and the membership rehearsal, 2 passed in 1.22 s. X1–X7 evidence and WAL limits are detailed in the corrective review packet. Rehearsal: 14 intercepted paths, four decisions, two outcomes and 417,792-byte verified copy in about 4 ms. Next TC7. |
+| 2 Jan 2027 | TC7 | Executable candidate `b5e992b`. Focused trial and 3D 124 passed in 20.68 s, collection and tracking 457 in 26.25 s, app and CLI 24 in 4.55 s. Three scoped repeats with both switches initially off passed 81 each in 14.67, 15.02 and 14.87 s. Full suite 938 passed in 77.83 s, strict 3B guard and both historical-base diffs clean. Next TC8. |
+| 2 Jan 2027 | TC8 | Updated operator card and all twelve dispositions. Review packet contains F1–F5 effects, X1–X7 recovery and test commands at `b5e992b`. T04 is evidenced under the proposed wording. Stop for independent re-review. |
 
 ### Before accepting each handoff
 
@@ -87,7 +89,7 @@ For T re-review, inspect the actual candidate delta and retry F1–F5 independen
 
 ## Sol corrective pass
 
-**Copy this assignment to Sol when ready.** The text below is a proposed instruction for Joy to send. The existence of this file does not authorize execution.
+**Archived corrective assignment.** Joy assigned Sol TC0–TC8 on this branch. The next action is independent re-review of the tested candidate.
 
 > Sol, implement the Stage T corrective pass only, following docs/roadmap/06-01-corrections.md from TC0 through TC8 in order. Read the master roadmap, continuity, acceptance register, initial T specification, independent review and the named owner and operating documents first. Resume phase-6-trial-tools containing 5bcbda3. Preserve all earlier commits and unrelated work. I authorize local offline implementation and separate logical local commits. Commit any uncommitted planning documents separately before development.
 >

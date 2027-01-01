@@ -14,11 +14,11 @@ conda activate ipo-intel
   export IPO_HOME="$(mktemp -d)"
   export IPO_FORECAST_LEDGER_PATH="$IPO_HOME/ledger.csv"
   export IPO_ENABLE_SCRAPERS=0 IPO_ENABLE_AUTOMATION=0
-  python -m pytest -q --tb=short tests/test_6_trial_scope.py
+  python -m pytest -q --tb=short -p no:cacheprovider tests/test_6_trial*.py
 )
 ```
 
-The fixture enables scrape eligibility inside the intercepted test process. It exercises calendar-only discovery and names-only fallback, selection, dry-run, linked subscriptions, a busy claim, stale scope, late responses and documented operator evidence. The restore check is private and local.
+The fixtures enable scrape eligibility inside the intercepted test process. They cover calendar-only discovery, dry runs, linked subscriptions, access denial, changes to the selected IPO, busy claims, checkpoint timing and the complete simulated lifecycle. The restore check is private and local.
 
 ## Future live use after authorization
 
@@ -68,8 +68,11 @@ This command can perform both financial and subscription jobs. A linked subscrip
 | --- | --- |
 | Exit 0, complete or partial | Inspect supplied fields, their times, omissions and prior carried fields. A partial response is usable only for the supplied fields. |
 | Exit 0, disabled or no detail attempts | Inspect `summary.reason` and `plan`. A lease, cooldown, completed window or no eligible job can explain an empty attempt list. An eligible checkpoint can still be recorded when no details are due. |
-| Exit 1 or 2 | Read `summary.jobs`, `reason` and `next_retry`. Exit 1 includes fatal errors or all attempts failed. Exit 2 means some work succeeded and some failed. Retry only within the applicable window. |
-| Identity changed, route changed or destination out of scope | Stop the affected step. A changed key needs fresh selection. A blocked route needs reviewed evidence and permission before further requests. |
+| Exit 1 or 2 | Read `summary.jobs`, `reason` and `next_retry`. Exit 1 includes fatal errors or all attempts failed. Exit 2 means some work succeeded and some failed. Apply the applicable stop condition and window before deciding whether to resume. |
+| `trial_issue_inactive` | Check the latest calendar-only result. A complete refresh removing the IPO ends collection for that selection. Its history and supported opening evidence remain available. Resume a visible selection only within the authorized scope and current window. |
+| Identity or route changed | Inspect current discovery and reselect within the approved trial scope. Keep the original issue's history and preserve gaps. |
+| Denial, challenge, robots failure or destination rejected | Check the failed job and summary reason. Dependent jobs stop for that invocation. A denial on a linked subscription page leaves any successful financials and prior subscription values available. Confirm permission and the next eligible window before any further request. |
+| Checkpoint window passed while waiting | Inspect the lifecycle for an existing decision. Leave any missed checkpoint as a gap and resume only current eligible work. |
 | Exit 2 with argparse usage | Check syntax. Use one numeric provider ID and manual mode. Keep the issue flag on the retry. |
 
 SQLite can manage its own WAL and shared-memory sidecars even during read-only inspection. The scoped dry run opens the source read-only and initializes only an in-memory snapshot. A working store with committed WAL frames must retain its SQLite sidecars. Never delete or copy them separately as a recovery technique.
