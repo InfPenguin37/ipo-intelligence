@@ -1,6 +1,6 @@
 # Phase 5C · Verification of the local website
 
-**1 January 2027 update.** The [K1 correction at 5af1cc2](#k1-correction-and-verification) supersedes the 31 December candidate. The original failure and the original measurements remain below. See the [register](05-acceptance.md#5c--integrated-evidence) for outstanding manual checks.
+**1 January 2027 update.** The [K1 correction at 5af1cc2](#k1-correction-and-verification) supersedes the 31 December candidate. The [pre-merge review](#pre-merge-review-at-2e87f2e) found three additional issues. The original failure and the original measurements remain below. See the [register](05-acceptance.md#5c--integrated-evidence) for outstanding manual checks.
 
 Started 31 December 2026 at 21:52 IST on `phase-5c-verification` from [PR #9](https://github.com/InfPenguin37/ipo-intelligence/pull/9) at `0f030bc`. Joy assigned this phase separately. [Register](05-acceptance.md) · [Execution log](05-continuity.md) · [Matrix and commands](05C-verification.md). This packet covers fictional local data only.
 
@@ -197,3 +197,29 @@ The [new lab and traffic evidence](05C-evidence/k1-lab.md) covers 60 visits and 
 For the documentation handoff, check `git diff --check 0f030bc...HEAD`, `git diff --check 9e1f735...HEAD` and `git diff --exit-code 5af1cc2..HEAD -- web scripts src tests design`. To regenerate the latest lab tables from the root, run `PYTHONPATH=src python web/tests/report_lab.py docs/roadmap/05C-evidence/k1-{lab,traffic}.json` in Bash or Zsh.
 
 **B09 passes the corrective retest.** C07 returns to in progress. The interactive checks and the browser suite cover the reported defect. Leave the full human walkthrough open. C06 awaits Safari evidence. C08 stays pending at Joy's request. Independent review and Joy's decision under C15 are outstanding. No push, PR, merge, deployment or Phase 6.
+
+## Pre-merge review at 2e87f2e
+
+**1 January 2027 · Changes requested.** Compared `2e87f2efcd5de476c7ac3dd494b931a3f59bb13b` with GitHub main `0f030bc`. The executable files match `5af1cc2`. The original K1 reproduction now passes. The additional browser checks below reopen B09 and fail C07. Keep C15 blocked. No push, PR or merge.
+
+### Additional Chrome checks
+
+Used the built app on loopback with [fictional scenarios](../../web/tests/scenarios.py), a clock fixed at 11:00 IST on 10 April 2026 and Chrome viewports of 320 × 568 and 1280 × 720. Inspected focus and scroll after the route rendered and the dialog closed. Ran the same controls against a separate build of main. These were review probes. The repository test suite does not cover these combinations yet.
+
+**K2 · High · Browser Back while the dialog is still open.** On busy Listing results, focus Sandstone on mobile or Sample Industries 7 on desktop. Press Enter, open the header Search button and use browser Back without selecting a result or dismissing the dialog. Repeat with the mobile menu and with `/`. Without a dialog the original row gets focus. With Search open the list returns to the same scroll position but the focused Search button is at y = −2,017 px on mobile and −1,221 px on desktop. Tab jumps to the top. The menu has the same problem. With `/` the main region gets focus and Tab also jumps to the top. The header case reproduces on main.
+
+[History traversal](../../web/src/main.tsx#L73-L113) tries to focus the new page while the modal still makes the page inert. [Closing the dialog](../../web/src/main.tsx#L128-L139) then restores its own prior focus. Close the dialog before applying navigation focus. Test Back and Forward with each trigger, visible focus, subsequent Tab, scroll, disabled or removed openers and ordinary Escape. Preserve the working no-dialog path and the absence of additional publication requests.
+
+**K3 · Medium · A changed calendar warning redirects focus.** Go directly to `#/ipo/fictional%3A1` with the busy fixture. Follow “Reading subscription times”. While on Methodology, switch to failed and use Check for updates. Use browser Back. The original link still exists, but focus lands on “How updates work” and opens the collapsed Calendar. Mobile scroll changes from 1,259 to 628 px. Reverse the fixture change and focus lands on “Back to Home”. With an unchanged publication the right link gets focus. Main focused the main region in both cases.
+
+[Position capture and lookup](../../web/src/main.tsx#L17-L51) identify these links by ordinal among links with the same destination. [Warnings](../../web/src/shared.tsx#L44-L53) add or remove an earlier link to the same topic. Give the distinct controls stable identities. Restore a disclosure only for its own original link. Test both warning transitions, ordinary Back, slash search and a genuinely removed control. Store only navigation coordinates.
+
+**K4 · Medium · Search during the initial read.** Hold the first current.json response as in [the loading check](../../web/tests/browser/states.spec.ts), then open Search with `/` or the header button. While the heading says “Loading publication…” the dialog says “Publication unavailable”. Release a valid response. Focus stays on Close and typing Tara leaves the input empty. Reproduced on both widths and on main.
+
+[Dialog content](../../web/src/main.tsx#L197-L204) conflates loading and failure. [Initial focus](../../web/src/main.tsx#L151-L156) runs when the panel changes, before the input exists. Distinguish checking, ready and unavailable. Give the keyboard a usable path into search when data arrives, respecting deliberate focus changes. Exercise delayed success, denial, retry and dismissal before completion. Keep unapproved data out of results and avoid extra reads.
+
+### Review verification
+
+Rebuilt separate git archives of both revisions using a copy of the existing approved dependencies. No installations. On `2e87f2e`, `npm run build` passed including TypeScript. Output matched the K1 archive byte for byte. `npm test` passed 30 tests. `npm run test:e2e -- --output=test-results/review` passed 62 in 40.0 s. `python -m pytest -q tests/test_5_preview.py` passed 9. [C0](05C-verification.md#c0--reproduce-from-a-known-revision) full suite and guard passed with 857 tests in 62.63 s and zero open Phase 3B implementation criteria. Both lab tables regenerated identically, all five digests matched and `git diff --check 0f030bc...HEAD` passed. Earlier repeated, traffic and lab results remain historical evidence.
+
+Next, after separate coding authorization, reproduce K2–K4 in permanent browser tests before correcting the underlying behavior. Rerun the [candidate checks](#candidate-commands) and reopen review on the tested revision. C06 still needs Safari, C07 also needs the human keyboard walkthrough and C08 remains pending at Joy's request. No owner acceptance or launch decision.
