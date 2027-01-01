@@ -14,7 +14,8 @@ const pages = {home:"Home",open:"Open IPOs",upcoming:"Upcoming",results:"Listing
 const titles = {...pages,ipo:"IPO details",missing:"Page unavailable"}
 history.scrollRestoration="manual"
 
-const linksTo = (hash:string) => Array.from(document.links).filter(a=>a.hash===hash)
+// A conditional link with its own ID must not renumber the other links.
+const linksTo = (hash:string) => Array.from(document.links).filter(a=>!a.id && a.hash===hash)
 const readingControls = "main :is(a,button:enabled,summary)"
 function positionOf(element:Element|null) {
   // Store navigation coordinates only. Several help links can share one topic.
@@ -55,7 +56,7 @@ function openerAt({row,destination,index}:Position) {
   return null
 }
 
-function useNavigation(dialogOrigin?:Position) {
+function useNavigation(close:()=>void,dialogOrigin?:Position) {
   const [current,set] = useState(()=>route(location.hash))
   const [entry,reset] = useState(0)
   const focus = useRef<"new"|"restore"|"page"|null>("new")
@@ -72,6 +73,8 @@ function useNavigation(dialogOrigin?:Position) {
   },[])
   useEffect(()=>{
     const visit = ()=>{
+      // The page cannot take focus while a modal is open.
+      close()
       focus.current = history.state?.scroll !== undefined ? "restore" : history.state?.pageStart ? "page" : "new"
       reset(n=>n+1)
       set(route(location.hash))
@@ -79,7 +82,7 @@ function useNavigation(dialogOrigin?:Position) {
     // Hash traversal also fires popstate. A second handler would erase restored focus.
     window.addEventListener("popstate",visit)
     return ()=>window.removeEventListener("popstate",visit)
-  },[])
+  },[close])
   useLayoutEffect(()=>{
     document.title = titles[current.page]+" · IPO Intelligence"
     if (current.page!=="missing" && !current.error && location.hash!==link(current)) {
@@ -117,7 +120,7 @@ function useNavigation(dialogOrigin?:Position) {
     e.preventDefault()
     const dialog = a.closest("dialog")
     rememberPosition(dialog && dialogOrigin ? dialogOrigin : positionOf(a))
-    dialog?.close()
+    if (dialog) close()
     focus.current="new"
     reset(n=>n+1)
     change(route(a.hash))
@@ -128,15 +131,14 @@ function useNavigation(dialogOrigin?:Position) {
 function App() {
   const {phase,data,now,check} = useReader()
   const [panel,setPanel] = useState<{name:"menu"|"search",origin:Position}|null>(null)
-  const {current,change,entry,navigate} = useNavigation(panel?.origin)
-  const {page,key} = current
-  const view = useMemo(()=>data && context(data.doc,now),[data,now])
   const ref = useRef<HTMLDialogElement>(null)
   const [query,setQuery] = useState("")
+  const close = useCallback(()=>{ref.current?.close();setPanel(null);setQuery("")},[])
+  const {current,change,entry,navigate} = useNavigation(close,panel?.origin)
+  const {page,key} = current
+  const view = useMemo(()=>data && context(data.doc,now),[data,now])
   const issue = key ? data?.lookup(key) : undefined
   const search = (e:MouseEvent<HTMLButtonElement>)=>setPanel({name:"search",origin:positionOf(e.currentTarget)})
-  const close = useCallback(()=>{ref.current?.close();setPanel(null);setQuery("")},[])
-  useLayoutEffect(close,[entry,close])
   useEffect(()=>{
     function shortcut(e:KeyboardEvent) {
       if (e.key==="/" && !e.metaKey && !e.altKey && !e.ctrlKey && !(e.target as Element).closest("input,select") && !ref.current?.open) {
@@ -197,9 +199,10 @@ function App() {
     <dialog ref={ref} aria-labelledby="popup" onCancel={close} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();close()}}}>
       <div className="cap spread"><h2 id="popup">{panel?.name==="menu"?"Navigation":"Search all IPOs"}</h2>
         <button className="icon" aria-label="Close" onClick={close}><Icon name="close"/></button></div>
-      {panel?.name==="menu" ? <nav aria-label="Mobile">{nav}</nav> : panel?.name==="search" && (data ? <>
+      {panel?.name==="menu" ? <nav aria-label="Mobile">{nav}</nav> : panel?.name==="search" && (data || phase==="checking" ? <>
         <div className="line"><label>Issuer name or ID<input type="search" maxLength={100} autoComplete="off" value={query}
-          onChange={e=>setQuery(e.target.value)}/></label><small role="status">{hits.length} matching IPOs</small></div>
+          onChange={e=>setQuery(e.target.value)}/></label>
+          <small role="status">{data ? hits.length+" matching IPOs" : "Loading publication…"}</small></div>
         {hits.map(i=><a className="choice" key={i.issue_id} href={issueLink(i.issue_id)}>{i.name}<small>{i.issue_id}</small></a>)}
       </> : <p className="line">Publication unavailable</p>)}
     </dialog>

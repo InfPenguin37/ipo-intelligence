@@ -107,7 +107,7 @@ export function Detail({i,search}:{i:Issue,search:MouseEventHandler<HTMLButtonEl
       <section className="panel pad stack"><h2>Subscription demand</h2>
         <p className="sub">{state==="active"?"Within a documented session":state==="outside"?"Last reported · Outside session":"Last reported · Session timing unknown"}</p>
         <Facts rows={Object.fromEntries(keys.map(k=>[categories[k],<Demand i={i} k={k} detail/>]))}/>
-        <Action href="#/methodology?topic=freshness">Reading subscription times</Action>
+        <Action id="subscription-help" href="#/methodology?topic=freshness">Reading subscription times</Action>
       </section>
     </div>
     {!early && <Result i={i}/>}

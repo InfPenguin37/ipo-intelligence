@@ -58,7 +58,7 @@ export function Home() {
       {old?"Open as of "+date(asOf):"Open mainboard IPOs"}</Heading>
     <div className="panel">{open.length ? <Grid rows={open.slice(0,5)} mode="home"/> :
       <div className="empty"><h2>{uncertain?"Current open offers cannot be confirmed":"No open IPOs in this calendar"}</h2>
-        <Action href="#/upcoming">Browse announced offers</Action></div>}</div>
+        <Action id="browse-announced" href="#/upcoming">Browse announced offers</Action></div>}</div>
     <div className="split block secondary">
       <section className="panel"><div className="cap spread"><h2><Icon name="calendar"/>{uncertain?"Announced openings":"Next openings"}</h2>
         <Action href="#/upcoming">View all</Action></div>

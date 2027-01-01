@@ -20,8 +20,8 @@ export const useView = () => useContext(Context)!
 export function Stamp({at,compact=false}:{at?:string|null,compact?:boolean}) {
   return at ? <time dateTime={at} title={at}>{when(at,compact)}</time> : <>{missing}</>
 }
-export function Action({href,children}:{href:string,children:ReactNode}) {
-  return <a className="action" href={href}>{children}<Icon name="arrow"/></a>
+export function Action({id,href,children}:{id?:string,href:string,children:ReactNode}) {
+  return <a id={id} className="action" href={href}>{children}<Icon name="arrow"/></a>
 }
 export function Back() {
   return history.state?.internal ? <button id="back" className="action" onClick={()=>history.back()}><Icon name="back"/>Back</button>
@@ -38,7 +38,7 @@ export function Coverage() {
     <p>Data as of <Stamp at={doc.as_of}/> · Published <Stamp at={doc.published_at}/></p>
     <p>Activation · {doc.schema_version===2 ? <Stamp at={doc.activated_at}/> : "Unverified in this format"}</p>
     {doc.next_refresh_at && <p>Planned refresh · <Stamp at={doc.next_refresh_at}/></p>}
-    <Action href="#/methodology?topic=freshness">How updates work</Action>
+    <Action id="calendar-help" href="#/methodology?topic=freshness">How updates work</Action>
   </details>
 }
 export function Warnings() {
@@ -49,7 +49,7 @@ export function Warnings() {
     {partial && <strong>Partial calendar · Some IPOs may be missing. </strong>}
     {failed && <strong>Latest calendar check failed. </strong>}
     {overdue && <strong>Calendar overdue. </strong>}
-    Last complete calendar · <Stamp at={doc.freshness.calendar_full_at}/>. <a href="#/methodology?topic=freshness">What this means</a>
+    Last complete calendar · <Stamp at={doc.freshness.calendar_full_at}/>. <a id="warning-help" href="#/methodology?topic=freshness">What this means</a>
   </aside>
 }
 export function Heading({children,count,action}:{children:ReactNode,count?:number,action?:ReactNode}) {

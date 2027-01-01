@@ -76,7 +76,7 @@ test("K3 a calendar warning can appear and disappear without changing the return
     await link.press("Enter")
     await expect(page.locator("#freshness")).toBeFocused()
     site.put(mode)
-    await check(page)
+    await page.getByRole("button",{name:"Check for updates"}).press("Enter")
     await expect(page.getByText("What this means")).toHaveCount(mode==="failed"?1:0)
     await page.goBack()
     await restored(link)
@@ -99,6 +99,26 @@ test("K4 search accepts a query during loading and shows only checked results",a
   await expect(dialog.getByRole("link")).toHaveCount(1)
   await expect(dialog.getByRole("link")).toContainText("Tara Alloy Works")
   await expect(dialog.getByRole("searchbox")).toBeFocused()
+})
+
+test("K4 a denied first read clears search results and Retry recovers",async({page,site})=>{
+  site.put(Buffer.from("{"))
+  const hold = Promise.withResolvers<void>()
+  await page.route(site.url+"current.json",async r=>{await hold.promise;await r.continue()},{times:1})
+  await page.goto(site.url)
+  const dialog = page.getByRole("dialog")
+  try {
+    await expect(page.locator("main")).toContainText("Loading publication")
+    await page.keyboard.press("/")
+    await dialog.getByRole("searchbox").fill("Tara")
+  } finally {hold.resolve()}
+  await expect(dialog).toContainText("Publication unavailable")
+  await expect(dialog.getByRole("link")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  site.put("busy")
+  await check(page)
+  await page.keyboard.press("/")
+  await chooseTara(page)
 })
 
 test("K1 restores a reflowed row visibly, then falls back if it disappears",async({page,site})=>{
