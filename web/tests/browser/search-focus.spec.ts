@@ -1,0 +1,115 @@
+import type {Locator, Page} from "@playwright/test"
+import {check, expect, test} from "./fixture"
+
+async function chooseTara(page: Page) {
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("searchbox")).toBeFocused()
+  await page.keyboard.type("Tara")
+  await page.keyboard.press("Tab")
+  await expect(dialog.getByRole("link", {name:/Tara Alloy Works/})).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page.locator("h1")).toHaveText("Tara Alloy Works")
+}
+
+async function restored(target: Locator) {
+  await expect(target).toBeFocused()
+  await expect(target).toBeInViewport()
+  await expect(target).toHaveCSS("outline-style","solid")
+}
+
+for (const [width,height,name] of [[320,568,"Sandstone"],[1280,720,"Sample Industries 7"]] as const) {
+  test("K1 slash search returns to the invoking row at "+width,async({page,site})=>{
+    await page.setViewportSize({width,height})
+    await page.goto(site.url+"#/results")
+    const row = page.getByRole("link",{name,exact:true})
+    await row.focus()
+    const y = await page.evaluate(()=>scrollY)
+    await expect(page.getByRole("button",{name:"Search IPOs"})).not.toBeInViewport()
+    await page.keyboard.press("/")
+    await expect(page.getByRole("dialog")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await restored(row)
+    await page.keyboard.press("/")
+    await chooseTara(page)
+    const back = page.getByRole("button",{name:"Back",exact:true})
+    await back.press("Enter")
+    await restored(row)
+    expect(await page.evaluate(()=>scrollY)).toBe(y)
+    await page.goForward()
+    await expect(page.locator("h1")).toHaveText("Tara Alloy Works")
+    await page.goBack()
+    await restored(row)
+    expect(await page.evaluate(()=>scrollY)).toBe(y)
+    expect(await page.evaluate(()=>JSON.stringify(history.state))).not.toMatch(/Tara|Sandstone|Sample Industries|issues/i)
+    expect(site.reads.filter(r=>r==="current.json")).toHaveLength(1)
+  })
+}
+
+test("K1 restores a reflowed row visibly, then falls back if it disappears",async({page,site})=>{
+  await page.setViewportSize({width:1280,height:720})
+  await page.goto(site.url+"#/results")
+  const row = page.getByRole("link",{name:"Sample Industries 7",exact:true})
+  await row.press("/")
+  await chooseTara(page)
+  await page.setViewportSize({width:320,height:568})
+  await page.goBack()
+  await restored(row)
+  await page.keyboard.press("/")
+  await chooseTara(page)
+  site.put("summary")
+  await check(page)
+  await page.goBack()
+  await expect(row).toHaveCount(0)
+  await expect(page.locator("tbody tr")).toHaveCount(6)
+  await expect(page.locator("tbody a").first()).toBeFocused()
+  await expect(page.locator("tbody a").first()).toBeInViewport()
+  expect(site.reads.filter(r=>r==="current.json")).toHaveLength(2)
+})
+
+test("K1 search remembers the specific button and a link inside a disclosure",async({page,site})=>{
+  await page.goto(site.url+"#/ipo/fictional%3A1")
+  await expect(page.locator("h1")).toHaveText("Aruna Grid Systems")
+  for (const name of ["Search IPOs","Change IPO"]) {
+    const opener = page.getByRole("button",{name,exact:true})
+    await opener.press("Enter")
+    await chooseTara(page)
+    await page.goBack()
+    await restored(opener)
+  }
+  await page.getByText("Sources and times").press("Enter")
+  const link = page.getByRole("link",{name:"What the sources cover"})
+  await link.press("/")
+  await chooseTara(page)
+  await page.goBack()
+  await restored(link)
+  expect(site.reads.filter(r=>r==="current.json")).toHaveLength(1)
+})
+
+test("K1 a withdrawn second page no longer offers a Next target",async({page,site})=>{
+  await page.goto(site.url+"#/results")
+  await page.getByRole("button",{name:"Next"}).press("/")
+  await chooseTara(page)
+  site.put("summary")
+  await check(page)
+  await page.goBack()
+  await expect(page.getByRole("button",{name:"Next"})).toHaveCount(0)
+  await expect(page.locator("tbody a").first()).toBeFocused()
+  await expect(page.locator("tbody a").first()).toBeInViewport()
+})
+
+test("K1 mobile navigation returns to its opener, with a visible fallback on desktop",async({page,site})=>{
+  await page.setViewportSize({width:320,height:568})
+  await page.goto(site.url+"#/results")
+  const menu = page.getByRole("button",{name:"Open navigation"})
+  await expect(page.locator("tbody tr")).toHaveCount(20)
+  await menu.press("Enter")
+  await page.getByRole("dialog").getByRole("link",{name:"Home"}).press("Enter")
+  await page.goBack()
+  await restored(menu)
+  await page.goForward()
+  await page.setViewportSize({width:1280,height:720})
+  await page.goBack()
+  await expect(menu).toBeHidden()
+  await restored(page.getByRole("link",{name:"Listing results",exact:true}))
+  expect(site.reads.filter(r=>r==="current.json")).toHaveLength(1)
+})

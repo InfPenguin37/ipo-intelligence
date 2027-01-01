@@ -4,7 +4,7 @@
 
 Start at [the master order](README.md). Then read [owner decisions](03B-owner-decisions.md), [ML deferral](02-ml-deferred.md), [real lifecycle limits](03D-live.md), [Phase 4 evidence](04-closure-review.md), [publication](04-publication.md), [operations](04-operations.md), [Phase 5 brief](05-website.md), [register](05-acceptance.md) and the assigned milestone guide. Respect repository instructions and Joy's standing separate confirmation for Astra before starting or resuming coding. These prompts are for future assignments. Do not use plan approval as coding approval.
 
-Current step · [K1](05C-review.md#k1--back-after-slash-search) reproduced on the local 5C candidate. B09 and C07 need a correction and retest before sign-off. Follow Joy's separate coding confirmation rule. Safari still needs evidence. Leave VoiceOver pending at Joy's request. Stop before C15 approval, push, PR or Phase 6.
+Current step · Correct B09/C07 for dialog navigation, repeat the K1 matrix and rerun the local verification gates. C06 still blocked, C08 pending by request. No remote work.
 
 ## R0 · Review only
 
@@ -87,6 +87,7 @@ During planning local main was stale at 8e1d2f4. The verified local origin/main 
 | 31 Dec · C5 pager retest | From f0b3b93 | Two clean builds matched. Browser 52/54 on f0b3b93. Page text matched visible and hidden versions. Explicit pager and announcement assertions passed 9/9 across three rounds. |
 | 31 Dec · C5 local handoff | From fc7e203 | [Final verification](05C-review.md#decision) passed 857 Python tests, 30 unit tests, 54 Chrome journeys and 57 overlapping repeats. Strict guard zero open. C09, C13 and C14 passed. C06–C08 and C15 remain open. |
 | 1 Jan 2027 · Keyboard review | dd6892c, assets fc7e203 | [Walkthrough and K1 reproduction](05C-review.md#keyboard-review-follow-up). B09 reopened and C07 failed on both widths. Safari session refused. VoiceOver remains pending. Next use the isolated local preview to retest Back after slash search. |
+| 1 Jan 2027 · K1 regression | From e552805 | Joy separately confirmed coding. On e552805, offline build identical to fc7e203. Chrome reproduced both deep row failures, reflow, Change IPO, missing pager and hidden menu target in search-focus.spec.ts. |
 
 Add one row per executed section. Use the format “date · section · SHA · actual changes · command and result · acceptance IDs · remaining blocker · next command”. Never include credentials, raw responses or personal paths.
 
